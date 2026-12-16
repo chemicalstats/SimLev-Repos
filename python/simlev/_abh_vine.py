@@ -12,7 +12,7 @@ import pandas as pd
 
 from . import _ext
 from . import _gpa_lib
-from . import _abh_dependence as _dep_abh, _gnu_dependence as _dep_gnu, _ind_dependence as _dep_ind
+from . import _abh_dependence as _dep_abh, _gnu_dependence as _dep_gnu
 from ._r import fmt as _fmt
 from ._r.rlist import RList
 from ._ind_util import _is_num_scalar
@@ -158,8 +158,11 @@ def _vine_fit_X(X, assets, families, structure, truncation, criterion, independe
                              _fmt.format(float(ED[i, 1]), digits=6), "2" if fam[i].split("_", 1)[0] == "t" else "0.05"))
     if INF[1] != 0:
         _message(chk_msg("co2.vine_umkehr", fn))
-    # Log-Likelihood, Parameterzahl, AIC und BIC im Kern (seit 1.7.0, research_vec op 58 Art 8)
-    ks = _dep_ind._dep_rv(8, np.concatenate([ED[:, 3], EI[:, 5].astype(np.float64)]), [ne, n], 4)
+    # Log-Likelihood, Parameterzahl, AIC und BIC im Kern (seit 1.7.0, abh_vine_ic)
+    ks = np.empty(4)
+    x_vine_ic = np.ascontiguousarray(np.asarray(np.concatenate([ED[:, 3], EI[:, 5].astype(np.float64)]),
+                                                dtype=np.float64).ravel())
+    _ext.abh_vine_ic(x_vine_ic, float(ne), float(n), ks)
     ll = float(ks[0])
     npar = int(ks[1])
     out = SimLevVine()

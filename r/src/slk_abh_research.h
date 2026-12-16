@@ -3,8 +3,8 @@
 // Rechnung ohne R, Python und Julia.
 //
 // GEMEINSAME QUELLE FUER R, PYTHON UND JULIA: R ruft die Kerne ueber die
-// .Call-Huellen in r/src/b_abh.cpp und r/src/b_iba.cpp auf (sie wandeln nur die R-Objekte um),
-// Python ueber das Erweiterungsmodul simlev._ext (python/src/_ext_abh.cpp und python/src/_ext_iba.cpp).
+// .Call-Huellen in r/src/b_abh.cpp auf (sie wandeln nur die R-Objekte um),
+// Python ueber das Erweiterungsmodul simlev._ext (python/src/_ext_abh.cpp).
 // Kanonisch in core/; R und Python bauen aus
 // Byte-fuer-Byte-Kopien in r/src/ bzw. python/src/core/ (core/sync.py
 // --write/--check); Aenderungen nur in core/ vornehmen und danach kopieren.
@@ -25,7 +25,8 @@
 //                      Austauschschritten bis zum Optimalitaetsnachweis)
 //   kendall_tau_core   Kendalls Tau-b (ganzzahlig und double-double statt long double)
 //
-// Inhalt:     tail_reg_boot, covar_boot, rv_op_23, rv_op_24, rv_op_48, rv_op_49, rv_op_50.
+// Inhalt:     tail_reg_boot, covar_boot, rv_op_23, rv_op_24, rv_op_48, rv_op_49, rv_op_50, rv_dep_0 bis rv_dep_6,
+//             rv_dep_8, rv_dep_14, rv_bcsc_5, rv_bcsc_7, rv_bcsc_8.
 #ifndef SLK_ABH_RESEARCH_H
 #define SLK_ABH_RESEARCH_H
 
@@ -81,6 +82,7 @@
 #define QREG_FIT_TOL (1e-10)
 #define RC_LSFIT_TOL (1e-7)
 #define ROLLCOR_P_MIN (1e-300)
+#define DEP_S_MIN (1e-12)
 namespace simlev {
 
 // Laengen der Felder der Kerne dieser Datei (Meldungen wie die Pruefhilfen des Kerns, slc_gkx_internal.h): ist == soll
@@ -916,7 +918,7 @@ static bool rv_dep_block(int64_t n, int64_t d, const double* X, double* out) {
   return true;
 }
 
-// research_vec op 23
+// op 23 (abh_qr_scale; Belegung in core/README.md)
 static inline bool rv_op_23(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
   const char* fn = "rv_op_23";
   rv_len_(fn, "par", np, 3);
@@ -926,7 +928,7 @@ static inline bool rv_op_23(int64_t nx, const double* x, int64_t np, const doubl
   return true;
 }
 
-// research_vec op 24
+// op 24 (abh_qr_unscale; Belegung in core/README.md)
 static inline bool rv_op_24(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
   const char* fn = "rv_op_24";
   rv_len_(fn, "par", np, 2);
@@ -936,7 +938,7 @@ static inline bool rv_op_24(int64_t nx, const double* x, int64_t np, const doubl
   return true;
 }
 
-// research_vec op 48
+// op 48 (abh_dep_rollcor; Belegung in core/README.md)
 static inline bool rv_op_48(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
   const char* fn = "rv_op_48";
   rv_len_(fn, "par", np, 4);
@@ -950,7 +952,7 @@ static inline bool rv_op_48(int64_t nx, const double* x, int64_t np, const doubl
   return rv_dep_rollcor(n, d, x, w, regel, out);
 }
 
-// research_vec op 49
+// op 49 (abh_dep_block; Belegung in core/README.md)
 static inline bool rv_op_49(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
   const char* fn = "rv_op_49";
   rv_len_(fn, "par", np, 3);
@@ -960,7 +962,7 @@ static inline bool rv_op_49(int64_t nx, const double* x, int64_t np, const doubl
   return rv_dep_block(n, d, x, out);
 }
 
-// research_vec op 50
+// op 50 (abh_tail_covar; Belegung in core/README.md)
 static inline bool rv_op_50(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
   const char* fn = "rv_op_50";
   rv_len_(fn, "par", np, 5);
@@ -968,6 +970,193 @@ static inline bool rv_op_50(int64_t nx, const double* x, int64_t np, const doubl
   const int64_t m = rv_i64_(fn, par, 2, 0, RV_N_MAX), B = rv_i64_(fn, par, 4, 0, 0);
   rv_len_(fn, "x", nx, rv_n(n) * (rv_n(1) + na + m)); rv_len_(fn, "out", nout, rv_n(na) * (8 + 3 * n));
   return rv_tail_covar(n, na, m, x, x + n, x + n + n * na, par[3], B, out);
+}
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (Aufruf ueber die Bindungen je Rechenart): par[] in der
+// Belegung aus core/README.md, die Bindung legt es mit ihren benannten Argumenten an.
+// ---------------------------------------------------------------------------
+
+// op 58 Art 0 (rv_dep; abh_pobs): .pobs: rank(x, "average") / (n + 1)
+static inline bool rv_dep_0(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_dep";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 14);
+  rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx);
+  std::vector<double> v, rk;
+  std::vector<int64_t> pos;
+  for (int64_t i = 0; i < nx; ++i) if (x[i] == x[i]) { v.push_back(x[i]); pos.push_back(i); }
+  const int64_t m = (int64_t) v.size();
+  rk.resize((std::size_t) m);
+  if (m > 0 && sl_r_rank(m, v.data(), 0, rk.data()) != 0) return false;
+  double nxt = (double) m;                                    // NA zuletzt in ihrer Reihenfolge (na.last = TRUE)
+  for (int64_t i = 0; i < nx; ++i) out[i] = -1;
+  for (int64_t q = 0; q < m; ++q) out[pos[(std::size_t) q]] = rk[(std::size_t) q];
+  for (int64_t i = 0; i < nx; ++i) if (out[i] == -1 && x[i] != x[i]) out[i] = ++nxt;
+  const double d = (double) (nx + 1);
+  for (int64_t i = 0; i < nx; ++i) out[i] = out[i] / d;
+  return true;
+}
+
+// op 58 Art 1 (rv_dep; abh_threshold): Vergleich mit einer Schwelle: 0 x >= s, 1 x < s
+static inline bool rv_dep_1(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_dep";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 14);
+  rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, nx);
+  rv_par_(fn, par, 2, par[2] == 0 || par[2] == 1, "{0, 1}");
+  for (int64_t i = 0; i < nx; ++i)
+    out[i] = x[i] != x[i] ? SIMLEV_NA : ((par[2] == 0 ? x[i] >= par[1] : x[i] < par[1]) ? 1.0 : 0.0);
+  return true;
+}
+
+// op 58 Art 2 (rv_dep; abh_cut_code): cut(x, breaks) als Code (0 = NA)
+static inline bool rv_dep_2(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_dep";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 14);
+  rv_len_(fn, "par", np, 5);
+  const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX), nb = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, n + nb); rv_len_(fn, "out", nout, n);
+  std::vector<double> b(x + n, x + n + nb);
+  std::sort(b.begin(), b.end());
+  sl_r_bincode(n, x, nb, b.data(), par[3] != 0, par[4] != 0, out);
+  for (int64_t i = 0; i < n; ++i) if (out[i] != out[i]) out[i] = 0;
+  return true;
+}
+
+// op 58 Art 3 (rv_dep; abh_class_rows): Zeilen je Klasse 1..nl (Code 0 = NA zaehlt nicht)
+static inline bool rv_dep_3(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_dep";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 14);
+  rv_len_(fn, "par", np, 2);
+  const int64_t nl = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+  rv_len_(fn, "out", nout, nl);
+  for (int64_t j = 0; j < nl; ++j) out[j] = 0;
+  for (int64_t i = 0; i < nx; ++i) {
+    const double c = x[i];
+    if (c >= 1 && c <= (double) nl && c == std::floor(c)) out[(int64_t) c - 1] += 1;
+  }
+  return true;
+}
+
+// op 58 Art 4 (rv_dep; abh_qr_sd): max(sd(y), 1e-12) wie R
+static inline bool rv_dep_4(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_dep";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 14);
+  rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, 1);
+  const double s = rv_sd(nx, x);
+  out[0] = s != s ? s : (s >= DEP_S_MIN ? s : DEP_S_MIN);
+  return true;
+}
+
+// op 58 Art 5 (rv_dep; abh_tail_block): min(max(2, Blocklaenge von |y - mean(y)|), n / 10)
+static inline bool rv_dep_5(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_dep";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 14);
+  rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, 1);
+  double pw[2];
+  rv_block_length(nx, 1, x, 1, false, pw);
+  double b = pw[0];
+  if (b == b) b = b > 2 ? b : 2.0;
+  const double h = (double) nx / 10;
+  out[0] = b != b ? b : (h < b ? h : b);
+  return true;
+}
+
+// op 58 Art 6 (rv_dep; abh_log_diff): log(M) bzw. diff(log(M)) je Spalte
+static inline bool rv_dep_6(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_dep";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 14);
+  rv_len_(fn, "par", np, 4);
+  const int64_t nr = rv_i64_(fn, par, 1, 0, RV_N_MAX), nc = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+  const bool dif = par[3] != 0;
+  rv_len_(fn, "x", nx, rv_n(nr) * nc);
+  rv_len_(fn, "out", nout, dif ? (nr > 0 ? nr - 1 : 0) * nc : nr * nc);
+  if (!dif) {
+    for (int64_t i = 0; i < nx; ++i) out[i] = sl_r_log1(x[i]);
+    return true;
+  }
+  for (int64_t j = 0; j < nc; ++j)
+    for (int64_t i = 0; i + 1 < nr; ++i) {
+      const double a = sl_r_log1(x[i + 1 + nr * j]), b = sl_r_log1(x[i + nr * j]);
+      out[i + (nr - 1) * j] = a - b;
+    }
+  return true;
+}
+
+// op 58 Art 8 (rv_dep; abh_vine_ic): Vine: loglik, Parameter, AIC, BIC
+static inline bool rv_dep_8(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_dep";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 14);
+  rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, 4);
+  const int64_t ne = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, 2 * ne);
+  const double ll = sl_r_sum(ne, x, 0);
+  slc_sum k = 0;
+  for (int64_t i = 0; i < ne; ++i) k += x[ne + i];
+  out[0] = ll; out[1] = k;
+  out[2] = 2 * k - 2 * ll;
+  out[3] = sl_r_log1(par[2]) * k - 2 * ll;
+  return true;
+}
+
+// op 58 Art 14 (rv_dep; abh_bic_aic_order): copula_fit criterion bic_aic (seit 1.7.1)
+static inline bool rv_dep_14(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_dep";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 14);
+  // x = (AIC je Familie, BIC je Familie), par[1] = Zahl m der Familien; out[0] = 1 Unabhaengigkeit (keine Familie
+  // mit BIC unter 0, dem Kriterium der Unabhaengigkeit; wie SL_COP_BIC_AIC in sl_vine_fit), sonst 0;
+  // out[1 ...] = order(AIC) (stabil, fehlende zuletzt)
+  rv_len_(fn, "par", np, 2);
+  const int64_t m = rv_i64_(fn, par, 1, 1, RV_N_MAX);
+  rv_len_(fn, "x", nx, 2 * m); rv_len_(fn, "out", nout, m + 1);
+  bool ind = true;
+  for (int64_t i = 0; i < m; ++i) if (x[m + i] < 0) ind = false;
+  std::vector<int64_t> o((std::size_t) m);
+  int64_t no = 0;
+  const int dec = 0;
+  if (slc_r_order(m, 1, x, &dec, 1, o.data(), &no) != SL_OK || no != m) return false;
+  out[0] = ind ? 1.0 : 0.0;
+  for (int64_t i = 0; i < m; ++i) out[1 + i] = (double) o[(std::size_t) i];
+  return true;
+}
+
+// op 63 Art 5 (rv_bcsc; abh_pct_returns): 100 * expm1(x)
+static inline bool rv_bcsc_5(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_bcsc";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 13);
+  rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx);
+  if (nx > 0) sl_r_math1(SL_R_EXPM1, nx, x, out);
+  for (int64_t i = 0; i < nx; ++i) out[i] = 100 * out[i];
+  return true;
+}
+
+// op 63 Art 7 (rv_bcsc; abh_equal_w): 1 / n
+static inline bool rv_bcsc_7(int64_t nx, const double* /* x */, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_bcsc";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 13);
+  rv_len_(fn, "par", np, 2); rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 1);
+  out[0] = 1 / par[1];
+  return true;
+}
+
+// op 63 Art 8 (rv_bcsc; abh_tau_cor): sin(pi * x / 2) (Kendalls tau -> Korrelation)
+static inline bool rv_bcsc_8(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_bcsc";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 13);
+  rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx);
+  for (int64_t i = 0; i < nx; ++i) out[i] = std::isnan(x[i]) ? x[i] : sl_sin(M_PI * x[i] / 2);
+  return true;
 }
 }  // namespace
 

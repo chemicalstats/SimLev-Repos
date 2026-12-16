@@ -83,13 +83,13 @@ def _tax_rates(rate, church_tax, guenstigerpruefung, marginal_rate, include_soli
     Druck wie in R; Meldungen beginnen mit ``who``. Ergebnis: dict ``tax_rate``, ``marginal_tax_rate``,
     ``soli_rate_income_tax`` (Anteile), ``effective_tax_rate``, ``church_k``, ``soli_factor_income``.
     """
-    # seit 1.7.0 im Kern (research_vec op 36); Fall 0 keine Prüfung, 1 ohne Grenzsteuersatz, 2 persönlicher Satz
+    # seit 1.7.0 im Kern (sim_tax_rates); Fall 0 keine Prüfung, 1 ohne Grenzsteuersatz, 2 persönlicher Satz
     # günstiger, 3 Abgeltungsteuer bleibt
-    from ._gnu_signals_core import research_vec as _rvec
     nan = float("nan")
-    o = _rvec(36, [], [float(rate), nan if church_tax is None else float(church_tax), 1.0 if bool(guenstigerpruefung) else 0.0,
+    o = np.empty(8)
+    _ext.sim_tax_rates(float(rate), nan if church_tax is None else float(church_tax), 1.0 if bool(guenstigerpruefung) else 0.0,
                        nan if marginal_rate is None else float(marginal_rate), 1.0 if bool(include_soli) else 0.0,
-                       float(soli_rate), 1.0 if tariff_on else 0.0], 8)
+                       float(soli_rate), 1.0 if tariff_on else 0.0, o)
     tax_rate, effective_tax_rate = float(o[0]), float(o[3])
     marginal_tax_rate = None if marginal_rate is None else float(o[1])
     soli_rate_income_tax, church_k, soli_factor_income = float(o[2]), float(o[4]), float(o[5])

@@ -189,6 +189,22 @@ inline void put(double* out, idx_t want, const double* p, idx_t n, const char* f
     for (idx_t k = 0; k < n; k++) out[k] = p[k];
 }
 
+/* Bindungen je Rechenart der Research-Koepfe (core/cabi_<ber>.cpp): negative Laenge oder
+ * NULL bei Laenge > 0 ist Code 5 (BADCALL) mit dem Namen der Bindung (mit_x false: Rechenart ohne Feld x); f() legt
+ * par[] aus den benannten Argumenten an und rechnet, false (Rechnung scheitert) ist Code 5 mit der Meldung
+ * "<Name der Bindung>: Abmessungen passen nicht". */
+template <class F> int rv_run(const char* name, int /* op */, bool mit_x, const double* x, int64_t nx, double* out,
+                              int64_t nout, F f) {
+    return run([&] {
+        if (nx < 0 || nout < 0) badcall("%s: Laenge negativ", name);
+        if (mit_x && ((nx > 0 && !x) || (nout > 0 && !out)))
+            badcall("%s: Feld NULL bei Laenge > 0 (x %lld, out %lld Werte)", name, (long long) nx, (long long) nout);
+        if (!mit_x && nout > 0 && !out)
+            badcall("%s: Feld NULL bei Laenge > 0 (out %lld Werte)", name, (long long) nout);
+        if (!f()) badcall("%s: Abmessungen passen nicht", name);
+    });
+}
+
 }  // namespace cabi
 
 /* ---------------------------------------------------------------------------

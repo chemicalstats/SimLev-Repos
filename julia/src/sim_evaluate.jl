@@ -219,23 +219,28 @@ function _sim_result(R::Run, sim::Sim, r::_Eval, statistics::RList, undefined_me
     tax_mode = cfg.tax_mode
     te = cfg.tariff_env
     t = sim.totals
-    # Zahlen des Steuerberichts im Kern (seit 1.7.0, research_vec op 64 Art 0): 100 * bonus je Asset (nur tax_mode =
+    # Zahlen des Steuerberichts im Kern (seit 1.7.0, sim_tax_report): 100 * bonus je Asset (nur tax_mode =
     # "person"), Ersparnis des Pauschbetrags, im Folgejahr genutzter Pauschbetrag, Saldo der privaten Veräußerungen
     bon = tax_mode == "person" ? Float64[sim.assets[a].bonus for a in eachindex(sim.names)] : Float64[]
     nb = length(bon)
-    tz = _eng_rv(0, [bon; t.sparer_pauschbetrag_used_total; cfg.effective_tax_rate; t.sparer_pauschbetrag_annual;
-                     t.sparer_pauschbetrag_remaining; t.private_sale_gains_ytd; t.private_sale_losses_ytd], [nb], nb + 3)
+    xtz = Float64[Float64(v) for v in [bon; t.sparer_pauschbetrag_used_total; cfg.effective_tax_rate;
+                                       t.sparer_pauschbetrag_annual; t.sparer_pauschbetrag_remaining;
+                                       t.private_sale_gains_ytd; t.private_sale_losses_ytd]]
+    tz = Vector{Float64}(undef, nb + 3)
+    CAbi.check(SLib.simlev_c_sim_tax_report(xtz, length(xtz), Float64(nb), tz, length(tz)))
     tk = tz[end-2:end]
     open_lots = nothing
     if tax_mode == "person"
         open_lots = RList()
         for (a, nm) in enumerate(sim.names)
-            # offene Lots (remaining > 0; NaN zählt nicht) in FIFO-Reihenfolge im Kern (op 64 Art 2 wie
+            # offene Lots (remaining > 0; NaN zählt nicht) in FIFO-Reihenfolge im Kern (sim_open_lots wie
             # Engine::open_lots_out)
             bs = sim.trades[a].buys
             nl = length(bs)
-            ov = _eng_rv(2, [Float64[b.date for b in bs]; Float64[b.remaining for b in bs]; Float64[b.price for b in bs];
-                             Float64[b.vp for b in bs]], [nl, 0], 1 + 4 * nl)
+            xov = Float64[Float64(v) for v in [Float64[b.date for b in bs]; Float64[b.remaining for b in bs];
+                                               Float64[b.price for b in bs]; Float64[b.vp for b in bs]]]
+            ov = Vector{Float64}(undef, 1 + 4 * nl)
+            CAbi.check(SLib.simlev_c_sim_open_lots(xov, length(xov), Float64(nl), 0.0, ov, length(ov)))
             k = Int(ov[1])
             ol = reshape(ov[2:1+4k], k, 4)
             sp_ = get(cfg.strategy[a].second, "spread", nothing)

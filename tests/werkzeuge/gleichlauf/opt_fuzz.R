@@ -1,6 +1,6 @@
 # tests/werkzeuge/gleichlauf/opt_fuzz.R – Fuzz der Portfoliogewichte und der Effizienzgrenze (seit 1.7.0 im gemeinsamen
 # Kern: opt_weights und frontier in core/slk_por_research.h mit den inneren Zeigerfassungen der quadratischen und
-# linearen Programme; research_vec ops 51 bis 53; bis 1.6.6 rechneten die Sprachen die Suche und die Grenze je für sich).
+# linearen Programme; por_front_best, por_opt_flat, por_block_std; bis 1.6.6 rechneten die Sprachen die Suche und die Grenze je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/opt_fuzz.R <n> <seed>
 #

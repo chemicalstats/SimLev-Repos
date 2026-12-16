@@ -461,6 +461,37 @@ inline R_xlen_t find(SEXP list, const char* name) {
   return -1;
 }
 
+// ---------------------------------------------------------------------------
+// Bindungen je Rechenart der Research-Koepfe (r/src/b_<ber>.cpp): x als Zahlenvektor,
+// nout geprueft (Text mit dem Namen der Bindung), Ergebnis double(nout); f(nx, x, nout, out)
+// legt par[] aus den benannten Argumenten an und rechnet. false (Rechnung scheitert): Meldung "<Name der Bindung>:
+// Abmessungen passen nicht".
+// ---------------------------------------------------------------------------
+template <class F> SEXP rv_call(const char* name, int /* op */, SEXP s_x, SEXP s_nout, F&& f) {
+  return call([&]() -> SEXP {
+    NumVec x = num_vec(s_x);
+    const double nd = as_double(s_nout);
+    if (!(nd >= 0) || nd > 4.5e15) stop("%s: nout ungueltig", name);
+    const R_xlen_t nout = (R_xlen_t) nd;
+    NumVec out = new_num(nout);
+    if (!f((int64_t) x.size(), (const double*) x.ptr, (int64_t) nout, out.ptr))
+      stop("%s: Abmessungen passen nicht", name);
+    return out.sexp;
+  });
+}
+// Rechenart ohne Feld x: wie oben, f bekommt nx = 0 und x = nullptr.
+template <class F> SEXP rv_call(const char* name, int /* op */, SEXP s_nout, F&& f) {
+  return call([&]() -> SEXP {
+    const double nd = as_double(s_nout);
+    if (!(nd >= 0) || nd > 4.5e15) stop("%s: nout ungueltig", name);
+    const R_xlen_t nout = (R_xlen_t) nd;
+    NumVec out = new_num(nout);
+    if (!f((int64_t) 0, (const double*) nullptr, (int64_t) nout, out.ptr))
+      stop("%s: Abmessungen passen nicht", name);
+    return out.sexp;
+  });
+}
+
 }  // namespace sl
 
 // ---------------------------------------------------------------------------

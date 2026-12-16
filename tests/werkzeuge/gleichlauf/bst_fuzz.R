@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/bst_fuzz.R – Fuzz der Hilfsrechnungen des Bootstraps (seit 1.7.0 im Kern: core/slc_boo_bst.cpp, core/slc_ueb_bst.cpp
-# und research_vec ops 31–34, 42 in core/slk_iba_verteiler.h; bis 1.6.6 rechneten die Sprachen sie je für sich).
+# und die Rechenarten boo_block_length, ent_wquantile, boo_wprob, boo_wprob_paired, ent_wmean, boo_ess; bis 1.6.6 rechneten die Sprachen sie je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/bst_fuzz.R <n> <seed>
 #

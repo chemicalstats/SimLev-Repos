@@ -1,5 +1,32 @@
 /* r/src/b_tak.cpp -- .Call-Hüllen des Bereichs TAK (Registrierung in init.cpp). */
 
+#include "simlev_capi.h"
+#include "slk_tak_research.h"
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_tak_research.h), je Rechenart eine .Call-Huelle
+// mit benannten Argumenten (Rahmen sl::rv_call in simlev_capi.h; registriert in init.cpp; R-Seite in
+// R/tak_tactical.R)
+// ---------------------------------------------------------------------------
+
+// Fortschreiben der Teilausdruecke von Regeltexten auf alle Zeilen von .rule_win (op 62 Art 2): x = K -> out nx + 1
+// (Zahl der Zeilen, dann cumsum(K != 0) mit 0 als NA)
+extern "C" SEXP C_tak_rule_win(SEXP s_x, SEXP s_nout) {
+  return sl::rv_call("tak_rule_win", 62, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[1] = {2};
+    return simlev::rv_tsp_2(nx, x, 1, par, nout, out);
+  });
+}
+
+// gleiche Anteile 1 / n von tactical_blend (op 62 Art 3) -> out n
+extern "C" SEXP C_tak_equal_shares(SEXP s_n, SEXP s_nout) {
+  return sl::rv_call("tak_equal_shares", 62, s_nout,
+                     [&](int64_t /* nx */, const double* /* x */, int64_t nout, double* out) {
+    const double par[2] = {3, sl::as_double(s_n)};
+    return simlev::rv_tsp_3(0, nullptr, 2, par, nout, out);
+  });
+}
+
 #include <R.h>
 #include <Rinternals.h>
 

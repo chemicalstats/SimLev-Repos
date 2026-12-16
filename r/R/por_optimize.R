@@ -97,7 +97,7 @@
 .opt_wo$on <- FALSE
 
 .OPT_COVS <- c("sample", "ledoit_wolf", "ewma", "denoise", "gerber", "gerber_a1")
-# Verfahren in der Nummernfolge des Kerns (opt_weights, research_vec op 52; seit 1.7.0)
+# Verfahren in der Nummernfolge des Kerns (opt_weights, por_opt_flat; seit 1.7.0)
 .OPT_METHODS <- c("equal", "inverse_vol", "min_variance", "mean_variance", "max_sharpe", "max_diversification", "risk_parity",
                   "hrp", "min_cvar", "min_cdar")
 .R_NA_BED <- function() gettext("missing value where TRUE/FALSE needed", domain = "R")
@@ -197,7 +197,7 @@
     stop(chk_msg("m.opt_check_bounds", sum(lo), sum(hi)))
   list(lo = lo, hi = hi)
 }
-# Verfahren, die bei einer Anlage ohne Schwankung abbrechen (research_vec op 52, regel 1; seit 1.7.0 mit max_sharpe und
+# Verfahren, die bei einer Anlage ohne Schwankung abbrechen (por_opt_flat, regel 1; seit 1.7.0 mit max_sharpe und
 # max_diversification)
 .OPT_FLACH_ABBRUCH <- c("inverse_vol", "risk_parity", "hrp", "max_sharpe", "max_diversification")
 
@@ -220,12 +220,13 @@
 
 # Punkt "Max. Sharpe" der Effizienzgrenze (seit 1.6.5): unter den Punkten mit Sharpe Ratio innerhalb relativ
 # 1e-9 des Maximums der mit der hoechsten Rendite (sonst hinge die Wahl bei gleicher Sharpe Ratio an der letzten Stelle)
-# 1.7.0 im Kern (research_vec op 51)
+# 1.7.0 im Kern (por_front_best)
 .front_best <- function(f) {
-  k <- .research_vec(51L, c(f$sharpe, f$expected_return), length(f$sharpe), 2L)[1L]
+  k <- .Call(C_por_front_best, as.numeric(c(f$sharpe, f$expected_return)), length(f$sharpe), 2L)[1L]
   if (k == 0) integer(0) else as.integer(k)
 }
-.front_flat <- function(f) .research_vec(51L, c(f$sharpe, f$expected_return), length(f$sharpe), 2L)[2L] != 0
+.front_flat <- function(f)
+  .Call(C_por_front_best, as.numeric(c(f$sharpe, f$expected_return)), length(f$sharpe), 2L)[2L] != 0
 
 #' Ein Optimierungsschritt auf einer Renditematrix (seit 1.7.0 rechnet der Kern opt_weights in
 #' core/slk_por_research.h alle Verfahren samt der Suche entlang der Effizienzgrenze; Pruefungen, Vorab-Warnungen und
@@ -239,7 +240,7 @@
   mi <- match(method, .OPT_METHODS)
   if (is.na(mi)) stop(chk_msg("m.fx", method))
   # seit 1.7.0 (regel 1): auch max_sharpe und max_diversification brechen bei einer Anlage ohne Schwankung ab
-  if (length(fl <- nm[.research_vec(52L, S, c(N, mi, 1), N) != 0]))
+  if (length(fl <- nm[.Call(C_por_opt_flat, as.numeric(S), N, mi, 1, N) != 0]))
     stop(chk_msg("c.m_fx", method, paste0("'", fl, "'", collapse = ", ")))
   if (!(all(lo == 0) && all(hi == 1)))
     switch(method, equal = warning(chk_msg("c.m_fx_2")), inverse_vol = warning(chk_msg("c.m_fx_3")),
@@ -548,12 +549,13 @@ portfolio_optimize <- function(x, assets = NULL,
   w <- core(R)
   wb <- NULL
   if (resample > 0) {
-    block <- block %||% .research_vec(53L, numeric(0), nrow(R), 1L)          # seit 1.7.0 im Kern: max(2, round(T^(1/3)))
+    block <- block %||% .Call(C_por_block_std, nrow(R), 1L)                 # seit 1.7.0 im Kern: max(2, round(T^(1/3)))
     S <- .sl_main_stream(seed, "portfolio_optimize")                                  # Hauptstrom
     wb <- matrix(vapply(seq_len(resample), function(b) core(R[.sl_boot_idx_stationary(nrow(R), nrow(R), block, stream = S), , drop = FALSE]), numeric(N)),
                  ncol = N, byrow = TRUE)
     colnames(wb) <- nm
-    w <- stats::setNames(.oa_rv(5, wb, dim(wb), N), nm)                  # seit 1.7.0 im Kern: colMeans(wb) / Summe
+    # seit 1.7.0 im Kern: colMeans(wb) / Summe
+    w <- stats::setNames(.Call(C_por_resample_mean, as.double(wb), dim(wb)[1L], dim(wb)[2L], N), nm)
   }
   out <- .opt_summary(w, R, rr$ppy, cov, risk_free, alpha)
   if (wo) return(out)
@@ -561,14 +563,14 @@ portfolio_optimize <- function(x, assets = NULL,
                         frequency = frequency, n_obs = nrow(R))), class = "SimLevOptimization")
 }
 
-#' Kennzahlen eines Gewichtsvektors (seit 1.7.0 im Kern: research_vec op 28 mit der Kovarianz aus .opt_cov)
+#' Kennzahlen eines Gewichtsvektors (seit 1.7.0 im Kern: por_opt_summary mit der Kovarianz aus .opt_cov)
 #' @keywords internal
 #' @noRd
 .opt_summary <- function(w, R, ppy, cov_type, risk_free, alpha) {
   wo <- isTRUE(.opt_wo$on)                          # nur Gewichte (portfolio_rolling, seit 1.6.4): wie Python _opt_vol
   N <- length(w)
   S <- .opt_cov(R, cov_type, ppy)
-  o <- .research_vec(28L, c(w, S, if (!wo) R), c(nrow(R), N, ppy, risk_free, alpha, wo), 9 + 2 * N)
+  o <- .Call(C_por_opt_summary, as.numeric(c(w, S, if (!wo) R)), nrow(R), N, ppy, risk_free, alpha, wo, 9 + 2 * N)
   vol <- o[2L]
   if (o[9 + 2 * N] == 2)                            # Volatilitaet NaN: Meldung von if wie bisher
     stop(simpleError(.R_NA_BED(), quote(if (vol <= 1e-10) { warning(chk_msg("c.m_opt_summary")); vol <- 0; vq <- NA_real_ } else vq <- vol)))
@@ -814,9 +816,10 @@ portfolio_rolling <- function(data, assets, method = "min_variance", window = 3,
   V <- matrix(vapply(assets, function(a) as.numeric(data[[a]]), numeric(n)), nrow = n, dimnames = list(NULL, assets))
   hd <- if (frequency == "day") .dep_trading(data, assets, as.numeric(d))
   if (is.null(periods)) {
-    # seit 1.7.0 im Kern (research_vec op 60 Art 6): Termine ab Tag 1 + Fenster, je Termin die erste Zeile mit
+    # seit 1.7.0 im Kern (por_rolling_dates): Termine ab Tag 1 + Fenster, je Termin die erste Zeile mit
     # d > d[i] - Fenster
-    ro <- .oa_rv(6, c(as.numeric(d), rows), c(n, length(rows), window), 1 + 2 * length(rows))
+    ro <- .Call(C_por_rolling_dates, as.double(c(as.numeric(d), rows)), n, length(rows), window,
+                1 + 2 * length(rows))
     lo_all <- as.integer(ro[1L + length(rows) + seq_len(ro[1L])]); rows <- as.integer(ro[1L + seq_len(ro[1L])])
   } else {
     # Fenster ueber die letzten periods + 1 Periodenenden bis zum Termin (bei "day" Handelstage); ohne genug Enden
@@ -838,8 +841,8 @@ portfolio_rolling <- function(data, assets, method = "min_variance", window = 3,
     if (anyNA(w) && !nzchar(msg[k])) msg[k] <<- "Gewichte NA"
     w
   }, numeric(N)), ncol = N, byrow = TRUE)
-  # seit 1.7.0 im Kern (research_vec op 60 Art 7): gescheiterte Termine gleich gewichtet, Umschlag je Termin
-  mo <- .oa_rv(7, M, dim(M), 1 + length(M) + nrow(M))
+  # seit 1.7.0 im Kern (por_rolling_weights): gescheiterte Termine gleich gewichtet, Umschlag je Termin
+  mo <- .Call(C_por_rolling_weights, as.double(M), dim(M)[1L], dim(M)[2L], 1 + length(M) + nrow(M))
   M <- matrix(mo[1L + seq_len(length(M))], ncol = N)
   colnames(M) <- assets
   failed <- which(nzchar(msg))
@@ -929,15 +932,15 @@ portfolio_risk_contributions <- function(x, weights, measure = c("volatility", "
   if (length(unk)) stop(chk_msg("m.portfolio_risk_contributions", paste0("'", unk, "'", collapse = ", "), paste(setdiff(avail, "date"), collapse = ", ")))
   .opt_check_x(x, names(weights), fn)
   rr <- .opt_returns(x, names(weights), frequency); R <- rr$R; w <- weights[colnames(R)]; N <- length(w)
-  # seit 1.7.0 im Kern (research_vec op 29); Meldungen aus den Merkern an den bisherigen Stellen
+  # seit 1.7.0 im Kern (por_risk_contrib); Meldungen aus den Merkern an den bisherigen Stellen
   if (measure == "volatility") {
     # seit 1.6.4 S auch fuer das Diversifikationsverhaeltnis, wenn .opt_cov ohne Warnung blieb
     quiet <- TRUE
     S <- withCallingHandlers(.opt_cov(R, cov, rr$ppy), warning = function(w) quiet <<- FALSE)
-    o <- .research_vec(29L, c(w, S), c(nrow(R), N, 0, alpha), 3 * N + 5)
+    o <- .Call(C_por_risk_contrib, as.numeric(c(w, S)), nrow(R), N, 0, alpha, 3 * N + 5)
     if (o[3 * N + 5] != 0) warning(simpleWarning("NaNs produced", quote(sqrt(drop(t(w) %m% S %m% w)))))
   } else {
-    o <- .research_vec(29L, c(w, R), c(nrow(R), N, 1, alpha), 3 * N + 5)
+    o <- .Call(C_por_risk_contrib, as.numeric(c(w, R)), nrow(R), N, 1, alpha, 3 * N + 5)
     if (o[3 * N + 4] == 3) { rp <- drop(R %m% w); L <- -rp; stats::quantile(L, 1 - alpha, names = FALSE) }
   }
   if (o[3 * N + 4] == 1) chk_stop("e4.risiko0", fn)
@@ -1058,7 +1061,7 @@ portfolio_cpcv <- function(x, assets = NULL, methods = c("equal", "inverse_vol",
     bad <- setdiff(names(sp), setdiff(names(formals(portfolio_optimize)), c("x", "assets", "frequency")))
     if (length(bad)) stop(chk_msg("c.m_portfolio_cpcv_4", nm, paste0("'", bad, "'", collapse = ", ")))
   }
-  grp <- .dep_rv(11, numeric(0), c(Tn, n_groups), Tn + 1)           # seit 1.7.0 im Kern (op 58 Art 11)
+  grp <- .Call(C_ind_cut_seq, Tn, n_groups, Tn + 1)                 # seit 1.7.0 im Kern (ind_cut_seq)
   if (grp[Tn + 1] != 0) cut(seq_len(Tn), n_groups, labels = FALSE)   # Fehler von cut wie bisher
   grp <- grp[seq_len(Tn)]
   combos <- utils::combn(n_groups, test_groups)
@@ -1076,7 +1079,7 @@ portfolio_cpcv <- function(x, assets = NULL, methods = c("equal", "inverse_vol",
                                                                                       stringsAsFactors = FALSE); NULL })
       if (is.null(w)) next
       r <- drop(Rte %m% w[colnames(R)])
-      k <- .research_vec(30L, r, c(rr$ppy, 0), 4L)                 # seit 1.7.0 im Kern (op 30)
+      k <- .Call(C_por_cpcv_metrics, as.numeric(r), rr$ppy, 0, 4L)   # seit 1.7.0 im Kern (por_cpcv_metrics)
       rows[[length(rows) + 1L]] <- data.frame(method = nm, split = cidx, return = k[1L], volatility = k[2L], sharpe = k[3L],
                                               cdar = k[4L], stringsAsFactors = FALSE)
     }
@@ -1085,9 +1088,10 @@ portfolio_cpcv <- function(x, assets = NULL, methods = c("equal", "inverse_vol",
   if (!length(rows)) stop(chk_msg("m.drop_rows", fl$method[1], fl$split[1], fl$message[1]))
   if (!is.null(fl)) warning(chk_msg("m.drop_rows_2", nrow(fl), ncol(combos) * length(specs), fl$method[1], fl$split[1], fl$message[1]))
   sp <- do.call(rbind, rows)
-  # Zusammenfassung je Verfahren seit 1.7.0 im Kern (op 41); Stufen wie split() in der Kollation von R
+  # Zusammenfassung je Verfahren seit 1.7.0 im Kern (por_cpcv_summary); Stufen wie split() in der Kollation von R
   lv <- levels(factor(sp$method)); M <- length(lv)
-  o <- .research_vec(41L, c(match(sp$method, lv), sp$split, sp$sharpe, sp$volatility, sp$cdar), c(nrow(sp), M), 9 * M + 1)
+  o <- .Call(C_por_cpcv_summary, as.numeric(c(match(sp$method, lv), sp$split, sp$sharpe, sp$volatility, sp$cdar)),
+             nrow(sp), M, 9 * M + 1)
   if (o[9 * M + 1] > 0) { v <- sp$sharpe[sp$method == lv[o[9 * M + 1]]]; stats::quantile(v, 0.1, names = FALSE) }
   summ <- data.frame(method = lv, mean = o[seq_len(M)], sd = o[M + seq_len(M)], q10 = o[2 * M + seq_len(M)],
                      q50 = o[3 * M + seq_len(M)], q90 = o[4 * M + seq_len(M)], volatility = o[5 * M + seq_len(M)],

@@ -39,6 +39,8 @@
  * Prüforakel: der frühere eigene Weg dependence_dcc (optim, .dcc_filter).
  */
 #include "slc_gkx_internal.h"
+#include "slc_gsp_special.h"
+#include "slc_models.h"
 #include "slk_gnu_la.h"
 #include "slc_gop_opt.h"
 

@@ -1,5 +1,141 @@
 /* python/src/_ext_gnu.cpp -- Hüllen des Bereichs GNU im Modul simlev._ext (Methodentabelle simlev_ext_gnu_methods am Ende, zusammengeführt in _ext.cpp). */
 
+#include "_ext_common.h"
+/* slk_gnu_research.h nur fuer die Rechenarten des Bereichs: die uebrigen statischen Kerne bleiben hier ungenutzt (ohne
+ * Warnung) */
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#include "core/slk_gnu_research.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_gnu_research.h), je Rechenart bzw.
+// Unterform eine Funktion mit benannten Argumenten (Rahmen ext::rv_call in _ext_common.h; Python-Seite in
+// _sim_base.py, _ent_sensitivity.py, _pz_kon.py, _pz_por.py, _ind_indicators.py, _ind_signals.py)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// gnu_moments(x, na_rm, excess, regel, out): Schiefe und Kurtosis (op 38): x, na_rm 0/1, excess 0/1, regel 0/1
+// (Rauschschwelle) -> out 4 (Schiefe, Kurtosis, je Merker NA)
+PyObject* py_gnu_moments(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double na_rm, excess, regel;
+    if (!PyArg_ParseTuple(args, "OdddO:gnu_moments", &ox, &na_rm, &excess, &regel, &oout)) return nullptr;
+    const double par[3] = {na_rm, excess, regel};
+    return ext::rv_call("gnu_moments", 38, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_38(nx, x, 3, par, nout, out, nullptr);
+    });
+}
+
+// gnu_pow1m(x, na, nb, extra, out): (1 + a)^b - 1 (op 39 Form 1): x = (a, b) mit na bzw. nb Werten, extra ohne Wirkung
+// -> out max(na, nb) (0, wenn eines leer ist)
+PyObject* py_gnu_pow1m(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double na, nb, extra;
+    if (!PyArg_ParseTuple(args, "OdddO:gnu_pow1m", &ox, &na, &nb, &extra, &oout)) return nullptr;
+    const double par[4] = {1, na, nb, extra};
+    return ext::rv_call("gnu_pow1m", 39, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_39(nx, x, 4, par, nout, out, nullptr);
+    });
+}
+
+// gnu_cagr_q(x, na, nb, extra, out): a^(1 / b) - 1 (op 39 Form 2): x = (a, b) mit na bzw. nb Werten, extra ohne Wirkung
+// -> out max(na, nb)
+PyObject* py_gnu_cagr_q(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double na, nb, extra;
+    if (!PyArg_ParseTuple(args, "OdddO:gnu_cagr_q", &ox, &na, &nb, &extra, &oout)) return nullptr;
+    const double par[4] = {2, na, nb, extra};
+    return ext::rv_call("gnu_cagr_q", 39, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_39(nx, x, 4, par, nout, out, nullptr);
+    });
+}
+
+// gnu_log1mr2(x, na, nb, extra, out): log(1 - a^2) (op 39 Form 3): x = a mit na Werten, nb = 0, extra ohne Wirkung ->
+// out na + 1 (zuletzt die Zahl der NaN)
+PyObject* py_gnu_log1mr2(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double na, nb, extra;
+    if (!PyArg_ParseTuple(args, "OdddO:gnu_log1mr2", &ox, &na, &nb, &extra, &oout)) return nullptr;
+    const double par[4] = {3, na, nb, extra};
+    return ext::rv_call("gnu_log1mr2", 39, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_39(nx, x, 4, par, nout, out, nullptr);
+    });
+}
+
+// gnu_geo_ret(x, na, nb, extra, out): prod(1 + a) - 1 (op 39 Form 4): x = a mit na Werten, nb = 0, extra ohne Wirkung
+// -> out 1
+PyObject* py_gnu_geo_ret(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double na, nb, extra;
+    if (!PyArg_ParseTuple(args, "OdddO:gnu_geo_ret", &ox, &na, &nb, &extra, &oout)) return nullptr;
+    const double par[4] = {4, na, nb, extra};
+    return ext::rv_call("gnu_geo_ret", 39, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_39(nx, x, 4, par, nout, out, nullptr);
+    });
+}
+
+// gnu_geo_ann(x, na, nb, yrs, out): prod(1 + a)^(1 / yrs) - 1 (op 39 Form 5): x = a mit na Werten, nb = 0 -> out 1
+PyObject* py_gnu_geo_ann(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double na, nb, yrs;
+    if (!PyArg_ParseTuple(args, "OdddO:gnu_geo_ann", &ox, &na, &nb, &yrs, &oout)) return nullptr;
+    const double par[4] = {5, na, nb, yrs};
+    return ext::rv_call("gnu_geo_ann", 39, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_39(nx, x, 4, par, nout, out, nullptr);
+    });
+}
+
+// gnu_near_eq(x, na, nb, tol, out): Vergleich |a - b| <= tol max(1, |a|, |b|) (op 39 Form 6): x = (a, b) mit na bzw. nb
+// Werten -> out max(na, nb) (1, 0, NA)
+PyObject* py_gnu_near_eq(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double na, nb, tol;
+    if (!PyArg_ParseTuple(args, "OdddO:gnu_near_eq", &ox, &na, &nb, &tol, &oout)) return nullptr;
+    const double par[4] = {6, na, nb, tol};
+    return ext::rv_call("gnu_near_eq", 39, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_39(nx, x, 4, par, nout, out, nullptr);
+    });
+}
+
+// gnu_werktage(x, vektor, k, c4, w, out): Hinweise der Handelstage (op 62 Art 1): vektor 0 (x Tagesnummern, k) bzw. 1
+// (c4, w) -> out 3
+PyObject* py_gnu_werktage(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double vektor, k, c4, w;
+    if (!PyArg_ParseTuple(args, "OddddO:gnu_werktage", &ox, &vektor, &k, &c4, &w, &oout)) return nullptr;
+    const double par[5] = {1, vektor, k, c4, w};
+    return ext::rv_call("gnu_werktage", 62, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_tsp_1(nx, x, 5, par, nout, out);
+    });
+}
+
+// gnu_weekend(x, out): Wochenendtage (Sa, So) zu Tagesnummern x, nur mit einem Sonntag (op 65 Art 1) -> out nx (0/1)
+PyObject* py_gnu_weekend(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    if (!PyArg_ParseTuple(args, "OO:gnu_weekend", &ox, &oout)) return nullptr;
+    const double par[1] = {1};
+    return ext::rv_call("gnu_weekend", 65, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_svix_1(nx, x, 1, par, nout, out);
+    });
+}
+
+}  // namespace
+
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 
@@ -679,6 +815,15 @@ PyMethodDef simlev_ext_gnu_methods[] = {
     {"slc_r_fround", slc_r_fround, METH_VARARGS, "slc_r_fround(x, digits) -> round(x, digits) wie R"},
     {"slc_r_fprec", slc_r_fprec, METH_VARARGS, "slc_r_fprec(x, digits) -> signif(x, digits) wie R"},
     {"slc_r_round", slc_r_round, METH_VARARGS, "slc_r_round(kind, x, digits, out): 0 round, 1 signif wie R"},
+    {"gnu_moments", py_gnu_moments, METH_VARARGS, "gnu_moments(x, na_rm, excess, regel, out): op 38"},
+    {"gnu_pow1m", py_gnu_pow1m, METH_VARARGS, "gnu_pow1m(x, na, nb, extra, out): op 39 Form 1"},
+    {"gnu_cagr_q", py_gnu_cagr_q, METH_VARARGS, "gnu_cagr_q(x, na, nb, extra, out): op 39 Form 2"},
+    {"gnu_log1mr2", py_gnu_log1mr2, METH_VARARGS, "gnu_log1mr2(x, na, nb, extra, out): op 39 Form 3"},
+    {"gnu_geo_ret", py_gnu_geo_ret, METH_VARARGS, "gnu_geo_ret(x, na, nb, extra, out): op 39 Form 4"},
+    {"gnu_geo_ann", py_gnu_geo_ann, METH_VARARGS, "gnu_geo_ann(x, na, nb, yrs, out): op 39 Form 5"},
+    {"gnu_near_eq", py_gnu_near_eq, METH_VARARGS, "gnu_near_eq(x, na, nb, tol, out): op 39 Form 6"},
+    {"gnu_werktage", py_gnu_werktage, METH_VARARGS, "gnu_werktage(x, vektor, k, c4, w, out): op 62 Art 1"},
+    {"gnu_weekend", py_gnu_weekend, METH_VARARGS, "gnu_weekend(x, out): op 65 Art 1"},
     {NULL, NULL, 0, NULL}
 };
 

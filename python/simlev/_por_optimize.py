@@ -26,7 +26,6 @@ import numpy as np
 import pandas as pd
 
 from . import _por_optimize_core as _core
-from ._gnu_signals_core import research_vec as _research_vec
 from ._r import fmt as _fmt
 from . import _ext
 from . import _gla_lib_linalg
@@ -290,15 +289,17 @@ def _opt_check_bounds(lower, upper, nm):
 
 
 def _opt_flat(S, nm, method=0):
-    """``.opt_flat``: Anlagen ohne Schwankung (seit 1.7.0 im Kern, research_vec op 52; ``method`` 0 alle, sonst nur die
+    """``.opt_flat``: Anlagen ohne Schwankung (seit 1.7.0 im Kern, por_opt_flat; ``method`` 0 alle, sonst nur die
     Verfahren, für die ``.opt_core`` abbricht)."""
     S = np.asarray(S, dtype=np.float64)
     N = S.shape[1]
-    o = _research_vec(52, np.ravel(S, order="F"), [float(N), float(method), 1.0 if method else 0.0], N)
+    o = np.empty(int(N))
+    x_s = np.ascontiguousarray(np.asarray(np.ravel(S, order="F"), dtype=np.float64).ravel())
+    _ext.por_opt_flat(x_s, float(N), float(method), 1.0 if method else 0.0, o)
     return [nm[i] for i in range(N) if o[i] != 0]
 
 
-# Verfahren, die bei einer Anlage ohne Schwankung abbrechen (research_vec op 52, regel 1; seit 1.7.0 mit max_sharpe und
+# Verfahren, die bei einer Anlage ohne Schwankung abbrechen (por_opt_flat, regel 1; seit 1.7.0 mit max_sharpe und
 # max_diversification)
 _OPT_FLACH_ABBRUCH = ("inverse_vol", "risk_parity", "hrp", "max_sharpe", "max_diversification")
 
@@ -325,11 +326,14 @@ def _opt_lw_hint(A, fn):
 def _front_op(f):
     sh = np.asarray(f["sharpe"], dtype=np.float64)
     er = np.asarray(f["expected_return"], dtype=np.float64)
-    return _research_vec(51, np.concatenate([sh, er]), [float(len(sh))], 2)
+    o = np.empty(2)
+    x_f = np.ascontiguousarray(np.asarray(np.concatenate([sh, er]), dtype=np.float64).ravel())
+    _ext.por_front_best(x_f, float(len(sh)), o)
+    return o
 
 
 def _front_best(f):
-    """``.front_best`` (seit 1.6.5; seit 1.7.0 im Kern, research_vec op 51): Punkt "Max. Sharpe" mit Gleichstandsregel
+    """``.front_best`` (seit 1.6.5; seit 1.7.0 im Kern, por_front_best): Punkt "Max. Sharpe" mit Gleichstandsregel
     (Index ab 0; ohne Sharpe Ratio 0)."""
     k = int(_front_op(f)[0])
     return k - 1 if k > 0 else 0
@@ -387,7 +391,7 @@ def _hrp_meld(nw, code):
 
 
 def _q_meldung(o):
-    """Meldung von ``quantile`` aus dem Merker der ops 26/27 (wie bis 1.6.6)."""
+    """Meldung von ``quantile`` aus dem Merker von por_cvar_hist, por_cdar_hist (wie bis 1.6.6)."""
     if o == 1:
         raise ValueError("missing values and NaN's not allowed if 'na.rm' is FALSE")
     if o == 2:
@@ -732,7 +736,9 @@ def _portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, co
     if resample > 0:
         T = len(R)
         if block is None:
-            block = float(_research_vec(53, np.empty(0), [float(T)], 1)[0])   # seit 1.7.0 im Kern: max(2, round(T^(1/3)))
+            o_blk = np.empty(1)
+            _ext.por_block_std(float(T), o_blk)   # seit 1.7.0 im Kern: max(2, round(T^(1/3)))
+            block = float(o_blk[0])
         from ._gzu_lib import main_stream
         from ._boo_lib_models import boot_idx_stationary
 
@@ -743,8 +749,10 @@ def _portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, co
             idx = np.asarray(boot_idx_stationary(T, T, block, stream=S), dtype=np.int64) - 1
             wbm[bb, :] = core(pd.DataFrame(A[idx, :], columns=nm)).to_numpy()
         wb = pd.DataFrame(wbm, columns=nm)
-        from ._ind_analysis_tests import _oa_rv
-        w = pd.Series(_oa_rv(5, wbm.ravel(order="F"), [wbm.shape[0], N], N), index=nm)   # seit 1.7.0 im Kern
+        o_w = np.empty(int(N))
+        x_wb = np.ascontiguousarray(np.asarray(wbm.ravel(order="F"), dtype=np.float64).ravel())
+        _ext.por_resample_mean(x_wb, float(wbm.shape[0]), float(N), o_w)
+        w = pd.Series(o_w, index=nm)   # seit 1.7.0 im Kern
     if weights_only:
         _opt_summary(w, R, ppy, cov, risk_free, alpha, weights_only=True)
         return w
@@ -760,7 +768,7 @@ def _portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, co
 
 
 def _opt_summary(w, R, ppy, cov_type, risk_free, alpha, weights_only=False):
-    """``.opt_summary``: Kennzahlen eines Gewichtsvektors (seit 1.7.0 im Kern, research_vec op 28); ``weights_only``
+    """``.opt_summary``: Kennzahlen eines Gewichtsvektors (seit 1.7.0 im Kern, por_opt_summary); ``weights_only``
     (portfolio_rolling): nur die Prüfung der Volatilität mit ihrer Warnung."""
     A = R.to_numpy(dtype=np.float64)
     nm = list(w.index)
@@ -768,7 +776,10 @@ def _opt_summary(w, R, ppy, cov_type, risk_free, alpha, weights_only=False):
     N = wv.size
     S = _opt_cov_m(A, cov_type, ppy)
     x = np.concatenate([wv, S.ravel(order="F")] + ([] if weights_only else [A.ravel(order="F")]))
-    o = _research_vec(28, x, [float(A.shape[0]), float(N), ppy, risk_free, alpha, 1.0 if weights_only else 0.0], 9 + 2 * N)
+    o = np.empty(int(9 + 2 * N))
+    x = np.ascontiguousarray(np.asarray(x, dtype=np.float64).ravel())
+    _ext.por_opt_summary(x, float(A.shape[0]), float(N), float(ppy), float(risk_free), float(alpha),
+                         1.0 if weights_only else 0.0, o)
     fl = o[8 + 2 * N]
     if fl == 2:
         raise ValueError(_R_NA_BED)                             # Volatilität NaN (R: Meldung von if)
@@ -1178,13 +1189,14 @@ def portfolio_rolling(data, assets, *, method="min_variance", window=3, every=("
     n = len(d)
     N = len(assets)
     rows = _period_last(d, every)
-    from ._ind_analysis_tests import _oa_rv
     lo_w = None
     if periods is None:
-        # seit 1.7.0 im Kern (research_vec op 60 Art 6): Termine ab Tag 1 + Fenster, je Termin die erste Zeile mit
+        # seit 1.7.0 im Kern (por_rolling_dates): Termine ab Tag 1 + Fenster, je Termin die erste Zeile mit
         # d > d[i] - Fenster (1-basiert)
-        ro = _oa_rv(6, np.concatenate([np.asarray(d, dtype=np.float64), np.asarray(rows, dtype=np.float64)]),
-                    [n, len(rows), window], 1 + 2 * len(rows))
+        ro = np.empty(int(1 + 2 * len(rows)))
+        x_ro = np.concatenate([np.asarray(d, dtype=np.float64), np.asarray(rows, dtype=np.float64)])
+        x_ro = np.ascontiguousarray(np.asarray(x_ro, dtype=np.float64).ravel())
+        _ext.por_rolling_dates(x_ro, float(n), float(len(rows)), float(window), ro)
         nk, m0 = int(ro[0]), len(rows)
         rows = ro[1:1 + nk].astype(rows.dtype)
         lo_w = ro[1 + m0:1 + m0 + nk].astype(np.int64) - 1
@@ -1239,10 +1251,12 @@ def portfolio_rolling(data, assets, *, method="min_variance", window=3, every=("
     if failed:
         f0 = failed[0]
         _warn(chk_msg("m.portfolio_rolling_2", len(failed), len(rows), _fmt.format(_as_dates([d[rows[f0] - 1]]))[0], msg[f0]))
-    # seit 1.7.0 im Kern (research_vec op 60 Art 7): gescheiterte Termine gleich gewichtet, Umschlag je Termin
+    # seit 1.7.0 im Kern (por_rolling_weights): gescheiterte Termine gleich gewichtet, Umschlag je Termin
     # (Summe |w_neu - w_vorher|, vor dem ersten Termin gleich gewichtet)
     m = len(rows)
-    mo = _oa_rv(7, M.ravel(order="F"), [m, N], 1 + m * N + m)
+    mo = np.empty(int(1 + m * N + m))
+    x_m = np.ascontiguousarray(np.asarray(M.ravel(order="F"), dtype=np.float64).ravel())
+    _ext.por_rolling_weights(x_m, float(m), float(N), mo)
     M = mo[1:1 + m * N].reshape((m, N), order="F")
     H = _hold_rows_m(n, rows, M)
     H[:rows[0] - 1, :] = mo[0]
@@ -1389,15 +1403,19 @@ def portfolio_risk_contributions(x, weights, *, measure=("volatility", "cvar"), 
     w = np.array([wmap[c] for c in cn], dtype=np.float64)
     A = R.to_numpy(dtype=np.float64)
     N = w.size
-    # seit 1.7.0 im Kern (research_vec op 29); Meldungen aus den Merkern an den bisherigen Stellen
+    # seit 1.7.0 im Kern (por_risk_contrib); Meldungen aus den Merkern an den bisherigen Stellen
     if measure == "volatility":
         S, nwarn = _opt_cov_k(A, cov, rr["ppy"])
-        o = _research_vec(29, np.concatenate([w, S.ravel(order="F")]), [float(A.shape[0]), float(N), 0.0, alpha], 3 * N + 5)
+        o = np.empty(int(3 * N + 5))
+        x_rc = np.ascontiguousarray(np.asarray(np.concatenate([w, S.ravel(order="F")]), dtype=np.float64).ravel())
+        _ext.por_risk_contrib(x_rc, float(A.shape[0]), float(N), 0.0, float(alpha), o)
         if o[3 * N + 4] != 0:
             _sw.warn("NaNs produced", UserWarning, stacklevel=2)   # sqrt mit negativem Radikanden wie R
     else:
         nwarn = 0
-        o = _research_vec(29, np.concatenate([w, A.ravel(order="F")]), [float(A.shape[0]), float(N), 1.0, alpha], 3 * N + 5)
+        o = np.empty(int(3 * N + 5))
+        x_rc = np.ascontiguousarray(np.asarray(np.concatenate([w, A.ravel(order="F")]), dtype=np.float64).ravel())
+        _ext.por_risk_contrib(x_rc, float(A.shape[0]), float(N), 1.0, float(alpha), o)
         _q_meldung(1 if o[3 * N + 3] == 3 else 0)
     if o[3 * N + 3] == 1:
         chk_stop("e4.risiko0", fn)
@@ -1567,7 +1585,9 @@ def portfolio_cpcv(x, *, assets=None, methods=("equal", "inverse_vol", "min_vari
             if w is None:
                 continue
             r = _mat_vec(Rte, w[cn].to_numpy(dtype=np.float64))
-            k = _research_vec(30, r, [rr["ppy"], 0.0], 4)                # seit 1.7.0 im Kern (op 30)
+            k = np.empty(4)
+            x_r = np.ascontiguousarray(np.asarray(r, dtype=np.float64).ravel())
+            _ext.por_cpcv_metrics(x_r, float(rr["ppy"]), 0.0, k)   # seit 1.7.0 im Kern (por_cpcv_metrics)
             rows.append({"method": nm, "split": cidx, "return": k[0], "volatility": k[1], "sharpe": k[2], "cdar": k[3]})
     fl = pd.DataFrame(fails, columns=["method", "split", "message"]) if fails else None
     if not rows:
@@ -1581,7 +1601,9 @@ def portfolio_cpcv(x, *, assets=None, methods=("equal", "inverse_vol", "min_vari
     pos = {m: i + 1 for i, m in enumerate(lv)}
     x = np.concatenate([np.array([pos[m] for m in sp["method"]], dtype=np.float64)] +
                        [sp[c].to_numpy(dtype=np.float64) for c in ("split", "sharpe", "volatility", "cdar")])
-    o = _research_vec(41, x, [float(len(sp)), float(M)], 9 * M + 1)   # seit 1.7.0 im Kern (op 41)
+    o = np.empty(int(9 * M + 1))
+    x = np.ascontiguousarray(np.asarray(x, dtype=np.float64).ravel())
+    _ext.por_cpcv_summary(x, float(len(sp)), float(M), o)   # seit 1.7.0 im Kern (por_cpcv_summary)
     if o[9 * M] > 0:
         _q_meldung(1)                                          # NA in den Sharpe Ratios: Meldung von quantile
     ordn = o[8 * M:9 * M].astype(np.int64) - 1

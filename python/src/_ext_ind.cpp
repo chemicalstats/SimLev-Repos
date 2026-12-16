@@ -1,8 +1,8 @@
 /* python/src/_ext_ind.cpp -- Hüllen des Bereichs IND im Modul simlev._ext (Methodentabelle simlev_ext_ind_methods am Ende, zusammengeführt in _ext.cpp). */
 
 #include "_ext_common.h"
-/* slk_gfe_research.h nur fuer roll_mean_core, roll_max_core, roll_cov_core: die uebrigen statischen Kerne bleiben hier
- * ungenutzt (ohne Warnung) */
+/* slk_gfe_research.h nur fuer roll_mean_core, roll_max_core, roll_cov_core, slk_ind_research.h nur fuer die Rechenarten
+ * des Bereichs: die uebrigen statischen Kerne bleiben hier ungenutzt (ohne Warnung) */
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -12,6 +12,7 @@
 #define SIMLEV_IND_VIEW(p, n) (ext::Vec{nullptr, const_cast<double*>(p), (Py_ssize_t) (n)})
 #define SIMLEV_IND_PTR(r) ((r).ptr)
 #include "core/slk_ind_core.h"
+#include "core/slk_ind_research.h"
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
@@ -96,6 +97,101 @@ PyObject* r_ind_rotvol(PyObject*, PyObject* args) {
             ng.d()[0] = (double) k;
         })) return nullptr;
     Py_RETURN_NONE;
+}
+
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_ind_research.h), je Rechenart bzw.
+// Unterform eine Funktion mit benannten Argumenten (Rahmen ext::rv_call in _ext_common.h; Python-Seite in
+// _pz_ind.py, _ipr_pruefen.py, _reg_regimes.py, _ind_dependence.py, _ind_analysis_tests.py und _ind_signals.py)
+// ---------------------------------------------------------------------------
+
+// ind_sa_lrv(x, n, L, out): Langfristige Varianz (op 11, .sa_lrv): x = (a, b) je n Werte, L (Lag, ohne Pruefung) -> out
+// 1
+PyObject* py_ind_sa_lrv(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n, L;
+    if (!PyArg_ParseTuple(args, "OddO:ind_sa_lrv", &ox, &n, &L, &oout)) return nullptr;
+    const double par[2] = {n, L};
+    return ext::rv_call("ind_sa_lrv", 11, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_11(nx, x, 2, par, nout, out, nullptr);
+    });
+}
+
+// ind_hac_cov(x, T, k, lag, out): Newey-West-Kovarianz (op 12, .hac_cov): x = Y (T x k), lag (NaN = Standard) -> out k
+// k + 1 (zuletzt 1 = trunc(lag) >= T)
+PyObject* py_ind_hac_cov(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double T, k, lag;
+    if (!PyArg_ParseTuple(args, "OdddO:ind_hac_cov", &ox, &T, &k, &lag, &oout)) return nullptr;
+    const double par[3] = {T, k, lag};
+    return ext::rv_call("ind_hac_cov", 12, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_12(nx, x, 3, par, nout, out, nullptr);
+    });
+}
+
+// ind_flach(x, n, d, kurse, out): Spalten ohne Schwankung (op 66): x = X (n x d), kurse 0 Werte (Renditen) / 1 Kurse ->
+// out d (1 = ohne Schwankung)
+PyObject* py_ind_flach(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n, d, kurse;
+    if (!PyArg_ParseTuple(args, "OdddO:ind_flach", &ox, &n, &d, &kurse, &oout)) return nullptr;
+    const double par[3] = {n, d, kurse};
+    return ext::rv_call("ind_flach", 66, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_66(nx, x, 3, par, nout, out, nullptr);
+    });
+}
+
+// ind_cut_seq(T, k, out): Klassen von cut(seq_len(T), k) (op 58 Art 11): T, k -> out T + 1 (zuletzt 1 = cut scheitert)
+PyObject* py_ind_cut_seq(PyObject*, PyObject* args) {
+    PyObject* oout;
+    double T, k;
+    if (!PyArg_ParseTuple(args, "ddO:ind_cut_seq", &T, &k, &oout)) return nullptr;
+    const double par[3] = {11, T, k};
+    return ext::rv_call("ind_cut_seq", 58, nullptr, oout,
+                        [&](int64_t /* nx */, const double* /* x */, int64_t nout, double* out) {
+        return simlev::rv_dep_11(0, nullptr, 3, par, nout, out);
+    });
+}
+
+// ind_rminmax(x, is_max, out): min(x) bzw. max(x) wie R (op 58 Art 13): is_max 0 min / 1 max -> out 1
+PyObject* py_ind_rminmax(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double is_max;
+    if (!PyArg_ParseTuple(args, "OdO:ind_rminmax", &ox, &is_max, &oout)) return nullptr;
+    const double par[2] = {13, is_max};
+    return ext::rv_call("ind_rminmax", 58, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_dep_13(nx, x, 2, par, nout, out);
+    });
+}
+
+// ind_cutb(x, n, k, nb, out): Bereiche wie cutb() von signal_analysis (op 60 Art 1): x = (Signal (n), Grenzen (nb)), k
+// Klassen -> out 3 + 2 n + nb
+PyObject* py_ind_cutb(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n, k, nb;
+    if (!PyArg_ParseTuple(args, "OdddO:ind_cutb", &ox, &n, &k, &nb, &oout)) return nullptr;
+    const double par[4] = {1, n, k, nb};
+    return ext::rv_call("ind_cutb", 60, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_optat_1(nx, x, 4, par, nout, out);
+    });
+}
+
+// ind_sig_ema(x, n, wie_ema, out): EMA der Signale (op 62 Art 0): x = v, n, wie_ema 0 .sig_ema / 1 .ema -> out nx
+PyObject* py_ind_sig_ema(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n, wie_ema;
+    if (!PyArg_ParseTuple(args, "OddO:ind_sig_ema", &ox, &n, &wie_ema, &oout)) return nullptr;
+    const double par[3] = {0, n, wie_ema};
+    return ext::rv_call("ind_sig_ema", 62, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_tsp_0(nx, x, 3, par, nout, out);
+    });
 }
 
 }  // namespace
@@ -533,6 +629,13 @@ PyMethodDef simlev_ext_ind_methods[] = {
     {"slc_sig_signal", slc_sig_signal, METH_VARARGS, "slc_sig_signal(art, handel, x, y, par, lag, tol, buy, sell)"},
     {"slc_sig_state", slc_sig_state, METH_VARARGS, "slc_sig_state(buy, sell, initial, out)"},
     {"slc_sig_combine", slc_sig_combine, METH_VARARGS, "slc_sig_combine(V, k, alle, out) -> mit_na"},
+    {"ind_sa_lrv", py_ind_sa_lrv, METH_VARARGS, "ind_sa_lrv(x, n, L, out): op 11"},
+    {"ind_hac_cov", py_ind_hac_cov, METH_VARARGS, "ind_hac_cov(x, T, k, lag, out): op 12"},
+    {"ind_flach", py_ind_flach, METH_VARARGS, "ind_flach(x, n, d, kurse, out): op 66"},
+    {"ind_cut_seq", py_ind_cut_seq, METH_VARARGS, "ind_cut_seq(T, k, out): op 58 Art 11"},
+    {"ind_rminmax", py_ind_rminmax, METH_VARARGS, "ind_rminmax(x, is_max, out): op 58 Art 13"},
+    {"ind_cutb", py_ind_cutb, METH_VARARGS, "ind_cutb(x, n, k, nb, out): op 60 Art 1"},
+    {"ind_sig_ema", py_ind_sig_ema, METH_VARARGS, "ind_sig_ema(x, n, wie_ema, out): op 62 Art 0"},
     {NULL, NULL, 0, NULL}
 };
 

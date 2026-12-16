@@ -11,6 +11,7 @@
 extern "C" {
 
 #include "huelle_r.h"   /* Kontext, Rueckmeldungen, Argumentpruefungen */
+#include "b_gzu.h"   /* Zufallszustand raw(32), Paar list(Ergebnis, Zustand) */
 
 static void bad(const char *what) { Rf_errorcall(R_NilValue, "interner Fehler: %s", what); }
 
@@ -267,7 +268,9 @@ typedef int (*tmt_fn)(sl_ctx *, int64_t, const double *, double, int, double *, 
 
 #include <math.h>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
+#include "slc_gzu_rng.h"
+#include "slc_models.h"
 
 /* .Call-Huellen mit C-Bindung (Registrierung in init.cpp) */
 extern "C" {

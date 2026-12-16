@@ -25,7 +25,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
 
 /* ── Längen- und Bereichsprüfung der Feldargumente ──────────────────────────────────────────────────────────────────
  * Jede Kernfunktion prüft ihre Feldargumente am Anfang, vor jeder Arbeit und vor jeder Allokation: Eingabefelder auf

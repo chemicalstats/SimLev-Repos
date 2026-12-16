@@ -312,10 +312,10 @@ test_that("Standardverfahren stationary; gleichmäßige Pfadauswahl; Richtung un
   # Wilson (1927), z = qnorm(0,975): p = 0, n = 1000: obere Grenze z^2 / (n + z^2) = 3,8414588 / 1003,8414588;
   # p = 0,5, n = 4: Mitte 0,5, halbe Breite z sqrt(1/16 + z^2/64) / (1 + z^2/4) = 0,34996101
   z <- qnorm(0.975)
-  w0 <- sl$.research_vec(33L, c(rep(0, 1000), rep(1, 1000)), c(0, 1000, 1000, 0, 1), 8L)
-  w5 <- sl$.research_vec(33L, c(1, 1, 0, 0, rep(1, 4)), c(0, 4, 4, 0, 1), 8L)
+  w0 <- .Call(sl$C_boo_wprob, c(rep(0, 1000), rep(1, 1000)), 1000, 1000, 0, 1, 8L)
+  w5 <- .Call(sl$C_boo_wprob, c(1, 1, 0, 0, rep(1, 4)), 4, 4, 0, 1, 8L)
   pa <- c(0.1, 0.2, 0.3); pb <- c(0.2, 0.3, 0.4)
-  kl <- vapply(0:2, function(ri) sl$.research_vec(33L, c(pa, pb, rep(1, 3)), c(1, 3, 3, ri, 1), 12L)[1L], 0)
+  kl <- vapply(0:2, function(ri) .Call(sl$C_boo_wprob_paired, c(pa, pb, rep(1, 3)), 3, 3, ri, 1, 12L)[1L], 0)
   st <- structure(list(results = data.frame(strategy = "s", path = 1:1000, weight = 1, cagr = 0.05)),
                   class = "SimLevBootstrapStudy")
   pr <- bootstrap_probability(st, cagr < 0)

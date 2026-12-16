@@ -13,6 +13,9 @@ Linie (Kennzahl ohne Richtung oder ohne Wert).
 function _sens_best_line(v, metric)
     r = Int(SL.SLib.bst_richtung(metric; regel = 1))
     w = OF._tofloat(v)
-    j = Int(SL.SignalsCore.research_vec(55, Float64.(w), Float64[14, length(w), r], 1)[1])   # im Kern (op 55 Art 14)
+    x_bl = Vector{Float64}(Float64.(w)); o_bl = Vector{Float64}(undef, 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ueb_best_line(x_bl, length(x_bl), Float64(length(w)), Float64(r), o_bl,
+                                                         length(o_bl)))
+    j = Int(o_bl[1])   # im Kern (ueb_best_line)
     return (j, j == 0 ? 0 : r)
 end

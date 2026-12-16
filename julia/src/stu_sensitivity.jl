@@ -539,8 +539,9 @@ SimLev.@study function sensitivity_leverage(data, index; leverages = nothing, ra
     fcl = Any[c[zr] for c in fcl]
     function run(L)
         lev = _lev_reihe(data, index, L, rate, expense, spread, 100, hd)[zr]
-        # seit 1.7.0 im Kern (op 61 Art 8): Werte <= 0 als 1e-8, dazu 1 = Knock-out (ein Wert <= 0)
-        lo = OF._of_rv(8, lev, Float64[], length(lev) + 2)
+        # seit 1.7.0 im Kern (stu_lev_series): Werte <= 0 als 1e-8, dazu 1 = Knock-out (ein Wert <= 0)
+        x_lv = Float64[Float64(v) for v in lev]; lo = Vector{Float64}(undef, length(lev) + 2)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_stu_lev_series(x_lv, length(x_lv), lo, length(lo)))
         ko = lo[end] == 1
         lev = lo[1:end-2]
         df = SL.RFrame("date" => dts[zr], "LEV" => lev)
@@ -614,8 +615,12 @@ SimLev.@study function sensitivity_leverage(data, index; leverages = nothing, ra
     return tab
 end
 
-"Bester Hebel (seit 1.7.0 im Kern, research_vec op 61 Art 7): which.max (0 = kein Wert) und 1 = mehrere Werte gleichauf mit dem besten (Regel `_near_eq`; NA zählt nicht)."
-_lev_best(v) = OF._of_rv(7, Float64.(v), [1e-12], 2)
+"Bester Hebel (seit 1.7.0 im Kern, stu_lev_best): which.max (0 = kein Wert) und 1 = mehrere Werte gleichauf mit dem besten (Regel `_near_eq`; NA zählt nicht)."
+function _lev_best(v)
+    x_lb = Float64[Float64(e) for e in Float64.(v)]; o_lb = Vector{Float64}(undef, 2)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_stu_lev_best(x_lb, length(x_lb), 1e-12, o_lb, length(o_lb)))
+    return o_lb
+end
 
 "Zahlen wie R `format()` (gemeinsame Breite), als Vektor von Texten."
 _fmt_r(v) = (r = SL.RFmt.format(v); r isa AbstractString ? [String(r)] : String[String(z) for z in r])

@@ -1,5 +1,38 @@
 /* python/src/_ext_tak.cpp -- Hüllen des Bereichs TAK im Modul simlev._ext (Methodentabelle simlev_ext_tak_methods am Ende, zusammengeführt in _ext.cpp). */
 
+#include "_ext_common.h"
+/* slk_tak_research.h nur fuer die Rechenart des Bereichs: die uebrigen statischen Kerne (auch aus
+ * slk_gnu_research.h) bleiben hier ungenutzt (ohne Warnung) */
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#include "core/slk_tak_research.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_tak_research.h), je Rechenart eine Funktion
+// mit benannten Argumenten (Rahmen ext::rv_call in _ext_common.h; Python-Seite in _tak_tactical.py)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// tak_equal_shares(n, out): gleiche Anteile 1 / n von tactical_blend (op 62 Art 3) -> out n
+PyObject* py_tak_equal_shares(PyObject*, PyObject* args) {
+    PyObject* oout;
+    double n;
+    if (!PyArg_ParseTuple(args, "dO:tak_equal_shares", &n, &oout)) return nullptr;
+    const double par[2] = {3, n};
+    return ext::rv_call("tak_equal_shares", 62, nullptr, oout,
+                        [&](int64_t /* nx */, const double* /* x */, int64_t nout, double* out) {
+        return simlev::rv_tsp_3(0, nullptr, 2, par, nout, out);
+    });
+}
+
+}  // namespace
+
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 
@@ -340,6 +373,7 @@ PyMethodDef simlev_ext_tak_methods[] = {
     {"slc_tac_blend", slc_tac_blend, METH_VARARGS, "slc_tac_blend(n, nout, col, share, w, W)"},
     {"slc_tac_glide", slc_tac_glide, METH_VARARGS, "slc_tac_glide(day, unit, f, t, s, e, W)"},
     {"slc_tac_lag", slc_tac_lag, METH_VARARGS, "slc_tac_lag(day, wday, Wall, handel, lag, rebal_unit, dca_day, W, change, ev, w0) -> switches"},
+    {"tak_equal_shares", py_tak_equal_shares, METH_VARARGS, "tak_equal_shares(n, out): op 62 Art 3"},
     {NULL, NULL, 0, NULL}
 };
 

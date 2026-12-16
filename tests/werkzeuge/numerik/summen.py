@@ -145,13 +145,7 @@ def fundstellen(d):
     for name, z, b0, b1 in d.defs:
         body = d.st[b0:b1]
         if re.search(r"\blong\s+double\b|\bldouble\b", body):
-            if name == "research_vec" and d.rv:
-                bes = sorted({d.besitzer(b0 + m.start())[0]
-                              for m in re.finditer(r"\blong\s+double\b|\bldouble\b", body)})
-            else:
-                bes = [name]
-            for b in bes:
-                out.append((b, b0, "long_double", "long double", ""))
+            out.append((name, b0, "long_double", "long double", ""))
     for b, pos, a in N.neumaier_kopien(d):
         out.append((b, pos, "kopie", a, ""))
     oben = "\n".join(ln if not ln.startswith((" ", "\t")) else "" for ln in d.st.split("\n"))
@@ -186,10 +180,9 @@ def fundstellen(d):
             if not re.search(r"[A-Za-z_]", rhs) or rhs.count(")") > rhs.count("("):   # Konstante, Schleifenkopf
                 continue
             ausdruck = N.ws(d.st[m.start():m.end()])
-            name_b = d.besitzer(p)[0] or name
             zrx = r"(?<![\w.])%s(?![\w(])" % re.escape(N.ws(ziel)).replace(r"\ ", r"\s*")
             einordnung = "rekursion" if re.search(zrx, rhs) else ""
-            out.append((name_b, p, "schleife", ausdruck, einordnung))
+            out.append((name, p, "schleife", ausdruck, einordnung))
     return out
 
 

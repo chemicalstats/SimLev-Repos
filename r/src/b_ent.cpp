@@ -168,6 +168,7 @@ extern "C" SEXP C_wd_tariff_compact(SEXP s_M, SEXP s_ny) {
 extern "C" {
 
 #include "huelle_r.h"   /* Kontext, Rueckmeldungen, Argumentpruefungen */
+#include "b_gzu.h"   /* Zufallszustand raw(32), Paar list(Ergebnis, Zustand) */
 
 /* state (NULL nur bei fixed), type, par (4), vals, prob (NULL), n -> list(integer n, Zustand bzw. NULL) */
 SEXP C_sl_wd_draw_horizon(SEXP state, SEXP type, SEXP par, SEXP vals, SEXP prob, SEXP n)

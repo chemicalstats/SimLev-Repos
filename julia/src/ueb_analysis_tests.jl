@@ -218,7 +218,7 @@ function sharpe_test(x, y; frequency = ["week", "day", "month"], method = ["hac"
         nskip > 0 && DA._message(SimLev.chk_msg("b2.st_luecke", "sharpe_test", nskip))
         va = Float64.(a["lvl"])[DA._match(cl, la)]; vb = Float64.(b["lvl"])[DA._match(cl, lb)]
         m = length(cl)
-        ra = DA._ratio_m1(va)                                           # seit 1.7.0 im Kern (op 59 Art 9)
+        ra = DA._ratio_m1(va)                                           # seit 1.7.0 im Kern (ueb_ratio_m1)
         rb = DA._ratio_m1(vb)
         common = cl[2:end]
         # seit 1.7.0: ppy aus den gemeinsamen Enddaten im Kern (sl_kal_ppy, Regel 0); ohne gemeinsame Enddaten die
@@ -508,15 +508,22 @@ function sharpe_min_track_record(x; target = 0, prob = 0.95, frequency = ["week"
     length(r) < 2 && SimLev.chk_stop("renditen_entartet", "sharpe_min_track_record")
     if ppy === nothing
         if a["date"] !== nothing
-            # (length(r) - 1) / Spanne der Daten in Jahren seit 1.7.0 im Kern (research_vec op 60 Art 2)
-            ppy = _oa_rv(2, DA._days(a["date"]), Float64[length(r)], 1)[1]
+            # (length(r) - 1) / Spanne der Daten in Jahren seit 1.7.0 im Kern (ueb_ppy_dates)
+            x_pd = Float64[Float64(e) for e in DA._days(a["date"])]; o_pd = Vector{Float64}(undef, 1)
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_ueb_ppy_dates(x_pd, length(x_pd), Float64(length(r)), o_pd,
+                                                                 length(o_pd)))
+            ppy = o_pd[1]
         else
             ppy = _ppy_default(frequency)
         end
     end
     ppy = Float64(ppy)
-    # seit 1.7.0 im Kern (research_vec op 15): Momente, Mindestlänge 1 + (1 - g3 sr + (g4 - 1)/4 sr^2) (z / (sr - sr0))^2
-    o = SimLev.SignalsCore.research_vec(15, Float64.(r), Float64[target, prob, ppy, 1], 7)   # Schwelle 1e-10
+    # seit 1.7.0 im Kern (ueb_sharpe_min_track): Momente, Mindestlänge 1 + (1 - g3 sr + (g4 - 1)/4 sr^2) (z / (sr - sr0))^2
+    x_mt = Vector{Float64}(Float64.(r)); o = Vector{Float64}(undef, 7)
+    SimLev.DependenceCore._cabi_ctx() do cx               # Schwelle 1e-10
+        SimLev.SLib.simlev_c_ueb_sharpe_min_track(x_mt, length(x_mt), Float64(target), Float64(prob), Float64(ppy), 1.0,
+                                                  o, length(o), cx)
+    end
     o[1] == 1 && SimLev.chk_stop("renditen_entartet", "sharpe_min_track_record")
     SimLev.RVector(o[2:7];
                    names = ["sharpe", "periods", "needed_periods", "needed_years", "available_years", "sufficient"])

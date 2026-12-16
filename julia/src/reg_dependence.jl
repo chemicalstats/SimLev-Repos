@@ -48,8 +48,12 @@ end
 
 _to_date(x, what) = SimLev.DataPrep._to_date(x, String(what))
 
-"R `max()` (seit 1.7.0 im Kern, op 58 Art 13)."
-_rmax(xs...) = _dep_rv(13, Float64[v for x in xs for v in _fvec_r(x)], [1], 1)[1]
+"R `max()` (seit 1.7.0 im Kern, ind_rminmax)."
+function _rmax(xs...)
+    xv = Float64[v for x in xs for v in _fvec_r(x)]; out = Vector{Float64}(undef, 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ind_rminmax(xv, length(xv), 1.0, out, length(out)))
+    return out[1]
+end
 
 """
     regime_subset(data, condition; min_run = 1, env = Main)
@@ -111,9 +115,10 @@ function regime_subset(data, condition; min_run = 1, env = Main)
            condition isa Function ? _eval_condition(condition, data; env = env) : condition
     c = _e4_cond(cond, fn)
     length(c) != SimLev.nrow(data) && chk_stop("c.m_regime_subset")
-    # Läufe von TRUE mit mindestens min_run Zeilen im Kern (seit 1.7.0, op 58 Art 7; bis 1.6.6 hier)
+    # Läufe von TRUE mit mindestens min_run Zeilen im Kern (seit 1.7.0, reg_runs; bis 1.6.6 hier)
     nc = length(c)
-    ro = _dep_rv(7, Float64[v ? 1.0 : 0.0 for v in c], [min_run], 1 + 3 * nc)
+    xr = Float64[v ? 1.0 : 0.0 for v in c]; ro = Vector{Float64}(undef, 1 + 3 * nc)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_reg_runs(xr, length(xr), Float64(min_run), ro, length(ro)))
     m = Int(ro[1])
     m == 0 && chk_stop("c.m_regime_subset_2")
     starts = Int[Int(v) for v in ro[2:m+1]]; ends = Int[Int(v) for v in ro[nc+2:nc+m+1]]

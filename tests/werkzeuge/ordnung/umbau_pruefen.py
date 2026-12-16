@@ -6,16 +6,21 @@
                      [--objekte-vorher <ordner> --objekte-nachher <ordner>] [--libs-vorher <dateien> --libs-nachher <dateien>]
                      [--baum-nachher <gebauter Baum mit rlib, python, julia, jldepot>]
                      [--stand-vorher <ordner> --stand-nachher <ordner>]   (fertige Kopien der Stände statt git archive)
+                     [--symbole-erwartet <datei>]   (Schrittart verteiler_aufloesen: erwartete Symbolliste)
 
 Prüfungen (je Schrittart Pflicht oder Ersatz laut Tabelle unten; immer dateiliste, gleichstand, bautabelle, karte, manifest):
   dateiliste       geänderte Dateien (git diff vorher..nachher) ⊆ Paketblatt (eine Datei je Zeile)
-  fingerabdruck    Multimenge der Fingerabdrücke je Schicht gleich (fingerabdruck.py-Ausgaben in den Registerordnern)
+  fingerabdruck    Multimenge der Fingerabdrücke je Schicht gleich (fingerabdruck.py-Ausgaben in den Registerordnern);
+                   Ersatz bei verteiler_aufloesen: Kern (K) gleich (Rümpfe wandern nur), Bindungen (B) vorher ⊆ nachher
+                   (nur neue Bindungen), Hüllen (H) gezählt; Rumpf = case-Abschnitt prüft das Vergleichsprogramm des Schritts
   praeprozessor    g++ -E -P je Wirts-Übersetzungseinheit bytegleich (Ersatz: Multimenge der Zeilen gleich); die
                    Einheiten sind die .cpp-Zeilen von core/dateien.tsv im Stand nachher (R: r/src, Python: python/src,
                    Julia: julia/deps/core), übersetzt im jeweiligen Stand mit den Schaltern des Baus (Schrittart
                    bauumstellung: praeprozessor bis bautabelle)
   maschinencode    SHA-256 der .text-Abschnitte je Objekt gleich (Ersatz: je Symbol, Abweichung protokolliert)
-  symbole          nm -D --defined-only der Bibliotheken gleich
+  symbole          nm -D --defined-only der Bibliotheken gleich; bei verteiler_aufloesen statt dessen gleich der erwarteten
+                   Liste (--symbole-erwartet: je Zeile "neu<TAB>symbol" oder "entfallen<TAB>symbol", # Kommentar): neue
+                   Symbole genau die Zeilen "neu", entfallene genau die Zeilen "entfallen"
   faelle           R: Referenzfälle mit tests/werkzeuge/erzeugen.py im gebauten Baum neu erzeugen, bytegleich zum Stand
                    nachher; Python/Julia (--sprachen): Testgruppen grün (bitgleich zur R-Referenz außer Regeln in
                    tests/lib/toleranz.tsv)
@@ -43,7 +48,7 @@ TAB = {  # Schrittart: Pflicht/Ersatz (P, E, -) für die Prüfungen in SPALTEN
     "verteilerzweig": "E-EPPP--", "wirt_teilen": "PEEPPP--", "huelle_zerlegen": "P---PPPP", "jl_bindung": "E---PPP-",
     "auslagern": "PEEPP-PP", "kopfkern_umordnen": "PEEPPP--", "bindung_zusammenlegen": "P-EPPPP-",
     "sammeldatei_umordnen": "E--PP---", "ladefolge": "----P-P-", "pruefzugang": "PPPPP-PP", "umschluesseln": "P------P",
-    "bauumstellung": "-PPPP---"}
+    "bauumstellung": "-PPPP---", "verteiler_aufloesen": "E-EPPPP-"}
 SPALTEN = ("fingerabdruck", "praeprozessor", "maschinencode", "symbole", "faelle", "zeit", "namensaufloesung", "testdiff")
 
 
@@ -62,7 +67,34 @@ def p_dateiliste(a):
     return (not aus, f"{len(geaendert)} geändert, außerhalb des Blatts: {', '.join(aus) or 'keine'}")
 
 
+def schicht_der_datei(d):
+    """Schicht aus dem Pfad (wie register.py): core/ K außer cabi_* (B), r/src und python/src B, julia/src/b_<ber>.jl B,
+    sonst H (Hüllen)."""
+    b = os.path.basename(d)
+    if d.startswith("core/"): return "B" if b.startswith("cabi_") else "K"
+    if d.startswith(("r/src/", "python/src/")) or re.match(r"^julia/src/b_[a-z]{3}\.jl$", d): return "B"
+    return "H"
+
+
+def p_fingerabdruck_verteiler(a):
+    """Ersatz der Schrittart verteiler_aufloesen: Kern-Rümpfe und -Konstanten nur verlegt (Multimenge K gleich), Bindungen
+    nur ergänzt (Multimenge B vorher ⊆ nachher), Hüllen geändert (nur gezählt)."""
+    if not (a.register_vorher and a.register_nachher): return (None, "Registerordner fehlen")
+    def m(d):
+        c = collections.defaultdict(collections.Counter)
+        for z in lese(os.path.join(d, "fingerabdruck.tsv")):
+            if z["art"] != "dateirest": c[schicht_der_datei(z["datei"])][(z["art"], z["sha256"])] += 1
+        return c
+    v, n = m(a.register_vorher), m(a.register_nachher)
+    k_gleich = v["K"] == n["K"]; b_fehlt = v["B"] - n["B"]
+    return (k_gleich and not b_fehlt,
+            f"K vorher {sum(v['K'].values())}, nachher {sum(n['K'].values())}, {'gleich' if k_gleich else 'VERSCHIEDEN'}; "
+            f"B vorher {sum(v['B'].values())}, nachher {sum(n['B'].values())}, entfallen {sum(b_fehlt.values())}, neu "
+            f"{sum((n['B'] - v['B']).values())}; H nur vorher {sum((v['H'] - n['H']).values())}, nur nachher {sum((n['H'] - v['H']).values())}")
+
+
 def p_fingerabdruck(a):
+    if a.schrittart == "verteiler_aufloesen": return p_fingerabdruck_verteiler(a)
     if not (a.register_vorher and a.register_nachher): return (None, "Registerordner fehlen")
     m = lambda d: collections.Counter((z["art"], z["sha256"]) for z in lese(os.path.join(d, "fingerabdruck.tsv")) if z["art"] != "dateirest")
     v, n = m(a.register_vorher), m(a.register_nachher)
@@ -125,6 +157,16 @@ def p_symbole(a):
     sym = lambda libs: sorted(z for l in libs.split(",") for z in subprocess.run(["nm", "-D", "--defined-only", l],
                                                                                    capture_output=True, text=True).stdout.split("\n") if z)
     sv = {z.split()[-1] for z in sym(a.libs_vorher)}; sn = {z.split()[-1] for z in sym(a.libs_nachher)}
+    if a.schrittart == "verteiler_aufloesen":
+        if not a.symbole_erwartet: return (False, "verteiler_aufloesen braucht --symbole-erwartet")
+        erw = collections.defaultdict(set)
+        for z in open(a.symbole_erwartet, encoding="utf-8").read().split("\n"):
+            t = z.split("\t")
+            if z.strip() and not z.startswith("#") and len(t) == 2 and t[0] in ("neu", "entfallen"): erw[t[0]].add(t[1].strip())
+        neu_ab = sorted((sn - sv) ^ erw["neu"]); weg_ab = sorted((sv - sn) ^ erw["entfallen"])
+        return (not neu_ab and not weg_ab,
+                f"Symbole vorher {len(sv)}, nachher {len(sn)}; neu {len(sn - sv)} (erwartet {len(erw['neu'])}), entfallen "
+                f"{len(sv - sn)} (erwartet {len(erw['entfallen'])}); abweichend: {', '.join(neu_ab + weg_ab)[:400] or 'keine'}")
     return (sv == sn, f"Symbole vorher {len(sv)}, nachher {len(sn)}, entfallen {len(sv - sn)}, neu {len(sn - sv)}")
 
 
@@ -307,7 +349,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     for x in ("schrittart", "vorher", "nachher", "repo", "arbeit", "paketblatt"): ap.add_argument("--" + x, required=True)
     for x in ("register-vorher", "register-nachher", "objekte-vorher", "objekte-nachher", "libs-vorher", "libs-nachher", "baum-nachher",
-              "stand-vorher", "stand-nachher"):
+              "stand-vorher", "stand-nachher", "symbole-erwartet"):
         ap.add_argument("--" + x)
     ap.add_argument("--sprachen", nargs="*", default=["R", "Python"], choices=("R", "Python", "Julia"))
     a = ap.parse_args(); os.makedirs(a.arbeit, exist_ok=True)

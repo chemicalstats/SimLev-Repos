@@ -203,9 +203,11 @@ def _num(x):
 
 
 def _pobs(x):
-    """Pseudo-Beobachtungen (Ränge / (n + 1); seit 1.7.0 im Kern, op 58 Art 0)."""
+    """Pseudo-Beobachtungen (Ränge / (n + 1); seit 1.7.0 im Kern, abh_pobs)."""
     x = np.asarray(x, dtype=np.float64).ravel()
-    return _dep_rv(0, x, (), x.size)
+    o = np.empty(x.size)
+    _ext.abh_pobs(np.ascontiguousarray(x), o)
+    return o
 
 
 def _combn2(k):
@@ -374,8 +376,10 @@ def _cop_name_ok(f):
 def _cop_default(tau):
     """Standardliste nach dem Vorzeichen von tau (seit 1.7.1 die sechs Familien der Vergleichspakete in der Reihenfolge
     des Kerns, Familie und Drehung 0, 180, 90, 270; bis 1.7.0 dazu Galambos, tawn1, tawn2; Vorzeichen seit 1.7.0 im
-    Kern, op 58 Art 1)."""
-    if _dep_rv(1, [tau], [0, 0], 1)[0] == 1:
+    Kern, abh_threshold)."""
+    o_thr = np.empty(1)
+    _ext.abh_threshold(np.ascontiguousarray(np.asarray([tau], dtype=np.float64).ravel()), 0.0, 0.0, o_thr)
+    if o_thr[0] == 1:
         return ["gaussian", "t", "clayton", "clayton_180", "gumbel", "gumbel_180", "frank", "joe", "joe_180"]
     return ["gaussian", "t", "clayton_90", "clayton_270", "gumbel_90", "gumbel_270", "frank", "joe_90", "joe_270"]
 
@@ -630,8 +634,11 @@ def copula_fit(x, y, families=None, *, criterion=("bic_aic", "aic", "bic")):
                      "lambda_lower": float(r[8]), "lambda_upper": float(r[9])})
     cols = ["family", "par1", "par2", "loglik", "aic", "bic", "lambda_lower", "lambda_upper"]
     if crit == "bic_aic":
-        # seit 1.7.1 im Kern (op 58 Art 14): Unabhängigkeit, wenn keine Familie ein BIC unter 0 hat; Reihenfolge nach AIC
-        o = _dep_rv(14, [r["aic"] for r in rows] + [r["bic"] for r in rows], [len(rows)], len(rows) + 1)
+        # seit 1.7.1 im Kern (abh_bic_aic_order): Unabhängigkeit, wenn keine Familie ein BIC unter 0 hat; Reihenfolge nach AIC
+        o = np.empty(len(rows) + 1)
+        x_bic_aic_order = np.ascontiguousarray(np.asarray([r["aic"] for r in rows] + [r["bic"] for r in rows],
+                                                          dtype=np.float64).ravel())
+        _ext.abh_bic_aic_order(x_bic_aic_order, float(len(rows)), o)
         rows = [rows[int(k) - 1] for k in o[1:]]
         if o[0] == 1:
             rows.insert(0, {"family": "independence", "par1": _NAN, "par2": _NAN, "loglik": 0.0, "aic": 0.0, "bic": 0.0,
@@ -639,7 +646,9 @@ def copula_fit(x, y, families=None, *, criterion=("bic_aic", "aic", "bic")):
         out = pd.DataFrame(rows, columns=cols)
     else:
         out = pd.DataFrame(rows, columns=cols)
-        o = _dep_rv(12, out[crit].to_numpy(dtype=np.float64), (), len(out)).astype(np.int64) - 1   # order() im Kern
+        o = np.empty(len(out))
+        _ext.kon_order_stable(np.ascontiguousarray(out[crit].to_numpy(dtype=np.float64).ravel()), o)   # order() im Kern
+        o = o.astype(np.int64) - 1
         out = out.iloc[o].reset_index(drop=True)
     out.attrs["tau"] = tau
     out.attrs["n"] = n
@@ -890,8 +899,11 @@ def _dep_regimes(cv, breaks=None, n_regimes=3):
             lab.append("%s bis %s" % (_signif_str(a, dg), _signif_str(b, dg)))
     if np.unique(breaks).size < breaks.size:
         raise ValueError("'breaks' are not unique")
-    # Einteilung wie cut(cv, breaks, right = FALSE) im Kern (seit 1.7.0, op 58 Art 2; Code 0 = NA)
-    code = _dep_rv(2, np.concatenate([cv.ravel(), breaks]), [cv.size, breaks.size, 0, 0], cv.size).astype(np.int64)
+    # Einteilung wie cut(cv, breaks, right = FALSE) im Kern (seit 1.7.0, abh_cut_code; Code 0 = NA)
+    code = np.empty(cv.size)
+    x_cut_code = np.ascontiguousarray(np.asarray(np.concatenate([cv.ravel(), breaks]), dtype=np.float64).ravel())
+    _ext.abh_cut_code(x_cut_code, float(cv.size), float(breaks.size), 0.0, 0.0, code)
+    code = code.astype(np.int64)
     return code, lab, breaks
 
 
@@ -1133,13 +1145,14 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
         ptab["t_rho"] = [float(t["par1"].iloc[0]) for t in tf]
         ptab["t_nu"] = [float(t["par2"].iloc[0]) for t in tf]
     roll = None
-    from ._gnu_signals_core import research_vec
     Xf = np.ascontiguousarray(X.ravel(order="F"))
     if n > window:
-        # seit 1.7.0 im Kern (research_vec op 48: cv / sqrt(pmax(vx vy, 1e-300)) je Paar); Fenster ohne Schwankung NA
+        # seit 1.7.0 im Kern (abh_dep_rollcor: cv / sqrt(pmax(vx vy, 1e-300)) je Paar); Fenster ohne Schwankung NA
         # mit Hinweis (regel 1)
         roll = pd.DataFrame({"date": rd["date"].to_numpy()})
-        rc = research_vec(48, Xf, [float(n), float(X.shape[1]), float(int(window)), 1.0], n * len(pidx) + 1)
+        rc = np.empty(int(n * len(pidx) + 1))
+        x_dep_rollcor = np.ascontiguousarray(np.asarray(Xf, dtype=np.float64).ravel())
+        _ext.abh_dep_rollcor(x_dep_rollcor, float(n), float(X.shape[1]), float(int(window)), 1.0, rc)
         for k in range(len(pidx)):
             roll[pn[k]] = rc[k * n:(k + 1) * n].copy()
         nfl = int(rc[n * len(pidx)])
@@ -1157,8 +1170,10 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
     if conditions:
         if block is None:
             # seit 1.6.5: Anlage ohne Schwankung -> klare Meldung (R dependence_analysis); seit 1.7.0 Prüfung und
-            # Blocklänge im Kern (research_vec op 49)
-            bk = research_vec(49, Xf, [float(n), float(X.shape[1]), 0.0], X.shape[1] + 1)
+            # Blocklänge im Kern (abh_dep_block)
+            bk = np.empty(int(X.shape[1] + 1))
+            _ext.abh_dep_block(np.ascontiguousarray(np.asarray(Xf, dtype=np.float64).ravel()), float(n),
+                               float(X.shape[1]), 0.0, bk)
             flat = [assets[j] for j in range(len(assets)) if bk[j] != 0]
             if flat:
                 chk_stop("c.dep_konstant", fn, ", ".join("'%s'" % a for a in flat))
@@ -1191,10 +1206,13 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
             tb = tb.reshape((npl, 10), order="F")
             if td_slow and (tb[:, 0] >= 20).any():
                 td_fun(np.zeros(1), np.zeros(1))                # tail_q nicht als Zahl: Meldung wie bisher
-            # Zeilen je Regime und Vorzeichen für die Familienwahl im Kern (seit 1.7.0, op 58 Art 3 und 1)
-            regimes[cn] = pd.DataFrame({"regime": lv, "n": [int(v) for v in _dep_rv(3, code, [nlv], nlv)],
+            # Zeilen je Regime und Vorzeichen für die Familienwahl im Kern (seit 1.7.0, abh_class_rows, abh_threshold)
+            cr_n = np.empty(int(nlv))
+            _ext.abh_class_rows(np.ascontiguousarray(np.asarray(code, dtype=np.float64).ravel()), float(nlv), cr_n)
+            regimes[cn] = pd.DataFrame({"regime": lv, "n": [int(v) for v in cr_n],
                                         "mean_state": [float(v) for v in ms]}, index=lv)
-            neg = _dep_rv(1, tb[:, 9], [0, 1], npl)
+            neg = np.empty(int(npl))
+            _ext.abh_threshold(np.ascontiguousarray(np.asarray(tb[:, 9], dtype=np.float64).ravel()), 0.0, 1.0, neg)
             rows = []
             for k in range(len(pidx)):
                 i, j = pidx[k]
@@ -1667,7 +1685,9 @@ def quantile_regression(y, X=None, tau=0.5, *, intercept=True, tol=1e-10, maxit=
     sx = _qr_scale(Xm, intercept)
     Z = sx[0]
     beta = np.asarray(_qr_decomp(Z, y)["coefficients"], dtype=np.float64).ravel()
-    sc = float(_dep_rv(4, y, (), 1)[0])                    # max(sd(y), 1e-12) im Kern (seit 1.7.0, op 58 Art 4)
+    out_sd = np.empty(1)
+    _ext.abh_qr_sd(np.ascontiguousarray(np.asarray(y, dtype=np.float64).ravel()), out_sd)
+    sc = float(out_sd[0])                                  # max(sd(y), 1e-12) im Kern (seit 1.7.0, abh_qr_sd)
     g, opt = _core.quantile_reg_core(y, Z, tau, beta, sc, tol, int(maxit))
     if not opt:
         _sw.warn(chk_msg("c.m_quantile_regression_7"))
@@ -1676,20 +1696,23 @@ def quantile_regression(y, X=None, tau=0.5, *, intercept=True, tol=1e-10, maxit=
 
 def _qr_scale(X, intercept):
     """``.qr_scale`` (seit 1.6.5): (Z, m, s) mit Z = (X - m) / s je Spalte außer der Konstanten (seit 1.7.0 im Kern,
-    research_vec op 23)."""
-    from ._gnu_signals_core import research_vec
+    abh_qr_scale)."""
     X = np.asarray(X, dtype=np.float64)
     n, p = X.shape
-    o = research_vec(23, X.ravel(order="F"), [float(n), float(p), 1.0 if intercept else 0.0], n * p + 2 * p)
+    o = np.empty(int(n * p + 2 * p))
+    x_qr_scale = np.ascontiguousarray(np.asarray(X.ravel(order="F"), dtype=np.float64).ravel())
+    _ext.abh_qr_scale(x_qr_scale, float(n), float(p), 1.0 if intercept else 0.0, o)
     return o[:n * p].reshape((n, p), order="F"), o[n * p:n * p + p].copy(), o[n * p + p:].copy()
 
 
 def _qr_unscale(g, sx, intercept):
-    """``.qr_unscale``: Steigung g_j / s_j, Konstante g_0 - sum(g_j m_j / s_j) (seit 1.7.0 im Kern, research_vec op 24)."""
-    from ._gnu_signals_core import research_vec
+    """``.qr_unscale``: Steigung g_j / s_j, Konstante g_0 - sum(g_j m_j / s_j) (seit 1.7.0 im Kern, abh_qr_unscale)."""
     g = np.asarray(g, dtype=np.float64).ravel()
     x = np.concatenate([g, np.asarray(sx[1], dtype=np.float64).ravel(), np.asarray(sx[2], dtype=np.float64).ravel()])
-    return research_vec(24, x, [float(g.size), 1.0 if intercept else 0.0], g.size)
+    o = np.empty(int(g.size))
+    _ext.abh_qr_unscale(np.ascontiguousarray(np.asarray(x, dtype=np.float64).ravel()), float(g.size),
+                        1.0 if intercept else 0.0, o)
+    return o
 
 
 class SimLevTailRegression(RList):
@@ -1812,7 +1835,9 @@ def tail_regression(data, asset, drivers, *, quantiles=(0.05, 0.25, 0.5, 0.75, 0
     n_failed = 0
     if B > 0:
         if block is None:
-            block = float(_dep_rv(5, y, (), 1)[0])                      # seit 1.7.0 im Kern (op 58 Art 5)
+            out_blk = np.empty(1)
+            _ext.abh_tail_block(np.ascontiguousarray(np.asarray(y, dtype=np.float64).ravel()), out_blk)
+            block = float(out_blk[0])                                   # seit 1.7.0 im Kern (abh_tail_block)
 
         S = _sl_gzu().main_stream(seed, "tail_regression")                     # Hauptstrom
         # seit 1.7.0 im Kern (tail_reg_boot in core/slk_por_research.h; bis 1.6.6 hier mit einem Kernaufruf je Quantil
@@ -1975,14 +2000,15 @@ def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "
         chk_stop("c.covar_perioden", fn, nr, kc, kc + 1)
     if nr > 0 and nr * min(q, 1 - q) < 5:
         _sw.warn(chk_msg("c.covar_rand", fn, nr, chk_fmt(q)), UserWarning, stacklevel=2)
-    # seit 1.7.0 im Kern (research_vec op 50): je Anlage die drei Quantilsregressionen, CoVaR und Delta-CoVaR je
+    # seit 1.7.0 im Kern (abh_tail_covar): je Anlage die drei Quantilsregressionen, CoVaR und Delta-CoVaR je
     # Periode und die Zusammenfassung; meldet der Kern eine Regression, liefert quantile_regression die Meldung
-    from ._gnu_signals_core import research_vec
     m = 0 if M is None else M.shape[1]
     L = 8 + 3 * nr
     XA = [100 * rd[a].to_numpy(dtype=np.float64) for a in assets]
     xin = np.concatenate([ys] + XA + ([np.asarray(M, dtype=np.float64).ravel(order="F")] if m else []))
-    ko = research_vec(50, xin, [float(nr), float(len(assets)), float(m), float(q), 0.0], len(assets) * L)
+    ko = np.empty(int(len(assets) * L))
+    _ext.abh_tail_covar(np.ascontiguousarray(np.asarray(xin, dtype=np.float64).ravel()), float(nr), float(len(assets)),
+                        float(m), float(q), 0.0, ko)
     for k, a in enumerate(assets):
         o = ko[k * L:(k + 1) * L]
         xi = XA[k]
@@ -2014,7 +2040,9 @@ def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "
         # seit 1.7.0 Bootstrap der Unsicherheit im Kern (covar_boot in core/slk_por_research.h): je Wiederholung eine
         # stationäre Ziehung der Perioden und dieselbe Rechnung; sd und 5-/95-%-Quantile von beta und delta_covar
         if block is None:
-            block = float(_dep_rv(5, ys, (), 1)[0])                    # Blocklänge wie tail_regression (op 58 Art 5)
+            out_blk = np.empty(1)
+            _ext.abh_tail_block(np.ascontiguousarray(np.asarray(ys, dtype=np.float64).ravel()), out_blk)
+            block = float(out_blk[0])                                   # Blocklänge wie tail_regression (abh_tail_block)
         S = _sl_gzu().main_stream(seed, fn)                                # Hauptstrom
         bo = _core.tail_covar_boot(ys, np.column_stack(XA), M, float(q), float(block), int(B), S)
         sm = out["summary"]
@@ -2102,8 +2130,11 @@ def dependence_validate(boot, data, *, agg=5, q=0.10, max_paths=200):
         raise ValueError(chk_msg("m.dependence_validate"))
     _boot_gnu()._boot_numcols(data, cfg, fn)                      # seit 1.6.5 wie bootstrap()
     ret = _boot_gnu()._extract_returns(data, cfg, who=fn)["ret"]
-    ret = np.asarray(ret, dtype=np.float64)                  # log() und diff(log()) seit 1.7.0 im Kern (op 58 Art 6)
-    hist = _dep_rv(6, ret.ravel(order="F"), [ret.shape[0], ret.shape[1], 0], ret.size).reshape(ret.shape, order="F")
+    ret = np.asarray(ret, dtype=np.float64)                  # log() und diff(log()) seit 1.7.0 im Kern (abh_log_diff)
+    hist = np.empty(int(ret.size))
+    x_log_diff = np.ascontiguousarray(np.asarray(ret.ravel(order="F"), dtype=np.float64).ravel())
+    _ext.abh_log_diff(x_log_diff, float(ret.shape[0]), float(ret.shape[1]), 0.0, hist)
+    hist = hist.reshape(ret.shape, order="F")
     agg = int(agg)
     # seit 1.7.0 im Kern (core/slc_abh_dep.cpp): je Matrix Blocksummen und Kennzahlen je Paar, Auswahl der Pfade,
     # Auswertung über die Pfade; Meldungen hier
@@ -2144,8 +2175,10 @@ def dependence_validate(boot, data, *, agg=5, q=0.10, max_paths=200):
         else:
             Pm = np.asarray(pth, dtype=np.float64)
         nl = max(Pm.shape[0] - 1, 0)
-        cols.append(stats_of(_dep_rv(6, Pm.ravel(order="F"), [Pm.shape[0], Pm.shape[1], 1], nl * Pm.shape[1])
-                             .reshape((nl, Pm.shape[1]), order="F")))
+        lo_d = np.empty(int(nl * Pm.shape[1]))
+        x_log_diff = np.ascontiguousarray(np.asarray(Pm.ravel(order="F"), dtype=np.float64).ravel())
+        _ext.abh_log_diff(x_log_diff, float(Pm.shape[0]), float(Pm.shape[1]), 1.0, lo_d)
+        cols.append(stats_of(lo_d.reshape((nl, Pm.shape[1]), order="F")))
     P = np.column_stack(cols) if cols else np.zeros((h.size, 0))
     sm = np.empty(4 * h.size)
     _ext.slc_dep_paths_sum(np.ascontiguousarray(P.ravel(order="F")), h.size, P.shape[1], np.ascontiguousarray(h), sm)
@@ -2177,5 +2210,4 @@ quiet_fp(globals(), [
 from ._gnu_dependence import _NAN, _days, _date_str  # noqa: E402
 from ._kon_dependence import _e4_numscalar, _e4_numcol  # noqa: E402
 from ._por_dependence import _dep_inputs  # noqa: E402
-from ._ind_dependence import _dep_rv  # noqa: E402
 from ._kon_dependence import _e4_count, _e4_vec  # noqa: E402

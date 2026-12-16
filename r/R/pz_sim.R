@@ -45,29 +45,31 @@ calculate_kurtosis <- function(x, na.rm = TRUE, excess = TRUE){
 #   .geo_ret(x)       prod(1 + x) - 1 als expm1(sum(log1p(x))) (kein NA, alle x >= -1)
 #   .geo_ann(x, yrs)  prod(1 + x)^(1/yrs) - 1 als expm1(sum(log1p(x)) / yrs) (wie beide oben)
 #   .log1mr2(r)       log(1 - r^2): log1p(-r^2) fuer r^2 < 1/2, sonst log((1 - r)(1 + r)); Fehler <= 1,4 ulp
-# Seit 1.7.0 rechnet der Kern (core/slc_gnu_num.h, research_vec op 39) alle, auch fuer die Kerne selbst (die geometrische
+# Seit 1.7.0 rechnet der Kern (core/slc_gnu_num.h, gnu_pow1m, gnu_cagr_q, gnu_log1mr2, gnu_geo_ret, gnu_geo_ann, gnu_near_eq) alle, auch fuer die Kerne selbst (die geometrische
 # TER der Rueckrechnung elementweise in sl_backcast_prep);
 # bei Laenge ungleich 1 wie bisher die alte Formel. Die Huelle uebernimmt die Attribute des ersten Arguments.
 .num_kern <- function(w, a, b = numeric(0), extra = 0, nout) {
-  o <- .research_vec(39L, c(a, b), c(w, length(a), length(b), extra), nout)
+  x <- as.numeric(c(a, b)); na <- length(a); nb <- length(b)
+  o <- switch(w, .Call(C_gnu_pow1m, x, na, nb, extra, nout), .Call(C_gnu_cagr_q, x, na, nb, extra, nout),
+              .Call(C_gnu_log1mr2, x, na, nb, extra, nout), .Call(C_gnu_geo_ret, x, na, nb, extra, nout),
+              .Call(C_gnu_geo_ann, x, na, nb, extra, nout))
   if (w <= 3 && length(a) == nout && !is.null(at <- attributes(a))) attributes(o) <- at
   o
 }
 
 # Einzelwerte ohne Attribute direkt (dieselbe Rechnung, weniger Aufwand je Aufruf)
-.NUM_P1 <- c(1, 1, 1, 0); .NUM_P2 <- c(2, 1, 1, 0)
 
 #' @keywords internal
 #' @noRd
 .cagr_q <- function(q, yrs) {
-  if (length(q) == 1L && length(yrs) == 1L && is.null(attributes(q))) .Call(C_research_vec, 39L, as.double(c(q, yrs)), .NUM_P2, 1)
+  if (length(q) == 1L && length(yrs) == 1L && is.null(attributes(q))) .Call(C_gnu_cagr_q, as.double(c(q, yrs)), 1, 1, 0, 1)
   else .num_kern(2, q, yrs, nout = .num_n(q, yrs))
 }
 
 #' @keywords internal
 #' @noRd
 .pow1m <- function(x, e) {
-  if (length(x) == 1L && length(e) == 1L && is.null(attributes(x))) .Call(C_research_vec, 39L, as.double(c(x, e)), .NUM_P1, 1)
+  if (length(x) == 1L && length(e) == 1L && is.null(attributes(x))) .Call(C_gnu_pow1m, as.double(c(x, e)), 1, 1, 0, 1)
   else .num_kern(1, x, e, nout = .num_n(x, e))
 }
 
@@ -89,14 +91,14 @@ calculate_kurtosis <- function(x, na.rm = TRUE, excess = TRUE){
   o
 }
 
-#--------> Schiefe und Kurtosis (seit 1.7.0 im Kern: research_vec op 38, sl_num_moments in core/slc_gnu_num.h, dieselbe
+#--------> Schiefe und Kurtosis (seit 1.7.0 im Kern: gnu_moments, sl_num_moments in core/slc_gnu_num.h, dieselbe
 # Rechnung wie die Auswertung von simulation() und result_analysis()): Summanden (d * d) * d bzw. (d * d) * (d * d),
 # Mittel und Streuung wie mean() und sd(); zu wenige Werte, Streuung 0 oder nicht endlich (auch NA mit na.rm = FALSE,
 # Inf) ergeben ein logisches NA wie bis 1.6.6
 # seit 1.7.0 mit der Rauschschwelle der Auswertung (regel 1 wie simulation() und result_analysis(): eine Streuung im
 # Rundungsrauschen gilt als 0, Ergebnis NA; bis 1.6.6 nur Streuung genau 0)
 .skew_kurt <- function(x, na.rm, excess) {
-  o <- .Call(C_research_vec, 38L, as.double(x), c(if (isTRUE(na.rm)) 1 else 0, if (isTRUE(excess)) 1 else 0, 1), 4)
+  o <- .Call(C_gnu_moments, as.double(x), if (isTRUE(na.rm)) 1 else 0, if (isTRUE(excess)) 1 else 0, 1, 4)
   o
 }
 

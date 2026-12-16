@@ -13,7 +13,7 @@ import pandas as pd
 from ._r import fmt as _fmt
 from ._r.rlist import RList
 from ._ipr_pruefen import chk_scalar, chk_stop
-from ._gnu_signals_core import research_vec as _rv   # seit 1.7.0: Hilfsrechnungen im Kern (ops 31–34, 42)
+from . import _ext as _cext   # seit 1.7.0: Hilfsrechnungen im Kern (ent_wquantile, ent_wmean)
 from ._gnu_util import _is_num
 
 from ._gnu_util import _quiet
@@ -64,8 +64,11 @@ def _weighted_mean(x, w, na_rm=False) -> float:
     w = np.asarray(w, dtype=np.float64).ravel()
     if len(w) != len(x):
         _stop("'x' and 'w' must have the same length")
-    # seit 1.7.0 im Kern (research_vec op 34)
-    return float(_rv(34, np.concatenate([x, w]), [len(x), 1.0 if na_rm else 0.0], 1)[0])
+    # seit 1.7.0 im Kern (ent_wmean)
+    o = np.empty(1)
+    x_w = np.ascontiguousarray(np.asarray(np.concatenate([x, w]), dtype=np.float64).ravel())
+    _cext.ent_wmean(x_w, float(len(x)), 1.0 if na_rm else 0.0, o)
+    return float(o[0])
 
 
 def _strip1(s: str) -> str:
@@ -96,13 +99,15 @@ def _keep_count(x, n, who):
 
 @_quiet
 def _wquantile(x, w, probs):
-    """Gewichtete Quantile (gewichteter Typ 7, Akinshin 2023), R: ``.wquantile``; seit 1.7.0 im Kern (research_vec op 32,
+    """Gewichtete Quantile (gewichteter Typ 7, Akinshin 2023), R: ``.wquantile``; seit 1.7.0 im Kern (ent_wquantile,
     mit R's Regeln für Gewichte anderer Länge)."""
     x = np.atleast_1d(np.asarray(x, dtype=np.float64)).ravel()
     w = np.atleast_1d(np.asarray(w, dtype=np.float64)).ravel()
     probs = np.atleast_1d(np.asarray(probs, dtype=np.float64)).ravel()
     npr = probs.size
-    r = _rv(32, np.concatenate([x, w, probs]), [x.size, w.size, npr], npr + 2)
+    r = np.empty(int(npr + 2))
+    x_q = np.ascontiguousarray(np.asarray(np.concatenate([x, w, probs]), dtype=np.float64).ravel())
+    _cext.ent_wquantile(x_q, float(x.size), float(w.size), float(npr), r)
     _wq_meldung(int(r[npr]), int(r[npr + 1]))
     return r[:npr].copy()
 

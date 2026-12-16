@@ -47,7 +47,6 @@ from ._ipr_pruefen import (chk_bool1, chk_cores, chk_date1, chk_int1, chk_max, c
                        chk_nofactor, chk_scalar, chk_stop, chk_choice, chk_fmt)
 from ._ipr_pruefen import SL_MAX_N, SL_MAX_TAGE  # seit 1.6.4
 from ._gnu_util import _days as _days_of
-from ._gnu_signals_core import research_vec as _rv   # seit 1.7.0: Hilfsrechnungen im Kern (ops 31–34, 42)
 from ._gnu_util import _fmt1
 from ._gnu_util import _message
 from ._kon_util import _unique as _uniq
@@ -547,7 +546,7 @@ _ESS_PAR = {"stationary": ("L", 20), "block": ("block_length", 20), "circular": 
 
 
 def _calculate_ess(n, method, params, info=None):
-    """Effektive Stichprobengröße je Konfiguration (R: ``.calculate_ess``; seit 1.7.0 im Kern, research_vec op 42)."""
+    """Effektive Stichprobengröße je Konfiguration (R: ``.calculate_ess``; seit 1.7.0 im Kern, boo_ess)."""
     q = np.zeros(0)
     if method in _ESS_PAR:
         nm, dflt = _ESS_PAR[method]
@@ -555,7 +554,10 @@ def _calculate_ess(n, method, params, info=None):
     tr = _get(info, "trans") if method == "regime" else None
     d = np.diag(np.asarray(tr, dtype=np.float64)) if tr is not None else np.zeros(0)
     code = _ESS_METHODS.index(method) + 1 if method in _ESS_METHODS else 0
-    return float(_rv(42, np.concatenate([q, d]), [code, float(n), q.size, d.size, 1.0 if tr is not None else 0.0], 1)[0])
+    o_ess = np.empty(1)
+    x_ess = np.ascontiguousarray(np.asarray(np.concatenate([q, d]), dtype=np.float64).ravel())
+    _ext.boo_ess(x_ess, float(code), float(n), float(q.size), float(d.size), 1.0 if tr is not None else 0.0, o_ess)
+    return float(o_ess[0])
 
 @_quiet
 def bootstrap_block_length(x, transform=("none", "abs", "squared")):
@@ -637,9 +639,11 @@ def bootstrap_block_length(x, transform=("none", "abs", "squared")):
         cols = None
         if M.ndim == 1:
             M = M.reshape(-1, 1)
-    # seit 1.7.0 im Kern (research_vec op 31: je Spalte endliche Werte, Umformung, Politis-White)
+    # seit 1.7.0 im Kern (boo_block_length: je Spalte endliche Werte, Umformung, Politis-White)
     tr = ("none", "abs", "squared").index(transform)
-    res = _rv(31, np.asfortranarray(M, dtype=np.float64).ravel(order="F"), [M.shape[0], M.shape[1], tr, 1], 2 * M.shape[1])
+    res = np.empty(int(2 * M.shape[1]))
+    x_block_length = np.ascontiguousarray(np.asfortranarray(M, dtype=np.float64).ravel(order="F"), dtype=np.float64)
+    _ext.boo_block_length(x_block_length, float(M.shape[0]), float(M.shape[1]), float(tr), 1.0, res)
     rn = cols if cols is not None else ["V%d" % (j + 1) for j in range(M.shape[1])]
     return pd.DataFrame(res.reshape(-1, 2), index=rn, columns=["stationary", "circular"])
 
@@ -656,12 +660,14 @@ def _resolve_auto(params, returns, method=None, skip=()):
         if nm in skip:
             continue
         if isinstance(params.get(nm), str) and params.get(nm) == "auto":
-            # seit 1.7.0 im Kern (research_vec op 56 Art 5): log, Politis-White ohne Umformung und mit Betrag, Maximum
+            # seit 1.7.0 im Kern (boo_auto_block): log, Politis-White ohne Umformung und mit Betrag, Maximum
             # über Reihen und beide Formen der Spalte stationary bzw. circular, gerundet, mindestens 1
             R = np.asarray(returns, dtype=np.float64)
             R = R.reshape(R.shape[0], -1) if R.ndim != 1 else R.reshape(-1, 1)
-            params[nm] = float(_rv(56, np.asfortranarray(R).ravel(order="F"),
-                                   [5, R.shape[0], R.shape[1], 0 if nm == "L" else 1], 1)[0])
+            o_ab = np.empty(1)
+            x_auto_block = np.ascontiguousarray(np.asarray(np.asfortranarray(R).ravel(order="F"), dtype=np.float64).ravel())
+            _ext.boo_auto_block(x_auto_block, float(R.shape[0]), float(R.shape[1]), float(0 if nm == "L" else 1), o_ab)
+            params[nm] = float(o_ab[0])
             _message("Automatische Blocklänge (%s, Politis-White, max. über Reihen und |r|): %d"
                      % (nm, int(params[nm])))
     return params
@@ -702,7 +708,7 @@ def _garch_warnung(f):
 @_quiet
 def _fit_cross(returns, config, base, drift="model", resid="normalized"):
     """Nicht-Referenzreihen als GARCH(1,1) modellieren (R: ``.fit_cross``); ``base`` 1-basiert. Seit 1.7.0
-    ``drift = "sample"``: mu je Reihe = Stichprobenmittel (Kern, research_vec op 56 Art 6) statt ML-mu; seit 1.7.1
+    ``drift = "sample"``: mu je Reihe = Stichprobenmittel (Kern, boo_mean_sample) statt ML-mu; seit 1.7.1
     ``resid = "raw"``: rohe Residuen je Reihe (wie params ``garch_resid``)."""
     k = returns.shape[1]
     n = returns.shape[0]
@@ -716,7 +722,9 @@ def _fit_cross(returns, config, base, drift="model", resid="normalized"):
         e = _ret_paar(returns[:, j - 1], returns[:, base - 1], 0) if ratio else returns[:, j - 1] - 1   # Verhältnis im Kern
         f = _fit_garch11(e, gjr=False, quiet=True, raw=resid == "raw")
         if drift == "sample":
-            f["mu"] = float(_rv(56, np.ascontiguousarray(np.asarray(e, dtype=np.float64)), [6], 1)[0])
+            o_mu = np.empty(1)
+            _ext.boo_mean_sample(np.ascontiguousarray(np.asarray(e, dtype=np.float64).ravel()), o_mu)
+            f["mu"] = float(o_mu[0])
         _message("  Kopplung %s (%s): mu=%.2e, omega=%.2e, alpha=%.4f, beta=%.4f [%s]"
                  % (config["index_names"][j - 1], config["cross"], f["mu"], f["omega"], f["alpha"], f["beta"],
                     f["method"]))
@@ -846,7 +854,9 @@ def _prepare_method_info(returns, config, method, params, cores=1, day=None):
         f = _fit_garch11(br - 1, gjr=method == "gjr_garch", raw=p["garch_resid"] == "raw")
         # seit 1.7.0: Drift wahlweise das Stichprobenmittel (params garch_drift = "sample"; Standard "model" = ML-mu)
         if p["garch_drift"] == "sample":
-            f["mu"] = float(_rv(56, np.ascontiguousarray(np.asarray(br - 1, dtype=np.float64)), [6], 1)[0])
+            o_mu = np.empty(1)
+            _ext.boo_mean_sample(np.ascontiguousarray(np.asarray(br - 1, dtype=np.float64).ravel()), o_mu)
+            f["mu"] = float(o_mu[0])
         _message("%s(1,1) [%s]: mu=%.2e, omega=%.2e, alpha=%.4f, beta=%.4f, gamma=%.4f, Persistenz=%.4f"
                  % (method.upper(), f["method"], f["mu"], f["omega"], f["alpha"], f["beta"], f["gamma"],
                     f["persistence"]))
@@ -1173,9 +1183,11 @@ def _check_boot_params(method, p, n_obs, who="bootstrap", n_days=None):
 
 def _reset_pruefen(ex, config, who):
     """Seit 1.7.0 (R: ``.reset_pruefen``): reset spiegelt um das Spaltenmittel; eine Bruttorendite >= 2 oder ein
-    Spiegelbild <= 0 ist ein Fehler (Prüfung im Kern, research_vec op 56 Art 7)."""
+    Spiegelbild <= 0 ist ein Fehler (Prüfung im Kern, boo_reset_check)."""
     ret = np.asarray(ex["ret"], dtype=np.float64)
-    r = _rv(56, np.asfortranarray(ret).ravel(order="F"), [7, ret.shape[0], ret.shape[1]], 3)
+    r = np.empty(3)
+    x_reset_check = np.ascontiguousarray(np.asarray(np.asfortranarray(ret).ravel(order="F"), dtype=np.float64).ravel())
+    _ext.boo_reset_check(x_reset_check, float(ret.shape[0]), float(ret.shape[1]), r)
     if r[0] != 0:
         i, j = int(r[1]), int(r[2])
         chk_stop("b2.reset_wert", who, chk_fmt(float(ret[i - 1, j - 1])), int(np.asarray(ex["src_rows"])[i - 1]),
@@ -1313,7 +1325,10 @@ def _boot_setup(data, config, method, n, params, ess, ess_grid, path_length, cor
         except Exception as err:  # noqa: BLE001
             _stop(chk_msg("m.boot_setup", err))
     weights = np.ones(n_paths) if design is None else design["weight"].to_numpy()[combo_of_path - 1]
-    weights = _rv(56, np.asarray(weights, dtype=np.float64), [0], len(weights))   # seit 1.7.0 im Kern (op 56 Art 0)
+    o_w = np.empty(int(len(weights)))
+    x_weights = np.ascontiguousarray(np.asarray(weights, dtype=np.float64).ravel())
+    _ext.boo_weights(x_weights, o_w)   # seit 1.7.0 im Kern (boo_weights)
+    weights = o_w
     kal = _boot_kalender(data, ex)
     ex["_tage"] = kal["tage"] if kal is not None else None
     return {"ex": ex, "n_obs": n_obs, "n_out": n_out, "design": design, "combos": combos, "base_p": base_p,
@@ -1625,8 +1640,10 @@ def bootstrap(data, config, method="stationary", *, n=1000, params=None, ess=Fal
         lambda i: _draw_path(setup, i, streams[i - 1], config, method, max_tries), cores)
     ok = np.array([r["path"] is not None for r in res], dtype=bool)
     tries = np.array([float(r["tries"]) for r in res])
-    # seit 1.7.0 im Kern (research_vec op 56 Art 1): Versuche, Erfolge, ungültige, Anteil ungültiger Versuche, Prozent
-    ks = _rv(56, np.concatenate([tries, ok.astype(np.float64)]), [1, len(ok)], 5)
+    # seit 1.7.0 im Kern (boo_tries): Versuche, Erfolge, ungültige, Anteil ungültiger Versuche, Prozent
+    ks = np.empty(5)
+    x_tries = np.ascontiguousarray(np.concatenate([tries, ok.astype(np.float64)]), dtype=np.float64)
+    _ext.boo_tries(x_tries, float(len(ok)), ks)
     st, nok = float(ks[0]), int(ks[1])
     if any(r.get("hoch") is True for r in res):
         _warn(chk_msg("b1.ms_pfad_hoch", "bootstrap"))
@@ -1634,7 +1651,9 @@ def bootstrap(data, config, method="stationary", *, n=1000, params=None, ess=Fal
         last = res[-1].get("err") if res else None
         _stop(chk_msg("m.bootstrap", int(st), last if last is not None else "unbekannt"))
     w = np.asarray(setup["weights"], dtype=np.float64)[ok]
-    w = _rv(56, w, [0], len(w))   # Gewichte (op 56 Art 0)
+    o_w = np.empty(int(len(w)))
+    _ext.boo_weights(np.ascontiguousarray(np.asarray(w, dtype=np.float64).ravel()), o_w)   # Gewichte (boo_weights)
+    w = o_w
     if progress:
         _message("Bootstrap '%s': %d Pfade x %d Tage in %.1f s (Knockout-Rate %.2f %%)."
                  % (method, nok, setup["n_out"], time.time() - t0, float(ks[4])))
@@ -1708,8 +1727,11 @@ def bootstrap_validate(result, *, min_rows=None, verbose=True):
     ok = np.array([valid(p) for p in P], dtype=bool)
     if ok.any():
         ln = [None if p is None else p.shape[0] for p in P]
-        # seit 1.7.0 im Kern (research_vec op 56 Art 2): häufigste Länge, bei Gleichstand die kleinste
-        mode_len = float(_rv(56, np.array([v for v, o in zip(ln, ok) if o], dtype=np.float64), [2], 1)[0])
+        # seit 1.7.0 im Kern (boo_mode_len): häufigste Länge, bei Gleichstand die kleinste
+        o_ml = np.empty(1)
+        x_mode_len = np.ascontiguousarray(np.array([v for v, o in zip(ln, ok) if o], dtype=np.float64), dtype=np.float64)
+        _ext.boo_mode_len(x_mode_len, o_ml)
+        mode_len = float(o_ml[0])
         ok = ok & np.array([v == mode_len for v in ln])
         if min_rows is not None:
             ok = ok & np.array([v is not None and v >= min_rows for v in ln])
@@ -1721,7 +1743,10 @@ def bootstrap_validate(result, *, min_rows=None, verbose=True):
     out["paths"] = [p for p, o in zip(P, ok) if o]
     if result.get("weights") is not None:
         w = np.asarray(result["weights"], dtype=np.float64)[ok]
-        out["weights"] = _rv(56, w, [0], len(w))   # seit 1.7.0 im Kern (op 56 Art 0)
+        o_w = np.empty(int(len(w)))
+        x_weights = np.ascontiguousarray(np.asarray(w, dtype=np.float64).ravel())
+        _ext.boo_weights(x_weights, o_w)   # seit 1.7.0 im Kern (boo_weights)
+        out["weights"] = o_w
     if result.get("param_values") is not None:
         out["param_values"] = [p for p, o in zip(result["param_values"], ok) if o]
     if verbose:
@@ -1955,10 +1980,12 @@ def _bootstrap_probability(study, args, kwargs, thresholds, env):
         for cn, ce in cl:
             v = _eval_condition(ce, d, env)
             w = d["weight"].to_numpy(dtype=np.float64)
-            # seit 1.7.0 im Kern (research_vec op 33): R's Index- und Recycling-Regeln von w[ok] * v[ok]
+            # seit 1.7.0 im Kern (boo_wprob, boo_wprob_paired): R's Index- und Recycling-Regeln von w[ok] * v[ok]
             vd = np.array([math.nan if z is None else (1.0 if z else 0.0) for z in v], dtype=np.float64)
             # seit 1.7.0 mit Wilson-Intervall 95 % (intervall 1): lower, upper
-            r = _rv(33, np.concatenate([vd, w]), [0, vd.size, w.size, 0, 1], 8)
+            r = np.empty(8)
+            x_wprob = np.ascontiguousarray(np.asarray(np.concatenate([vd, w]), dtype=np.float64).ravel())
+            _ext.boo_wprob(x_wprob, float(vd.size), float(w.size), 0.0, 1.0, r)
             if r[5] != 0:
                 _warn(_R_LAENGE)
             if r[4] != 0:

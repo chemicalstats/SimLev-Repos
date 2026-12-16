@@ -58,7 +58,7 @@ def _jahre(k):
     "T-01", gesetz="Die Einkommensteuer ist 0 bis unter den Beginn der zweiten Tarifzone (Grundfreibetrag), in "
                    "jedem mitgelieferten Tarif 2000–2026.",
     quelle="Hilfe tax_tariff (Zonen, erste Zone ab 0); § 32a Abs. 1 EStG",
-    felder={"est": gleich()}, bausteine=["slk_sim_tariff.h", "research_vec:tariff"])
+    felder={"est": gleich()}, bausteine=["slk_sim_tariff.h", "sim_tariff_diff"])
 def _(k):
     rng = k.rng(k.startwerte(1, 1)[0])
     for j in _jahre(k):
@@ -149,7 +149,7 @@ def _(k):
 @eigenschaft(
     "T-06", gesetz="Durchschnittssteuersatz = ESt / zvE und Grenzsteuersatz zwischen 0 und 100 %.",
     quelle="Hilfe tax_tariff_compare (Spalten avg_rate, marginal_rate); Hilfe tax_tariff (print)",
-    felder={"satz": toleranz(1e-12, bezug="eins")}, bausteine=["research_vec:tariff"])
+    felder={"satz": toleranz(1e-12, bezug="eins")}, bausteine=["sim_tariff_diff"])
 def _(k):
     rng = k.rng(k.startwerte(1, 1)[0])
     for j in _jahre(k):
@@ -167,7 +167,7 @@ def _(k):
     "T-07", gesetz="Vertauschung: tax_tariff_compare(y, x) tauscht Spalte 1 und 2 von tax_tariff_compare(x, y) "
                    "und kehrt das Vorzeichen der Differenz um.",
     quelle="Strategie 5.2 (Vertauschung); Hilfe tax_tariff_compare (tax_diff = tax_2 − tax_1)",
-    felder={"tabelle": gleich()}, bausteine=["research_vec:tariff"])
+    felder={"tabelle": gleich()}, bausteine=["sim_tariff_diff"])
 def _(k):
     rng = k.rng(k.startwerte(1, 1)[0])
     paare = [(2025, 2026), (2004, 2019), (2000, 2026)] if k.kurz else [(a, b) for a in JAHRE[::3] for b in JAHRE[1::5]]

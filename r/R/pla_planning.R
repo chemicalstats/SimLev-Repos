@@ -166,8 +166,8 @@ planning_goal <- function(returns, start_value, goal, horizon, contributions = 0
   # seit 1.7.0 mit den Zahlungen: folgt einer Einzahlung spaeter eine Entnahme, reicht das Raster bis 20 max(goal,
   # start, Summe der Entnahmen) und ueber ihm gilt der Wert am oberen Rand (bis 1.6.6 1: das Ziel galt dort als
   # erreicht, auch wenn die spaeteren Entnahmen es aufzehrten); letzter Wert: 1 = weniger als 100 Szenariozeilen
-  gg <- .research_vec(46L, c(as.double(R), as.double(cf)), as.double(c(S, K, start_value, goal, n_grid, 0, horizon)),
-                      3L + n_grid + 2L + K + 1L)
+  gg <- .Call(C_pla_goal_grid, as.numeric(c(as.double(R), as.double(cf))), S, K, start_value, goal, n_grid, 0, horizon,
+              3L + n_grid + 2L + K + 1L)
   wmin <- gg[1L]; wmax <- gg[2L]; ng <- as.integer(gg[3L])
   grid <- gg[3L + seq_len(ng)]; risk_rank <- gg[3L + n_grid + 2L + seq_len(K)]
   if (gg[length(gg)] == 1) warning(chk_msg("m.goal_zeilen", S))
@@ -230,11 +230,11 @@ print.SimLevGoalPlan <- function(x, ...) {
   invisible(x)
 }
 
-# Gezeichnete Gitterwerte von plot.SimLevGoalPlan (seit 1.7.0, im Kern research_vec op 55 Art 13): von
+# Gezeichnete Gitterwerte von plot.SimLevGoalPlan (seit 1.7.0, im Kern pla_goal_keep): von
 # min(goal / 20, start_value / 2) bis max(3 goal, 2 start_value), bei goal <= 0 am Startwert (start_value / 20 bis
 # 3 start_value); nur Werte > 0 (log10); liegt kein Wert im Ausschnitt, alle Werte > 0
 .goal_keep <- function(grid, goal, start_value)
-  .research_vec(55L, as.double(grid), c(13, length(grid), goal, start_value), length(grid)) == 1
+  .Call(C_pla_goal_keep, as.numeric(as.double(grid)), length(grid), goal, start_value, length(grid)) == 1
 
 #' @rdname SimLevGoalPlan-methods
 #' @export

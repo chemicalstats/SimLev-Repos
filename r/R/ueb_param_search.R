@@ -417,7 +417,8 @@ param_search <- function(data, builder = NULL, space, strategy = NULL,
     if (is.null(m)) return(list(m = NULL, err = "metrics() fehlgeschlagen"))
     ix <- if (keep_ret) result_index(res) else NULL
     list(m = m, err = NA_character_, date = if (keep_ret) ix$date else NULL,
-         ret = if (keep_ret) .da_rv(9, ix$value, NULL, max(nrow(ix) - 1L, 0L)) else NULL)   # v[-1] / v[-n] - 1 im Kern
+         ret = if (keep_ret) .Call(C_ueb_ratio_m1, as.double(ix$value), max(nrow(ix) - 1L, 0L))
+               else NULL)   # v[-1] / v[-n] - 1 im Kern
   }
   # seit 1.6.6: Hinweise je Punkt gesammelt und nach der Rechnung gleiche nur einmal mit Anzahl ausgegeben; seit 1.7.0
   # ebenso die Warnungen der Punkte (bis 1.6.6 verworfen), dazu das Attribut warnings
@@ -570,7 +571,7 @@ param_plateau <- function(x, metric = x$objective, radius = 1L, k = 5L, weighted
   .ps_plateau(x, metric, radius, k, weighted)$tab
 
 # Plateau mit der Reihenfolge der Punkte nach plateau_mean (ord, nok = Zahl der Plateaus mit Wert) fuer summary() und
-# param_bootstrap(by = "plateau"); seit 1.7.0 im gemeinsamen Kern (research_vec op 35)
+# param_bootstrap(by = "plateau"); seit 1.7.0 im gemeinsamen Kern (ueb_param_plateau)
 .ps_plateau <- function(x, metric = x$objective, radius = 1L, k = 5L, weighted = FALSE) {
   if (!inherits(x, "SimLevParamSearch")) chk_stop("klasse", "param_plateau", "x", "param_search()")
   # seit 1.6.4: metric als Spalte der Ergebnisse (vorher still NULL), radius und k als ganze Zahlen
@@ -599,8 +600,8 @@ param_plateau <- function(x, metric = x$objective, radius = 1L, k = 5L, weighted
   }
   ptr <- c(0, cumsum(as.double(lengths(nb))))
   # seit 1.7.0 Regel 1 (Gleichstand des Plateaus nach dem eigenen Wert) und Art 1 (gewichtetes Plateau)
-  r <- .research_vec(35, c(as.double(v), ptr, as.double(unlist(nb))),
-                     c(n, ptr[n + 1L], lower_better, is.integer(v) || is.logical(v), as.integer(weighted), 1), 4 * n + 1)
+  r <- .Call(C_ueb_param_plateau, as.numeric(c(as.double(v), ptr, as.double(unlist(nb)))),
+             n, ptr[n + 1L], lower_better, is.integer(v) || is.logical(v), as.integer(weighted), 1, 4 * n + 1)
   list(tab = data.frame(id = tab$id, value = v, plateau_mean = r[seq_len(n)], plateau_min = r[n + seq_len(n)],
                         neighbours = lengths(nb), valid = as.integer(r[2L * n + seq_len(n)])),
        ord = as.integer(r[3L * n + seq_len(n)]), nok = r[4L * n + 1L])
@@ -624,7 +625,7 @@ summary.SimLevParamSearch <- function(object, top = 10L, ...) {
   tab <- object$results; obj <- object$objective
   pp <- .ps_plateau(object)
   tab$plateau <- pp$tab$plateau_mean
-  ord <- .of_order(tab[[obj]], isTRUE(object$maximize), TRUE)   # seit 1.7.0 im Kern (op 61 Art 6)
+  ord <- .of_order(tab[[obj]], isTRUE(object$maximize), TRUE)   # seit 1.7.0 im Kern (ueb_order)
   ordp <- pp$ord   # seit 1.7.0 Reihenfolge nach dem Plateau aus dem Kern (wie order(plateau, decreasing, na.last = TRUE))
   structure(list(top = tab[utils::head(ord, top), c("id", object$params, intersect(c("cagr", "max_drawdown", "sharpe", "ulcer_index", "trades"), names(tab)), if (!obj %in% c("cagr", "max_drawdown", "sharpe", "ulcer_index", "trades")) obj, "plateau"), drop = FALSE],
                  best = tab[ord[1], , drop = FALSE], best_plateau = tab[ordp[1], , drop = FALSE],

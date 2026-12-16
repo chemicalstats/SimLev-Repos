@@ -5,7 +5,7 @@
 
 Diese Datei enthält: _num_vec(), _as_int(), _cut_bins(), _cut_n(), _ana_forward(), _ana_bins(), _SA_TEST,
   _SA_TEST_TEXT, _ana_group_mean(), _poly_lm(), _pct(), SimLevSignalAnalysis(), _numlgl_vec(), _r_minmax(),
-  _plot_signal(), _oa_rv().
+  _plot_signal().
 Hüllen im Modul simlev._ext: src/_ext_ind.cpp (slc_ana_bins, slc_ana_forward, slc_ana_group_mean,
   slc_ana_polyfit); Rechnung in slc_gkx_ctx.cpp, slc_ind_ana.cpp, slc_ind_ana.h (src/core/, Kopien von core/).
 """
@@ -62,13 +62,15 @@ def _as_int(x):
 
 
 def _cut_bins(v, k, br):
-    """Bereiche wie ``cutb()`` in ``signal_analysis`` (seit 1.7.0 im Kern, research_vec op 60 Art 1: Grenzen aus
+    """Bereiche wie ``cutb()`` in ``signal_analysis`` (seit 1.7.0 im Kern, ind_cutb: Grenzen aus
     wenigen Werten bzw. Quantilen, erste -Inf, letzte Inf, Bereiche wie ``cut(include.lowest = TRUE, right = FALSE)``)
     → (Codes 0-basiert, -1 = NA; Level-Namen wie ``cut``)."""
     v = np.asarray(v, dtype=np.float64)
     b = np.zeros(0) if br is None else np.asarray(br, dtype=np.float64).ravel()
     n, nb = v.size, b.size
-    o = _oa_rv(1, np.concatenate([v, b]), [n, k, nb], 3 + 2 * n + nb)
+    from . import _ext
+    o = np.empty(int(3 + 2 * n + nb))
+    _ext.ind_cutb(np.ascontiguousarray(np.concatenate([v, b]).ravel()), float(n), float(k), float(nb), o)
     bk = o[2:2 + int(o[1])]
     if o[0] == 1:
         _stats("cut")(v, bk, include_lowest=True, right=False)       # Fehler von cut wie bisher
@@ -591,13 +593,6 @@ from ._ipr_pruefen import quiet_fp  # noqa: E402
 
 
 quiet_fp(globals(), ["signal_analysis", "SimLevSignalAnalysis"])
-
-
-def _oa_rv(art, x, par, nout):
-    """Übrige Rechnungen von analysis_tests und optimize im Kern (seit 1.7.0, research_vec op 60; Arten in
-    ``core/slk_iba_verteiler.h``)."""
-    from ._gnu_signals_core import research_vec
-    return research_vec(60, np.asarray(x, dtype=np.float64).ravel(), [float(art)] + [float(p) for p in par], int(nout))
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)

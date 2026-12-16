@@ -1,12 +1,31 @@
 /* r/src/b_gmo.cpp -- .Call-Hüllen des Bereichs GMO (Registrierung in init.cpp). */
 
+#include "simlev_capi.h"
+#include "slk_gmo_research.h"
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_gmo_research.h), je Rechenart bzw. Unterform
+// eine .Call-Huelle mit benannten Argumenten (Rahmen sl::rv_call in simlev_capi.h; registriert in init.cpp; R-Seite
+// in R/gmo_slc_linalg.R)
+// ---------------------------------------------------------------------------
+
+// Bereich der Kerndichte min(x) - cut bw, max(x) + cut bw (op 63 Art 13) -> out 2
+extern "C" SEXP C_gmo_kde_range(SEXP s_x, SEXP s_cut, SEXP s_bw, SEXP s_nout) {
+  return sl::rv_call("gmo_kde_range", 63, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[3] = {13, sl::as_double(s_cut), sl::as_double(s_bw)};
+    return simlev::rv_bcsc_13(nx, x, 3, par, nout, out);
+  });
+}
+
 #include <R.h>
 #include <Rinternals.h>
 #include <R_ext/Utils.h>
 
 #include <string.h>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
+#include "slc_gla_linalg.h"
+#include "slc_models.h"
 
 /* .Call-Huellen mit C-Bindung (Registrierung in init.cpp) */
 extern "C" {

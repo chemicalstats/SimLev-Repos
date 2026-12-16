@@ -4,8 +4,7 @@ erreichte Exporte, Katalogfälle, Zufallsfamilien und Aufrufe von sl_r_*.
 
     python3 tests/werkzeuge/kernkarte/kernkarte.py <repo> --out <ordner> [--jobs N]
 
-Schreibt <ordner>/kernkarte.tsv (eine Zeile je Kernfunktion, research_vec je Operation, Art-Verteiler je Art) und
-<ordner>/kernkarte.md (Zählungen, Angaben zur Übersetzung, offene Bindungen).
+Schreibt <ordner>/kernkarte.tsv (eine Zeile je Kernfunktion) und <ordner>/kernkarte.md (Zählungen, Angaben zur Übersetzung, offene Bindungen).
 
 Abhängigkeit: Kern und Bindungen kommen aus der Übersetzung mit clang (>= 15; geprüft mit 18.1.3): clang++ über die
 Variable SIMLEV_CLANGXX, sonst clang++-18 oder clang++ im PATH; dazu die Kopfdateien von R (SIMLEV_R_INCLUDE, sonst
@@ -31,19 +30,8 @@ Vorgehen:
               (z. B. std::vector<slc_sum> → slc_sum). Lambdas und lokale Klassen gehören zur umschließenden Funktion;
               ruft eine Vorlage das Lambda einer anderen Funktion zurück, ist das keine Kante. Lokale Namen,
               Feldzugriffe und Kommentare erzeugen keine Kanten. Kopien unter r/src, python/src/core, julia/deps/core
-              zählen als core/<name>, wenn bytegleich.
-              Der Verteiler research_vec (in der Kerndatei, die ihn definiert) wird je `case` der obersten
-              switch-Ebene zerlegt (Zeile research_vec#<op>; mehrere Marken vor einem Abschnitt teilen ihn); jede
-              Operation erreicht die Funktionen, deren Aufruf im Abschnitt steht (Ort des Aufrufs in der IR: Zeile,
-              Spalte; Zweige rv_op_<n> in den Kopfkernen).
-              Art-Verteiler: Wähler (int) par[0] in einer Variablen (const int art = (int) par[0]; auch andere Namen)
-              mit switch über den Wähler, oder mit Vergleichen if (art == K) … / art != K, oder ein Wählerparameter
-              mit switch, an den ein Aufruf im Kern (int) par[0] übergibt. Je Art ein Knoten <name>#<art> (gemeinsamer
-              Code außerhalb des switch und Abschnitt der Art; mehrere Marken teilen einen Abschnitt; bei Vergleichen
-              der Rumpf ohne die Blöcke der übrigen Arten); reicht der Abschnitt einer Operation par unverändert (über
-              Hüllen rv_op_<n>, zuletzt auch als (int) par[0] an einen Wählerparameter) an einen Art-Verteiler, gibt es
-              je Art einen Knoten research_vec#<op>/<art>. Hüllen und Verteiler laufen dort mit (sie erscheinen als
-              erreicht), ihre Kanten zu den übrigen Arten nicht.
+              zählen als core/<name>, wenn bytegleich. Die Rechenarten der Research-Köpfe (rv_op_<n>,
+              rv_<kürzel>_<art> in core/slk_<ber>_research.h) sind Kernfunktionen wie alle anderen.
   Bindungen   Einstiege aus der Übersetzung: R die Tabelle R_CallMethodDef in r/src/init.cpp (Name -> Funktion,
               auch die Hülle auslass_t<…, &C_x>::call mit na_auslass), Python die Tabellen PyMethodDef in
               python/src/_ext*.cpp, Julia die ccall-Symbole der Sprachschicht, aufgelöst auf extern sichtbare
@@ -54,13 +42,7 @@ Vorgehen:
   Sprachen    R: Zuweisungen auf oberster Ebene in r/R/*.R, Aufrufe name( sowie Bezüge auf .namen und C_-Symbole;
               Python: ast je Modul (Klassen erreichen alle ihre Methoden), Importnamen werden aufgelöst;
               Julia: Definitionen auf oberster Ebene in julia/src/**/*.jl, ccall((:sym, …)), @eval-Schleifen mit
-              Symbolpaaren. research_vec: eine Funktion bindet nur die Operationen, die sie wörtlich nennt
-              (erstes Argument als ganze Zahl); Weiterreicher (op als Variable) binden research_vec ohne Operation.
-              Art: erstes Element von par (c(3, …), [3.0, …], Float64[3, …], auch über eine einmal zugewiesene
-              lokale Variable); wörtlich → research_vec#<op>/<art>. Ist die Art ein Parameter der Funktion (Art-Hülle,
-              z. B. .dep_rv(art, …)), binden die Aufrufer die Art, die sie übergeben; die Hülle selbst bindet die
-              Operation mit allen Arten nur, wenn sie der Ausgangspunkt ist (interne Funktion). Aufrufstellen ohne
-              bestimmbare Art binden die Operation mit allen Arten.
+              Symbolpaaren. Eine Sprachfunktion bindet die Routinen, Methoden bzw. Symbole, die sie nennt.
   Exporte     R: export() und S3method() in r/NAMESPACE; Python: __all__ in simlev/__init__.py; Julia: export in
               julia/src (ohne r/). Erreicht = transitiv über Aufrufe der Sprachschicht, Bindungen und Kernaufrufe.
   Intern      nicht exportierte Funktionen, die die Kernfunktion erreichen: R ``r_intern`` (Name), Python ``py_intern``
@@ -151,6 +133,8 @@ def _func_name(header):
         if name in C_KW or name.startswith("__"):
             continue
         pre = header[:m.start()]
+        if re.search(r"\boperator\s*$", pre):        # Umwandlungsoperator (operator double()): keine Funktion im Text
+            return None
         if "=" in re.sub(r"==|<=|>=|!=|operator\s*\S+", "", pre):
             return None
         # passende schließende Klammer
@@ -185,7 +169,8 @@ def c_functions(text):
                 kind, start, name = stack.pop()
                 if kind == "F":
                     defs.append((name, L.line(start_name_pos[start]), start + 1, p))
-                    last = p + 1
+                if kind == "F" or not (stack and stack[-1][0] in "FN"):
+                    last = p + 1        # Ende einer Definition bzw. eines Blocks auf oberster Ebene (z. B. operator*)
             continue
         if ch == ";":
             last = p + 1
@@ -312,168 +297,8 @@ def c_calls_ohne_lokale(body, lokal):
     return calls - (lokal - mitglied) - (std - sonst)
 
 
-_ART_VAR = re.compile(r"\b([A-Za-z_]\w*)\s*=\s*\(\s*int\s*\)\s*par\s*\[\s*0\s*\]")
-_PAR0 = re.compile(r"\(\s*int\s*\)\s*par\s*\[\s*0\s*\]")
-
-
-def _klammer_ende(text, j):
-    """Position hinter der Klammer, die zur öffnenden Klammer text[j] ( `(` oder `{` ) gehört (sonst len(text))."""
-    auf = text[j]
-    zu = ")" if auf == "(" else "}"
-    d = 0
-    for i in range(j, len(text)):
-        if text[i] == auf:
-            d += 1
-        elif text[i] == zu:
-            d -= 1
-            if d == 0:
-                return i + 1
-    return len(text)
-
-
-def _ohne(bereiche, weg):
-    """Bereiche [(anfang, ende)] ohne die Bereiche in weg."""
-    out = list(bereiche)
-    for ws, we in weg:
-        neu = []
-        for s, e in out:
-            if we <= s or ws >= e:
-                neu.append((s, e))
-                continue
-            if s < ws:
-                neu.append((s, ws))
-            if we < e:
-                neu.append((we, e))
-        out = neu
-    return out
-
-
-def art_switch(body, waehler=None):
-    """Art-Verteiler: Wähler = (int) par[0] in einer Variablen (`const int art = (int) par[0];`, auch andere Namen) oder
-    der Parameter waehler; `switch (<wähler>) { case …}` → (anfang, ende) des switch im Rumpf (ende hinter der
-    schließenden Klammer), sonst None."""
-    if waehler is None:
-        m = _ART_VAR.search(body)
-        if not m:
-            return None
-        waehler = m.group(1)
-    m = re.search(r"\bswitch\s*\(\s*%s\s*\)\s*\{" % re.escape(waehler), body)
-    if not m:
-        return None
-    return m.start(), _klammer_ende(body, m.end() - 1)
-
-
-def art_bereiche(body, waehler=None):
-    """Abschnitte je Art eines Art-Verteilers im Rumpf: {art: (stelle der Marke, [(anfang, ende), …])} oder None.
-
-    switch über den Wähler (art_switch): je Marke der Code außerhalb des switch und der Abschnitt der Marke (mehrere
-    Marken vor einem Abschnitt teilen ihn; default bleibt ohne eigenen Knoten). Ohne switch, nur mit Wählervariable aus
-    (int) par[0] und Vergleichen `if (<v> == K) …` bzw. `<v> != K`: je K der Rumpf ohne die Anweisungen
-    `if (<v> == J) …` der übrigen J; endet der eigene Block mit return, nur der Code davor und der Block."""
-    sw = art_switch(body, waehler)
-    if sw:
-        rel = switch_bereiche(body[sw[0]:sw[1]])
-        marken = {int(m.group(1)): m.start() for m in re.finditer(r"\bcase\s+(\d+)\s*:", body[sw[0]:sw[1]])}
-        return {a: (sw[0] + marken.get(a, 0), [(0, sw[0]), (sw[1], len(body)), (sw[0] + s, sw[0] + e)])
-                for a, (s, e) in rel.items()}
-    if waehler is not None:
-        return None
-    m = _ART_VAR.search(body)
-    if not m:
-        return None
-    v = re.escape(m.group(1))
-    gleich = list(re.finditer(r"\bif\s*\(\s*%s\s*==\s*(\d+)\s*\)" % v, body))
-    ungleich = list(re.finditer(r"\b%s\s*!=\s*(\d+)\b" % v, body))
-    if not gleich and not ungleich:
-        return None
-    bloecke = []                                  # (K, anfang, ende, endet mit return)
-    for g in gleich:
-        j = g.end()
-        while j < len(body) and body[j].isspace():
-            j += 1
-        if j < len(body) and body[j] == "{":
-            e = _klammer_ende(body, j)
-            innen = body[j + 1:e - 1]
-        else:
-            e = body.find(";", j) + 1 or len(body)
-            innen = body[j:e]
-        bloecke.append((int(g.group(1)), g.start(), e, bool(re.search(r"\breturn\b[^;{}]*;\s*$", innen))))
-    out = {}
-    for K in sorted({int(x.group(1)) for x in gleich} | {int(x.group(1)) for x in ungleich}):
-        eigen = [b for b in bloecke if b[0] == K]
-        ende = eigen[0][2] if eigen and eigen[0][3] else len(body)
-        weg = [(s, e) for J, s, e, _ in bloecke if J != K]
-        marke = eigen[0][1] if eigen else min(x.start() for x in ungleich if int(x.group(1)) == K)
-        out[K] = (marke, _ohne([(0, ende)], weg))
-    return out
-
-
-def aufruf_args(text, name):
-    """Argumentlisten aller Aufrufe name(…) im Text: [[arg, …], …] (Elementaufrufe ausgenommen)."""
-    out = []
-    for m in re.finditer(r"(?<![\w.])(?<!->)(?<!::)%s\s*\(" % re.escape(name), text):
-        out.append([a.strip() for a, _ in split_top(paren_body(text, m.end() - 1))])
-    return out
-
-
-def _switch_marken(body):
-    """Marken der obersten switch-Ebene: ([(op oder None, anfang, ende)], ende des switch)."""
-    depth, labels, sw_end = 0, [], None
-    sw_open = None
-    for m in re.finditer(r"[{}]|\bcase\s+(\d+)\s*:|\bdefault\s*:", body):
-        tok = m.group(0)
-        if tok == "{":
-            depth += 1
-            if sw_open is None:
-                sw_open = depth
-        elif tok == "}":
-            if depth == sw_open:
-                sw_end = m.start()
-                break
-            depth -= 1
-        elif depth == sw_open:
-            labels.append((int(m.group(1)) if m.group(1) else None, m.start(), m.end()))
-    if sw_end is None:
-        sw_end = len(body)
-    return labels, sw_end
-
-
-def switch_cases(body):
-    """research_vec: Abschnitte je `case` auf der obersten switch-Ebene → {op: abschnitt}."""
-    labels, sw_end = _switch_marken(body)
-    seg = {}
-    nxt = ""
-    for i in range(len(labels) - 1, -1, -1):
-        op, s, e = labels[i]
-        end = labels[i + 1][1] if i + 1 < len(labels) else sw_end
-        txt = body[e:end]
-        if not txt.strip():
-            txt = nxt
-        nxt = txt
-        if op is not None:
-            seg[op] = txt
-    return seg
-
-
-def switch_bereiche(body):
-    """Wie switch_cases, aber je `case` der Bereich (anfang, ende) des Abschnitts im Text → {op: (anfang, ende)}."""
-    labels, sw_end = _switch_marken(body)
-    seg = {}
-    nxt = None
-    for i in range(len(labels) - 1, -1, -1):
-        op, s, e = labels[i]
-        end = labels[i + 1][1] if i + 1 < len(labels) else sw_end
-        rng = (e, end)
-        if not body[e:end].strip():
-            rng = nxt or (e, e)
-        nxt = rng
-        if op is not None:
-            seg[op] = rng
-    return seg
-
-
 # ----------------------------------------------------------------------------------------------------------------------
-# Kern und Bindungen: Text (Zeilen, Parameter, Rümpfe, Abschnitte der Verteiler) und Compiler (Kanten)
+# Kern und Bindungen: Text (Zeilen, Parameter, Rümpfe) und Compiler (Kanten)
 
 def read(path):
     with open(path, encoding="utf-8", errors="replace") as f:
@@ -481,32 +306,21 @@ def read(path):
 
 
 class CGraph:
-    """Funktionen einer Gruppe von C/C++-Dateien aus dem Quelltext: Schlüssel (datei, name). Liefert Zeilen, Parameter,
-    Rümpfe und die Abschnitte der Verteiler (research_vec je Operation, Art-Verteiler je Art) als Bereiche im Text; die
-    Kanten kommen aus der Übersetzung (IRGraph). calls/ids/tcalls sind die Namen im Text (nur zur Auskunft)."""
+    """Funktionen einer Gruppe von C/C++-Dateien aus dem Quelltext: Schlüssel (datei, name). Liefert Zeilen, Parameter
+    und Rümpfe; die Kanten kommen aus der Übersetzung (IRGraph). calls/ids/tcalls sind die Namen im Text (nur zur
+    Auskunft)."""
 
-    def __init__(self, files, root, verteiler=None):
-        self.defs = {}           # (datei, name) -> dict(zeile, calls, ids, tcalls, params, rumpf)
+    def __init__(self, files, root):
+        self.defs = {}           # (datei, name) -> dict(zeile, calls, ids, tcalls)
         self.by_name = collections.defaultdict(list)
-        self.rv_ops = {}         # op -> Namen im Abschnitt (research_vec)
-        self.rv_key = None
-        self.rv_text = {}        # op -> Text des Abschnitts (research_vec)
-        self.rv_bereiche = {}    # op -> [(anfang, ende)] im geleerten Text der Datei des Verteilers
-        self.arten = {}          # (datei, name) eines Art-Verteilers -> {art: dict(zeile, text, bereiche, …)}
-        self.waehler = {}        # (datei, name) eines Verteilers mit Wählerparameter -> Index des Parameters
         self.incl = {}           # datei -> eingebundene Dateien derselben Gruppe (#include "…")
-        self.text = {}           # datei -> geleerter Text
-        self.roh = {}            # datei -> Quelltext
         self.text_defs = set()   # Schlüssel mit Definition im Text
-        kandidaten = []          # (k, Index des Parameters, Rumpf-Anfang, Rumpf, Text) für Wählerparameter
         for f in files:
             rel = os.path.relpath(f, root)
             raw = read(f)
-            self.roh[rel] = raw
             self.incl[rel] = {os.path.join(os.path.dirname(rel), x)
                               for x in re.findall(r'^[ \t]*#[ \t]*include[ \t]*"([^"]+)"', raw, re.M)}
             t = c_strip(raw)
-            self.text[rel] = t
             start_name_pos.clear()
             for name, zeile, b0, b1 in c_functions(t):
                 body = t[b0:b1]
@@ -521,51 +335,9 @@ class CGraph:
                     self.defs[k]["ids"] |= ids
                     self.defs[k]["tcalls"] |= tcalls
                     continue
-                self.defs[k] = {"zeile": zeile, "calls": calls, "ids": ids, "tcalls": tcalls, "params": params,
-                                "rumpf": body}
+                self.defs[k] = {"zeile": zeile, "calls": calls, "ids": ids, "tcalls": tcalls}
                 self.text_defs.add(k)
                 self.by_name[name].append(k)
-                if verteiler and name == verteiler and self.rv_key is None:
-                    self.rv_key = k
-                    ber = switch_bereiche(body)
-                    for op, seg in switch_cases(body).items():
-                        self.rv_ops[op] = c_calls_ohne_lokale(seg, lokal)
-                        self.rv_text[op] = seg
-                        s, e = ber[op]
-                        self.rv_bereiche[op] = [(b0 + s, b0 + e)]
-                if "par" in params:
-                    ab = art_bereiche(body)
-                    if ab:
-                        self._arten_setzen(k, t, b0, body, lokal, ab)
-                for i, p in enumerate(params):
-                    if p != "par" and re.search(r"\bswitch\s*\(\s*%s\s*\)\s*\{" % re.escape(p), body):
-                        kandidaten.append((k, i, b0, body, t, lokal))
-        # Verteiler mit Wählerparameter: nur wenn ein Aufruf im Kern (int) par[0] an diese Stelle setzt
-        for k, i, b0, body, t, lokal in kandidaten:
-            if k in self.arten:
-                continue
-            gerufen = False
-            for d in self.defs.values():
-                if k[1] in d["rumpf"] and any(len(a) > i and _PAR0.fullmatch(a[i])
-                                               for a in aufruf_args(d["rumpf"], k[1])):
-                    gerufen = True
-                    break
-            if gerufen:
-                ab = art_bereiche(body, self.defs[k]["params"][i])
-                if ab:
-                    self.waehler[k] = i
-                    self._arten_setzen(k, t, b0, body, lokal, ab)
-
-    def _arten_setzen(self, k, t, b0, body, lokal, ab):
-        arten = {}
-        for a, (marke, bereiche) in ab.items():
-            txt = " ".join(body[s:e] for s, e in bereiche)
-            arten[a] = {"zeile": t.count("\n", 0, b0 + marke) + 1,
-                        "calls": c_calls_ohne_lokale(txt, lokal),
-                        "ids": set(re.findall(r"\b[A-Za-z_]\w*\b", txt)) - lokal,
-                        "tcalls": vorlagen_aufrufe(t, b0, txt), "text": txt,
-                        "bereiche": [(b0 + s, b0 + e) for s, e in bereiche]}
-        self.arten[k] = arten
 
     def resolve(self, name, from_file):
         ks = self.by_name.get(name)
@@ -583,21 +355,6 @@ class CGraph:
                     seen.add(y)
                     st.append(y)
         return seen
-
-
-def rv_node(rv_key, op):
-    """Knoten einer Operation des Verteilers: (Datei des Verteilers, research_vec#<op>)."""
-    return (rv_key[0], "research_vec#%d" % op)
-
-
-def art_node(k, art):
-    """Knoten einer Art eines Art-Verteilers k: (Datei, <name>#<art>) = gemeinsamer Code und Abschnitt der Art."""
-    return (k[0], "%s#%d" % (k[1], art))
-
-
-def op_art_node(rv_key, op, art):
-    """Knoten einer Operation des Verteilers mit wörtlicher Art: (Datei des Verteilers, research_vec#<op>/<art>)."""
-    return (rv_key[0], "research_vec#%d/%d" % (op, art))
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -831,16 +588,14 @@ class IRGraph:
                 out += tabelle(i, h_, seen)
             return out
         self.roh = collections.defaultdict(lambda: collections.defaultdict(set))   # Rohknoten -> Rohknoten -> Arten
-        self.orte = collections.defaultdict(list)          # Rohknoten -> [(Ziel, Art, Datei, Zeile, Spalte)]
         self.indirekt = collections.Counter()              # Rohknoten -> Aufrufe über Zeigerwerte
         self.rueckruf = 0
         for i, d in enumerate(tus):
-            tn, files = tu_node[i], d["dateien"]
-            for rufer, ziel, art, fi, z, sp in d["aufrufe"]:
+            tn = tu_node[i]
+            for rufer, ziel, art, *_ort in d["aufrufe"]:      # Ort des Aufrufs (kernkarte_ir.py) wird nicht gebraucht
                 if rufer not in tn:
                     continue
                 cn = tn[rufer][0]
-                locf = rel(files[fi]) if fi >= 0 else None
                 if art == "global":
                     zl = [t for j, f in tabelle(i, ziel, set()) for t in ziele(j, f)]
                     art = "tabelle"
@@ -853,7 +608,6 @@ class IRGraph:
                         self.rueckruf += 1
                         continue
                     self.roh[cn][t].add(art)
-                    self.orte[cn].append((t, art, locf, z, sp))
             for rufer, z in d["indirekt"]:
                 if rufer in tn:
                     self.indirekt[tn[rufer][0]] += 1
@@ -896,7 +650,7 @@ class IRGraph:
 
 class Kern:
     """Kern (core/* ohne cabi_*): Knoten (datei, name) aus der Übersetzung und aus dem Quelltext, Kanten aus der
-    Übersetzung; Sonderknoten der Verteiler je Abschnitt über die Orte der Aufrufe (Zeile, Spalte)."""
+    Übersetzung."""
 
     def __init__(self, root, ir=None):
         self.root = root
@@ -906,10 +660,9 @@ class Kern:
         self.ir = ir
         files = sorted(glob.glob(os.path.join(root, "core", "*.h")) + glob.glob(os.path.join(root, "core", "*.cpp")))
         files = [f for f in files if not os.path.basename(f).startswith("cabi_")]
-        self.g = CGraph(files, root, verteiler="research_vec")
-        # Kanten und Orte im Kern (projiziert)
+        self.g = CGraph(files, root)
+        # Kanten im Kern (projiziert)
         kanten = collections.defaultdict(set)
-        self.orte = collections.defaultdict(list)      # Knoten -> [(Ziel, Datei des Orts, Zeile, Spalte)]
         ir_zeile = {}                                  # erste Zeile, vom Programmierer geschriebene Definitionen zuerst
         for node, (rf, z, name, kuenstlich) in ir.info.items():
             if kern_datei(rf):
@@ -924,10 +677,6 @@ class Kern:
                 pt = ir.proj(t)
                 if pt != pc and kern_datei(pt[0]):
                     kanten[pc].add(pt)
-            for t, art, f, z, sp in ir.orte.get(c, ()):
-                pt = ir.proj(t)
-                if pt != pc and kern_datei(pt[0]):
-                    self.orte[pc].append((pt, f, z, sp))
         self.ir_knoten = set(ir_zeile)
         roh_je = collections.defaultdict(list)          # Knoten, die Rohknoten mit verschiedenen Zielen zusammenlegen
         for node, (rf, z, name, _) in ir.info.items():
@@ -942,167 +691,34 @@ class Kern:
         for k in self.zeile_abw:                     # Zeile der Übersetzung (Text: inaktiver #if-Zweig, ~X als X)
             self.g.defs[k]["zeile"] = ir_zeile[k]
         for k in self.nur_ir:
-            self.g.defs[k] = {"zeile": ir_zeile[k], "calls": set(), "ids": set(), "tcalls": set(), "params": [],
-                              "rumpf": ""}
+            self.g.defs[k] = {"zeile": ir_zeile[k], "calls": set(), "ids": set(), "tcalls": set()}
             self.g.by_name[k[1]].append(k)
         for k, d in self.g.defs.items():
             d["calls"] = {t[1] for t in kanten.get(k, ())}
         for k in self.g.defs:
             if "," in k[1] or "\t" in k[1]:
                 raise KernkarteFehler("kernkarte: Name mit Komma oder Tabulator: %s %s" % k)
-        self._pos_memo = {}
-        self.ort_unklar = 0
         self.edges = collections.defaultdict(set)
         for k in self.g.defs:
             self.edges[k] = set(kanten.get(k, ()))
-        if self.g.rv_key:
-            self.edges[self.g.rv_key] = set()     # research_vec ohne Operation: keine Kanten (Weiterreicher)
-            for op in self.g.rv_ops:
-                n = rv_node(self.g.rv_key, op)
-                self.edges[n] = self._ziele_in(self.g.rv_key, self.g.rv_bereiche[op]) - {self.g.rv_key}
-        # Art-Verteiler: Knoten je Art mit den Kanten von gemeinsamem Code und Abschnitt; der Verteiler selbst läuft mit
-        # (begleit), ohne die Kanten der übrigen Arten.
-        self.begleit = collections.defaultdict(set)   # Knoten -> Funktionen, die mitlaufen (ohne ihre Kanten)
-        self.art_zeile = {}
-        for k, arten in self.g.arten.items():
-            for a, d in arten.items():
-                n = art_node(k, a)
-                self.edges[n] = self._ziele_in(k, d["bereiche"])
-                self.begleit[n].add(k)
-                self.art_zeile[n] = d["zeile"]
-        for k, arten in self.g.arten.items():         # Art-Verteiler, der einen anderen mit fester Art ruft
-            for a, d in arten.items():
-                n = art_node(k, a)
-                for t in [t for t in self.edges[n] if t in self.g.arten]:
-                    self.edges[n].discard(t)
-                    self.edges[n] |= self._art_ziele(d["text"], t, a)
-        # Operationen, deren Abschnitt par unverändert (über Hüllen rv_op_<n>) an einen Art-Verteiler reicht (oder
-        # (int) par[0] an seinen Wählerparameter): Knoten je (Operation, Art) mit den Kanten der Art; die Hüllen laufen
-        # mit.
-        self.art_ops = {}                             # op -> (Hüllen, Art-Verteiler)
-        if self.g.rv_key:
-            for op in self.g.rv_ops:
-                n = rv_node(self.g.rv_key, op)
-                kette = self._par_kette(n, self.g.rv_text.get(op, ""))
-                if not kette:
-                    continue
-                self.art_ops[op] = (kette[:-1], kette[-1])
-                F = kette[-1]
-                for a in self.g.arten[F]:
-                    na = op_art_node(self.g.rv_key, op, a)
-                    e, prev = set(), n
-                    for x in kette:
-                        e |= self.edges.get(prev, set()) - {x}
-                        prev = x
-                    e.add(art_node(F, a))
-                    self.edges[na] = e
-                    self.begleit[na] |= set(kette[:-1])
-        self.nodes = set(self.g.defs) | {rv_node(self.g.rv_key, op) for op in self.g.rv_ops}
-        self.nodes |= {art_node(k, a) for k, arten in self.g.arten.items() for a in arten}
-        self.nodes |= {op_art_node(self.g.rv_key, op, a) for op, (_, F) in self.art_ops.items() for a in self.g.arten[F]}
+        self.nodes = set(self.g.defs)
         self._memo = {}
 
-    def _pos(self, datei, zeile, spalte):
-        """Stelle im geleerten Text der Datei zu (Zeile, Spalte in Bytes, ab 1) eines Aufrufs. c_strip lässt die
-        Zeilen stehen (Präprozessorzeilen leer) und die Spalten einer Codezeile gleich, bis auf extern "C" →
-        extern_C__ (+1)."""
-        if datei not in self._pos_memo:
-            st = self.g.text[datei]
-            self._pos_memo[datei] = (self.g.roh[datei].split("\n"),
-                                     [0] + [m.end() for m in re.finditer(r"\n", st)])
-        zeilen, starts = self._pos_memo[datei]
-        if not 0 < zeile <= min(len(zeilen), len(starts)):
-            return None
-        roh = zeilen[zeile - 1]
-        c = len(roh.encode("utf-8")[:max(spalte - 1, 0)].decode("utf-8", "ignore"))
-        c += sum(1 for m in re.finditer(r'extern "C"', roh) if m.start() < c)
-        return starts[zeile - 1] + c
-
-    def _ziele_in(self, k, bereiche):
-        """Ziele der Aufrufe von k, deren Ort in einem der Bereiche (geleerter Text der Datei von k) liegt; Aufrufe
-        ohne Ort in dieser Datei gehören zu allen Bereichen."""
-        out = set()
-        for pt, f, z, sp in self.orte.get(k, ()):
-            if pt == k:
-                continue
-            if f != k[0] or not z or f not in self.g.roh:
-                out.add(pt)
-                self.ort_unklar += 1
-                continue
-            p = self._pos(f, z, sp)
-            if p is None or any(s <= p < e for s, e in bereiche):
-                out.add(pt)
-        return out
-
-    def _art_arg(self, t):
-        """(Index, Prüfung) des Arguments, das beim Aufruf von t die Art trägt: Wählerparameter eines Verteilers, der
-        mit (int) par[0] gerufen wird, sonst der Parameter par (unverändert weitergereicht); ohne beides
-        (None, None)."""
-        if t in self.g.waehler:
-            return self.g.waehler[t], lambda a: bool(_PAR0.fullmatch(a))
-        ps = self.g.defs.get(t, {}).get("params") or []
-        if "par" in ps:
-            return ps.index("par"), lambda a: a == "par"
-        return None, None
-
-    def _par_index(self, t):
-        return self._art_arg(t)[0]
-
-    def _art_ziele(self, text, t, art):
-        """Ziele der Aufrufe des Art-Verteilers t im Text: eigenes par (bzw. (int) par[0] am Wählerparameter) →
-        dieselbe Art; wörtliche Zahl am Wählerparameter oder Feld mit wörtlicher Zahl vorn (const double p[1] = {9.0})
-        → diese Art; sonst t mit allen Arten."""
-        i, passt = self._art_arg(t)
-        out = set()
-        for args in aufruf_args(text, t[1]):
-            a = args[i] if i is not None and i < len(args) else ""
-            z = None
-            if passt and passt(a):
-                z = art
-            elif t in self.g.waehler and re.fullmatch(r"\d+", a):
-                z = int(a)
-            elif re.fullmatch(r"[A-Za-z_]\w*", a):
-                m = re.search(r"\b%s\s*\[[^\]]*\]\s*=\s*\{\s*(\d+)(?:\.0*)?\s*[,}]" % re.escape(a), text)
-                z = int(m.group(1)) if m else None
-            out.add(art_node(t, z) if z is not None and z in self.g.arten[t] else t)
-        return out or {t}
-
-    def _par_kette(self, n, text, tiefe=4):
-        """Kette n → Hüllen → Art-Verteiler, in der jeder Aufruf par unverändert weiterreicht (am Ende auch (int) par[0]
-        an den Wählerparameter); [Hülle, …, Verteiler] oder None (auch wenn es mehr als einen Weg gibt)."""
-        wege = []
-        for t in self.edges.get(n, ()):
-            i, passt = self._art_arg(t)
-            if i is None or not any(len(a) > i and passt(a[i]) for a in aufruf_args(text, t[1])):
-                continue
-            if t in self.g.arten:
-                wege.append([t])
-            elif tiefe > 1:
-                rest = self._par_kette(t, self.g.defs[t]["rumpf"], tiefe - 1)
-                if rest:
-                    wege.append([t] + rest)
-        return wege[0] if len(wege) == 1 else None
-
     def zeile(self, k):
-        if k in self.g.defs:
-            return self.g.defs[k]["zeile"]
-        if k in self.art_zeile:
-            return self.art_zeile[k]
-        return self.g.defs[self.g.rv_key]["zeile"] if self.g.rv_key else 0
+        return self.g.defs[k]["zeile"] if k in self.g.defs else 0
 
     def closure(self, k):
         r = self._memo.get(k)
         if r is not None:
             return r
-        seen, st, mit = {k}, [k], set()
+        seen, st = {k}, [k]
         while st:
             x = st.pop()
-            mit |= self.begleit.get(x, set())
             for y in self.edges.get(x, ()):
                 if y not in seen:
                     seen.add(y)
                     st.append(y)
-        self._memo[k] = frozenset(seen | mit)
+        self._memo[k] = frozenset(seen)
         return self._memo[k]
 
     def entry(self, calls, from_file=None):
@@ -1138,12 +754,13 @@ def r_routines(root):
 
 
 def py_methods(root):
-    """{Methode: C-Funktion} aus dem Text der Methodentabellen in python/src/_ext*.cpp (Sprachschicht)."""
+    """{Methode: C-Funktion} aus dem Text der Methodentabellen in python/src/_ext*.cpp (Sprachschicht); die C-Funktion
+    ohne Namensraum (sim_eingang::g_engine_run -> g_engine_run)."""
     out = {}
     for f in sorted(glob.glob(os.path.join(root, "python", "src", "_ext*.cpp"))):
-        for m in re.finditer(r'\{\s*"(\w+)"\s*,\s*(?:\(PyCFunction\)\s*)?(?:\(void\s*\(\*\)\s*\(void\)\)\s*)?(\w+)\s*,\s*METH_',
-                             read(f)):
-            out[m.group(1)] = m.group(2)
+        for m in re.finditer(r'\{\s*"(\w+)"\s*,\s*(?:\(PyCFunction\)\s*)?(?:\(void\s*\(\*\)\s*\(void\)\)\s*)?'
+                             r'((?:\w+\s*::\s*)*\w+)\s*,\s*METH_', read(f)):
+            out[m.group(1)] = re.split(r"\s*::\s*", m.group(2))[-1]
     return out
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -1158,11 +775,6 @@ class LangGraph:
         self.byname = collections.defaultdict(set)
         self.refs = collections.defaultdict(set)      # key -> keys
         self.binds = collections.defaultdict(set)     # key -> Bindungsnamen (Routine/Methode/Symbol)
-        self.ops = collections.defaultdict(set)       # key -> research_vec-Operationen (wörtlich)
-        self.rv_generic = set()                       # keys mit research_vec ohne wörtliche Operation
-        self.opart = collections.defaultdict(set)     # key -> (Operation, Art) mit wörtlicher Art (erstes Element von par)
-        self.ops_eigen = collections.defaultdict(set) # key -> Operationen, deren Art ein Parameter von key ist (Art-Hülle)
-        self.art_notiz = []                           # Abweichungen alte/neue Erkennung der Operationen (Kontrolle)
         self.exports = []
         self.export_keys = {}
         self.raw = {}                                 # key -> Quelltext der Definition
@@ -1225,332 +837,6 @@ def r_items(path):
         name = m.group(1).strip("`")
         items.append((name, L.line(s), raw[s:e], t[s:e]))
     return items
-
-
-def first_arg(text, pos):
-    """Text des ersten Arguments ab der öffnenden Klammer an pos (bis zum ersten Komma auf Tiefe 1)."""
-    d, j = 0, pos
-    while j < len(text):
-        ch = text[j]
-        if ch in "([{":
-            d += 1
-        elif ch in ")]}":
-            d -= 1
-            if d == 0:
-                return text[pos + 1:j]
-        elif ch in ",;" and d == 1:
-            return text[pos + 1:j]
-        j += 1
-    return text[pos + 1:]
-
-
-def formals(st, start):
-    """Namen der Parameter ab der öffnenden Klammer an start."""
-    d, j, cur, out = 0, start, [], []
-    while j < len(st):
-        ch = st[j]
-        if ch in "([{":
-            d += 1
-            if d == 1:
-                j += 1
-                continue
-        elif ch in ")]}":
-            d -= 1
-            if d == 0:
-                out.append("".join(cur))
-                break
-        if d == 1 and ch in ",;":
-            out.append("".join(cur))
-            cur = []
-        else:
-            cur.append(ch)
-        j += 1
-    names = set()
-    for piece in out:
-        m = re.match(r"\s*([.A-Za-z_][.\w!]*)", piece)
-        if m:
-            names.add(m.group(1))
-    return names
-
-
-def rv_scan(G, items, relays, lit, callpat):
-    """research_vec über Weiterreicher: items = [(key, name, text, parameter)], relays = Namen der Weiterreicher,
-    lit = Muster einer ganzen Zahl. Wörtliche Zahlen im ersten Argument → Operationen; ein Parameter der Funktion als
-    erstes Argument, auch in einer Umwandlung in eine ganze Zahl (as.integer(op), Cint(op), Int32(op), Int(op)) → die
-    Funktion reicht weiter; sonst research_vec ohne Operation."""
-    changed = True
-    while changed:
-        changed = False
-        pat = re.compile(callpat % "|".join(re.escape(x) for x in sorted(relays, key=len, reverse=True)))
-        for key, name, st, params in items:
-            for m in pat.finditer(st):
-                if m.group(1) == name and name in relays:
-                    continue
-                a = first_arg(st, m.end() - 1)
-                nums = [int(x) for x in re.findall(lit, a)]
-                if nums:
-                    G.ops[key].update(nums)
-                elif _rv_param(a) in params:
-                    if name not in relays:
-                        relays.add(name)
-                        G.rv_generic.add(key)
-                        changed = True
-                else:
-                    G.rv_generic.add(key)
-    return relays
-
-
-_RV_PARAM = re.compile(r"\s*(?:(?:as\.integer|Cint|Int32|Int64|Int)\(\s*([.A-Za-z_][.\w!]*)\s*\)|([.A-Za-z_][.\w!]*))\s*")
-
-
-def _rv_param(a):
-    """Name im ersten Argument einer research_vec-Hülle (bloß oder in einer Umwandlung in eine ganze Zahl), sonst None."""
-    m = _RV_PARAM.fullmatch(a)
-    return (m.group(1) or m.group(2)) if m else None
-
-
-# research_vec mit Art: das erste Element von par wählt bei Art-Verteilern den Abschnitt. Eine Aufrufstelle bindet
-# (Operation, Art), wenn beide wörtlich sind; ist die Art ein Parameter der Funktion, ist sie eine Art-Hülle (bindet die
-# Operation nur für sich selbst; ihre Aufrufer binden die Art, die sie übergeben). Beschreibung eines Ausdrucks:
-# ('lit', n) ganze Zahl; ('name', p) Parameter p als Ganzes; ('first', p) erstes Element von Parameter p;
-# ('vec', d) Vektor mit erstem Element d; None unbekannt.
-
-def _erstes(d):
-    if d is None:
-        return None
-    if d[0] == "vec":
-        return d[1]
-    if d[0] == "name":
-        return ("first", d[1])
-    return d
-
-
-def _ganz(e, i):
-    """Schließt die Klammer an Position i genau am Ende von e?"""
-    d, q = 0, None
-    for j in range(i, len(e)):
-        ch = e[j]
-        if q:
-            if ch == q:
-                q = None
-            continue
-        if ch in "\"'":
-            q = ch
-        elif ch in "([{":
-            d += 1
-        elif ch in ")]}":
-            d -= 1
-            if d == 0:
-                return j == len(e) - 1
-    return False
-
-
-_KONV = {"R": {"as.double", "as.numeric", "as.integer", "as.vector", "unlist"},
-         "Julia": {"Float64", "Float32", "Int", "Int32", "Int64", "Cint", "Vector", "Array", "collect"}}
-
-
-def _desc_text(e, lang, params, lokal, tiefe=0):
-    """Beschreibung eines R- oder Julia-Ausdrucks (Text ohne Kommentare und Zeichenketten)."""
-    e = e.strip()
-    if tiefe > 8 or not e:
-        return None
-    if e[0] == "(" and _ganz(e, 0):
-        return _desc_text(e[1:-1], lang, params, lokal, tiefe + 1)
-    m = re.fullmatch(r"(\d+)(?:L|\.0*)?", e)
-    if m:
-        return ("lit", int(m.group(1)))
-    if re.fullmatch(r"[.A-Za-z_][.\w!]*", e):
-        if e in params:
-            return ("name", e)
-        if lokal.get(e):
-            return _desc_text(lokal[e], lang, params, {k: v for k, v in lokal.items() if k != e}, tiefe + 1)
-        return None
-    m = re.match(r"([.A-Za-z][.\w]*)\s*\(" if lang == "R" else
-                 r"((?:[A-Za-z_]\w*\.)*[A-Za-z_][\w!]*)\s*(\{[^{}]*\})?\s*(\.)?\(", e)
-    if m and _ganz(e, m.end() - 1):
-        fn = m.group(1).split(".")[-1] if lang == "Julia" else m.group(1)
-        args = [a for a, _ in split_top(split_top(e[m.end():-1], ";")[0][0] if lang == "Julia" else e[m.end():-1])]
-        args = [a for a in args if a.strip() and not re.match(r"\s*[.\w]+\s*=(?!=)", a)]
-        if not args:
-            return None
-        if lang == "R" and fn == "c":
-            return ("vec", _erstes(_desc_text(args[0], lang, params, lokal, tiefe + 1)))
-        if lang == "Julia" and fn == "vcat":
-            return ("vec", _erstes(_desc_text(args[0], lang, params, lokal, tiefe + 1)))
-        if fn in _KONV.get(lang, ()):
-            a = args[-1] if fn == "collect" else args[0]
-            return _desc_text(a, lang, params, lokal, tiefe + 1)
-        return None
-    if lang == "Julia":
-        m = re.match(r"(?:[A-Za-z_][\w.]*(?:\{[^{}]*\})?)?\[", e)
-        if m and _ganz(e, m.end() - 1):
-            inner = e[m.end():-1]
-            teile = [a for a, _ in split_top(inner, ",;") if a.strip()]
-            if not teile:
-                return ("vec", None)
-            if len(teile) == 1 and re.search(r"\bfor\b", teile[0]):
-                return None
-            return ("vec", _erstes(_desc_text(teile[0], lang, params, lokal, tiefe + 1)))
-    return None
-
-
-def _wert(src, args, params, beschreibe):
-    """Wert einer Quelle (op oder Art) an einer Aufrufstelle: ('lit', n), ('first', i) (Parameter i des Rufers) oder
-    None."""
-    if src is None:
-        return None
-    if src[0] == "lit":
-        return src
-    if src[1] >= len(args):
-        return None
-    d = _erstes(beschreibe(args[src[1]]))
-    if d is None:
-        return None
-    if d[0] == "lit":
-        return d
-    if d[0] == "first" and d[1] in params:
-        return ("first", params.index(d[1]))
-    return None
-
-
-def art_auswertung(stellen, basis, alias=None):
-    """Operation und Art je Aufrufstelle bis zum Fixpunkt. stellen: [(key, name, [(ziel, args, params, beschreibe)])],
-    name = Name, unter dem andere key rufen (R, Julia: Name; Python: Schlüssel); basis: {ziel: {(op_quelle,
-    art_quelle)}} der research_vec-Einstiege. Ergebnis: {key: [(ziel, op, art)]} mit op/art = ('lit', n), ('first', i)
-    oder None."""
-    specs = {k: set(v) for k, v in basis.items()}
-    changed = True
-    while changed:
-        changed = False
-        for a, z in (alias or {}).items():          # Alias name <- andere_funktion: gleiche Quellen
-            if specs.get(z, set()) - specs.get(a, set()):
-                specs.setdefault(a, set()).update(specs[z])
-                changed = True
-        for key, name, liste in stellen:
-            for ziel, args, params, beschreibe in liste:
-                if ziel == name:
-                    continue
-                for op_q, art_q in list(specs.get(ziel, ())):
-                    op = _wert(op_q, args, params, beschreibe)
-                    art = _wert(art_q, args, params, beschreibe)
-                    if (op and op[0] == "first") or (op and op[0] == "lit" and art and art[0] == "first"):
-                        sp = (op, art)
-                        if sp not in specs.setdefault(name, set()):
-                            specs[name].add(sp)
-                            changed = True
-    out = collections.defaultdict(list)
-    for key, name, liste in stellen:
-        for ziel, args, params, beschreibe in liste:
-            if ziel == name:
-                continue
-            for op_q, art_q in sorted(specs.get(ziel, ()), key=repr):
-                out[key].append((ziel, _wert(op_q, args, params, beschreibe), _wert(art_q, args, params, beschreibe)))
-    return out, specs
-
-
-def art_uebernehmen(G, ergebnis, alias_keys=()):
-    """Ergebnis der Art-Auswertung in G eintragen: wörtliche (op, art) → G.opart, Art aus Parameter → G.ops_eigen; die
-    Operation bleibt in G.ops (alle Arten), wenn eine Aufrufstelle sie ohne bestimmbare Art nennt oder die bisherige
-    Erkennung sie fand, die neue aber nicht. Funktionen, die eine Art-Hülle ohne Aufruf nennen (als Wert), binden deren
-    Operationen ganz."""
-    gesehen = collections.defaultdict(set)
-    offen = collections.defaultdict(set)
-    gerufen = collections.defaultdict(set)
-    for key, liste in ergebnis.items():
-        for ziel, op, art in liste:
-            gerufen[key].add(ziel)
-            if not op or op[0] != "lit":
-                continue
-            o = op[1]
-            gesehen[key].add(o)
-            if art and art[0] == "lit":
-                G.opart[key].add((o, art[1]))
-            elif art and art[0] == "first":
-                G.ops_eigen[key].add(o)
-            else:
-                offen[key].add(o)
-    for key in set(G.ops) | set(gesehen):
-        alt = set(G.ops.get(key, ()))
-        neu = offen[key] | (alt - gesehen[key])
-        for o in sorted(alt - gesehen[key]):
-            G.art_notiz.append("nur bisherige Erkennung: %s op %d" % (key, o))
-        for o in sorted(gesehen[key] - alt):
-            G.art_notiz.append("nur neue Erkennung: %s op %d" % (key, o))
-        G.ops[key] = neu
-    changed = True
-    while changed:                                  # Alias einer Art-Hülle ist selbst eine
-        changed = False
-        for key in alias_keys:
-            for r in G.refs.get(key, ()):
-                if G.ops_eigen.get(r) and not G.ops_eigen[r] <= G.ops_eigen[key]:
-                    G.ops_eigen[key] |= G.ops_eigen[r]
-                    changed = True
-    huellen = {k for k, v in G.ops_eigen.items() if v}
-    for key in list(G.refs):
-        if key in alias_keys:
-            continue
-        for r in G.refs[key] & huellen:
-            if r not in gerufen[key] and G.nodes.get(r, {}).get("name") not in gerufen[key] and r != key:
-                G.ops[key] |= G.ops_eigen[r]
-                G.art_notiz.append("Art-Hülle ohne Aufruf genannt: %s -> %s" % (key, r))
-
-
-def _lokal_text(st, lang):
-    """Lokale Zuweisungen name <- ausdruck (R) bzw. name = ausdruck (Julia), nur einmal zugewiesene Namen."""
-    zahl, rhs = collections.Counter(), {}
-    op = r"(?:<-|=(?!=))" if lang == "R" else r"=(?!=)"
-    for m in re.finditer(r"(?:^|;)[ \t]*([.A-Za-z_][.\w!]*)\s*%s\s*" % op, st, re.M):
-        if m.start() == 0:
-            continue
-        j, d = m.end(), 0
-        while j < len(st) and not (st[j] in "\n;" and d == 0):
-            if st[j] in "([{":
-                d += 1
-            elif st[j] in ")]}":
-                d -= 1
-                if d < 0:
-                    break
-            j += 1
-        zahl[m.group(1)] += 1
-        rhs[m.group(1)] = st[m.end():j]
-    return {k: v for k, v in rhs.items() if zahl[k] == 1}
-
-
-def art_stellen_text(items, lang, callrx):
-    """Aufrufstellen in R/Julia: [(key, name, [(ziel, args, params, beschreibe)])] für alle Aufrufe ziel(…); in R wird
-    .Call(C_research_vec, …) zur Stelle C_research_vec mit den übrigen Argumenten."""
-    stellen = []
-    for key, name, st, params in items:
-        lokal = _lokal_text(st, lang)
-        beschr = (lambda e, p=params, lk=lokal: _desc_text(e, lang, p, lk))
-        liste = []
-        for m in callrx.finditer(st):
-            ziel = m.group(m.lastindex)
-            if ziel == name and m.start() == 0:
-                continue
-            inner = paren_body(st, m.end() - 1)
-            if lang == "Julia":
-                inner = split_top(inner, ";")[0][0]          # Schlüsselwortargumente nach ;
-            args = [a for a, _ in split_top(inner)]
-            if ziel == ".Call":
-                if not args or args[0].strip() != "C_research_vec":
-                    continue
-                ziel, args = "C_research_vec", args[1:]
-            pos = [a for a in args if not re.match(r"\s*[.\w]+\s*=(?!=)", a)]
-            liste.append((ziel, pos, params, beschr))
-        stellen.append((key, name, liste))
-    return stellen
-
-
-def formals_list(st, start):
-    """Namen der Parameter ab der öffnenden Klammer an start, in Reihenfolge (Julia: ohne Schlüsselwortparameter)."""
-    out = []
-    body = split_top(paren_body(st, start), ";")[0][0]
-    for piece, _ in split_top(body):
-        m = re.match(r"\s*([.A-Za-z_][.\w!]*)", piece)
-        if m:
-            out.append(m.group(1))
-    return out
 
 
 def split_top(text, seps=","):
@@ -1661,7 +947,6 @@ def build_r(root):
                 G.sig[name] = r_signature(raw, st)
             items.append((name, raw, st))
     known = set(G.nodes)
-    ralias = {}
     for name, raw, st in items:
         body = st[st.find("<-") + 2:] if "<-" in st[:200] else st
         for m in re.finditer(r"\bC_([A-Za-z_]\w*)", body):
@@ -1671,38 +956,7 @@ def build_r(root):
         ma = re.match(r"\s*([.A-Za-z][.\w]*)\s*$", body)       # Alias name <- andere_funktion
         if ma:
             refs.add(ma.group(1))
-            if ma.group(1) in known and ma.group(1) != name:
-                ralias[name] = ma.group(1)
         G.refs[name] |= {r for r in refs if r in known and r != name}
-    # research_vec: .Call(C_research_vec, <op>) und Weiterreicher (.research_vec)
-    ritems = []
-    for name, raw, st in items:
-        mf = re.search(r"function\s*\(", st)
-        ritems.append((name, name, st, formals(st, mf.end() - 1) if mf else set()))
-    relays = set()
-    lit = r"(?<![\w.])(\d+)L?(?![\w.])"
-    for key, name, st, params in ritems:
-        for m in re.finditer(r"\.Call\(\s*C_research_vec\s*,", st):
-            a = first_arg("(" + st[m.end():], 0)
-            nums = [int(x) for x in re.findall(lit, a)]
-            inner = re.fullmatch(r"\s*as\.integer\(\s*(\w+)\s*\)\s*", a)
-            if nums:
-                G.ops[key].update(nums)
-            elif a.strip() in params or (inner and inner.group(1) in params):
-                relays.add(name)
-                G.rv_generic.add(key)
-            else:
-                G.rv_generic.add(key)
-        G.binds[key].discard("research_vec")
-    rv_scan(G, ritems, relays, lit, r"(?<![\w.])(%s)\s*\(")
-    # research_vec mit Art: .Call(C_research_vec, op, x, par, nout) wie r/src (op, x, par, nout)
-    aitems = []
-    for name, raw, st in items:
-        mf = re.search(r"function\s*\(", st)
-        aitems.append((name, name, st, formals_list(st, mf.end() - 1) if mf else []))
-    stellen = art_stellen_text(aitems, "R", re.compile(r"(?<![\w.$@])([.A-Za-z][.\w]*)\s*\("))
-    art_uebernehmen(G, art_auswertung(stellen, {"C_research_vec": {(("first", 0), ("first", 2))}}, ralias)[0],
-                    set(ralias))
     # Exporte
     ns = read(os.path.join(root, "r", "NAMESPACE"))
     ex = []
@@ -1731,44 +985,6 @@ def _py_abs(mod, is_pkg, module, level):
     if level > 1:
         base = base[:len(base) - (level - 1)]
     return ".".join(base + ([module] if module else []))
-
-
-_PY_KONV = {"float", "int", "array", "asarray", "ascontiguousarray", "asfortranarray", "float64", "int64", "int32"}
-_PY_METH = {"ravel", "astype", "flatten", "copy", "reshape", "to_numpy", "tolist"}
-
-
-def _desc_ast(n, params, lokal, tiefe=0):
-    """Beschreibung eines Python-Ausdrucks (siehe _erstes)."""
-    if n is None or tiefe > 8:
-        return None
-    if isinstance(n, ast.Constant) and type(n.value) in (int, float):
-        return ("lit", int(n.value)) if float(n.value).is_integer() and n.value >= 0 else None
-    if isinstance(n, ast.Name):
-        if n.id in params:
-            return ("name", n.id)
-        if n.id in lokal:
-            return _desc_ast(lokal[n.id], params, {k: v for k, v in lokal.items() if k != n.id}, tiefe + 1)
-        return None
-    if isinstance(n, (ast.List, ast.Tuple)):
-        if not n.elts:
-            return ("vec", None)
-        if isinstance(n.elts[0], ast.Starred):
-            return None
-        return ("vec", _erstes(_desc_ast(n.elts[0], params, lokal, tiefe + 1)))
-    if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add):
-        d = _desc_ast(n.left, params, lokal, tiefe + 1)
-        return d if d and d[0] == "vec" else None
-    if isinstance(n, ast.Call):
-        f = n.func
-        nm = f.attr if isinstance(f, ast.Attribute) else (f.id if isinstance(f, ast.Name) else None)
-        if nm in _PY_KONV and n.args:
-            return _desc_ast(n.args[0], params, lokal, tiefe + 1)
-        if nm in ("concatenate", "hstack") and n.args and isinstance(n.args[0], (ast.List, ast.Tuple)) \
-                and n.args[0].elts:
-            return ("vec", _erstes(_desc_ast(n.args[0].elts[0], params, lokal, tiefe + 1)))
-        if isinstance(f, ast.Attribute) and nm in _PY_METH:
-            return _desc_ast(f.value, params, lokal, tiefe + 1)
-    return None
 
 
 def build_py(root, ext_methods):
@@ -1876,7 +1092,6 @@ def build_py(root, ext_methods):
         x = imp[mod].get(nm)
         return x[1] if x and x[0] == "MOD" else None
 
-    pycalls = []
     for mod, (rel, tree, ispkg) in mods.items():
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -1913,105 +1128,6 @@ def build_py(root, ext_methods):
                                 k = resolve(m1, x.attr)
                                 if k and k != owner:
                                     G.refs[owner].add(k)
-                if isinstance(x, ast.Call):
-                    pycalls.append((owner, mod, x, sub))
-    # research_vec: wörtliche Operationen, Weiterreicher (Parameter als erstes Argument)
-    def params(sub):
-        if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-            a = sub.args
-            return {y.arg for y in a.posonlyargs + a.args + a.kwonlyargs}
-        return set()
-    rv_key = defs.get("simlev._gnu_signals_core", {}).get("research_vec")
-    relays = {rv_key} if rv_key else set()
-    changed = True
-    while changed:
-        changed = False
-        for owner, mod, x, sub in pycalls:
-            fn = x.func
-            tgt = None
-            if isinstance(fn, ast.Name):
-                tgt = resolve(mod, fn.id)
-            elif isinstance(fn, ast.Attribute):
-                if fn.attr == "research_vec" and isinstance(fn.value, ast.Name) and \
-                        (modof(mod, fn.value.id) or "").endswith("_ext"):
-                    tgt = "EXT"
-                elif isinstance(fn.value, ast.Name) and modof(mod, fn.value.id) in mods:
-                    tgt = resolve(modof(mod, fn.value.id), fn.attr)
-            if tgt is None or (tgt != "EXT" and tgt not in relays) or owner == tgt:
-                continue
-            a0 = x.args[0] if x.args else None
-            nums = [c.value for c in ast.walk(a0) if isinstance(c, ast.Constant) and type(c.value) is int] if a0 else []
-            if nums:
-                G.ops[owner].update(nums)
-            elif isinstance(a0, ast.Name) and a0.id in params(sub):
-                if owner not in relays:
-                    relays.add(owner)
-                    G.rv_generic.add(owner)
-                    changed = True
-            else:
-                G.rv_generic.add(owner)
-    # research_vec mit Art: _ext.research_vec(op, x, par, out)
-    def plist(sub):
-        if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            return [y.arg for y in sub.args.posonlyargs + sub.args.args]
-        return []
-    lokal_cache = {}
-
-    def lokal_von(sub):
-        if id(sub) not in lokal_cache:
-            zahl, rhs = collections.Counter(), {}
-            for n in ast.walk(sub):
-                tg = n.targets if isinstance(n, ast.Assign) else ([n.target] if isinstance(n, (ast.AugAssign,
-                                                                                               ast.AnnAssign)) else [])
-                for t in tg:
-                    if isinstance(t, ast.Name):
-                        zahl[t.id] += 1 if isinstance(n, ast.Assign) and len(tg) == 1 else 2
-                        rhs[t.id] = getattr(n, "value", None)
-            lokal_cache[id(sub)] = {k: v for k, v in rhs.items() if zahl[k] == 1 and v is not None}
-        return lokal_cache[id(sub)]
-    astellen = collections.defaultdict(list)
-    for owner, mod, x, sub in pycalls:
-        fn = x.func
-        tgt = None
-        if isinstance(fn, ast.Name):
-            tgt = resolve(mod, fn.id)
-        elif isinstance(fn, ast.Attribute):
-            if fn.attr == "research_vec" and isinstance(fn.value, ast.Name) and \
-                    (modof(mod, fn.value.id) or "").endswith("_ext"):
-                tgt = "EXT"
-            elif isinstance(fn.value, ast.Name) and modof(mod, fn.value.id) in mods:
-                tgt = resolve(modof(mod, fn.value.id), fn.attr)
-        if tgt is None or tgt == owner:
-            continue
-        args = []
-        for a in x.args:
-            if isinstance(a, ast.Starred):
-                break
-            args.append(a)
-        namen = [n for _, n, _ in (G.sig.get(tgt) or [])] if tgt != "EXT" else []
-        kw = {k.arg: k.value for k in x.keywords if k.arg}
-        for i in range(len(args), len(namen)):
-            args.append(kw.get(namen[i]))
-        ps, lk = plist(sub), lokal_von(sub)
-        astellen[owner].append((tgt, args, ps, lambda n, ps=ps, lk=lk: _desc_ast(n, ps, lk)))
-    palias = {}
-    for mod, (rel, tree, ispkg) in mods.items():          # name = andere_funktion bzw. modul.andere_funktion
-        for node in tree.body:
-            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-                v, z = node.value, None
-                if isinstance(v, ast.Name):
-                    z = resolve(mod, v.id)
-                elif isinstance(v, ast.Attribute) and isinstance(v.value, ast.Name) and modof(mod, v.value.id) in mods:
-                    z = resolve(modof(mod, v.value.id), v.attr)
-                k = defs[mod].get(node.targets[0].id)
-                if z and k and z != k:
-                    palias[k] = z
-    art_uebernehmen(G, art_auswertung([(k, k, v) for k, v in astellen.items()],
-                                      {"EXT": {(("first", 0), ("first", 2))}}, palias)[0], set(palias))
-    for n in list(G.binds):
-        G.binds[n].discard("research_vec")
-    if rv_key:
-        G.rv_generic.add(rv_key)
     # Exporte: __all__ in simlev/__init__.py (Namen aus Definition, Import oder _LAZY)
     rel, tree, _ = mods["simlev"]
     ex, lazy = [], {}
@@ -2210,31 +1326,6 @@ def build_jl(root):
             for k in resolve(M, quals, nm):
                 if k != key:
                     G.refs[key].add(k)
-    jitems = []
-    for key, name, M, st, ev, sym in items:
-        mf = re.search(r"\(", st)
-        jitems.append((key, name, st, formals(st, mf.start()) if mf else set()))
-    relays = set()
-    for key in [k for k, b in G.binds.items() if "simlev_c_research_vec" in b]:
-        G.binds[key].discard("simlev_c_research_vec")
-        G.rv_generic.add(key)
-        relays.add(G.nodes[key]["name"])
-    rv_scan(G, jitems, relays, r"(?<![\w.])(\d+)(?![\w.])", r"(?<![\w!])(%s)\s*\(")
-    # research_vec mit Art: simlev_c_research_vec(op, x, nx, par, np, out, nout, cx) wie core/cabi_iba.cpp
-    aitems = []
-    for key, name, M, st, ev, sym in items:
-        mf = re.search(r"\(", st)
-        aitems.append((key, name, st, formals_list(st, mf.start()) if mf and not ev else []))
-    stellen = art_stellen_text(aitems, "Julia", re.compile(r"(?<![\w!])(?:[A-Za-z_]\w*\.)*([A-Za-z_][\w!]*)\s*\("))
-    jalias, jalias_keys = {}, set()
-    for key, name, M, st, ev, sym in items:                 # const name = Modul.andere_funktion
-        ma = re.match(r"const\s+[A-Za-z_][\w!]*\s*=\s*(?:[A-Za-z_]\w*\.)*([A-Za-z_][\w!]*)\s*$", st.strip())
-        if ma and ma.group(1) in G.byname:
-            jalias_keys.add(key)
-            if ma.group(1) != name:
-                jalias[name] = ma.group(1)
-    art_uebernehmen(G, art_auswertung(stellen, {"simlev_c_research_vec": {(("first", 0), ("first", 3))}},
-                                      jalias)[0], jalias_keys)
     G.exports = sorted(set(x for x in exports if re.fullmatch(r"[A-Za-z_@][\w!]*", x)))
     for e in G.exports:
         G.export_keys[e] = resolve(exmod[e], "", e) if e in exmod else resolve("SimLev", "", e)
@@ -2247,8 +1338,8 @@ def build_jl(root):
 LANGS = ("R", "Python", "Julia")
 
 
-_C_TEILE = frozenset({"kern", "ir", "rb", "pb", "jb", "bind_core", "direct", "bind_names", "eigen", "unbound",
-                      "rv_generic_key", "r_rout_ir", "py_meth_ir", "offen", "_reach", "t", "t_ir"})
+_C_TEILE = frozenset({"kern", "ir", "rb", "pb", "jb", "bind_core", "direct", "bind_names", "unbound", "r_rout_ir",
+                      "py_meth_ir", "offen", "_reach", "t", "t_ir"})
 
 
 class Karte:
@@ -2305,11 +1396,9 @@ class Karte:
             self.bind_core["Python"][nm] = self.pb.core_of(nm)
         for s in jsyms:
             self.bind_core["Julia"][s] = self.jb.core_of(s)
-        self.rv_generic_key = self.kern.g.rv_key
         # je Sprachfunktion: direkt erreichte Kernfunktionen
         self.direct = {L: collections.defaultdict(set) for L in LANGS}
         self.bind_names = {L: collections.defaultdict(set) for L in LANGS}   # Kernfunktion -> Bindungsnamen
-        self.eigen = {L: collections.defaultdict(set) for L in LANGS}        # nur für die Funktion selbst (Art-Hülle)
         for L in LANGS:
             G = self.G[L]
             for fn, bs in G.binds.items():
@@ -2320,61 +1409,25 @@ class Karte:
                     for k in core:
                         self.direct[L][fn].add(k)
                         self.bind_names[L][k].add(b)
-            for fn, ops in G.ops.items():
-                for op in ops:
-                    if op in self.kern.g.rv_ops:
-                        self.direct[L][fn].add(rv_node(self.kern.g.rv_key, op))
-                        self.bind_names[L][rv_node(self.kern.g.rv_key, op)].add("research_vec(%d)" % op)
-            for fn, paare in G.opart.items():         # wörtliche Art: bei Art-Verteilern nur der Abschnitt der Art
-                for op, art in paare:
-                    n = self.op_art(op, art)
-                    if n is not None:
-                        self.direct[L][fn].add(n)
-                        self.bind_names[L][n].add("research_vec(%s)" % n[1][len("research_vec#"):])
-            for fn, ops in G.ops_eigen.items():       # Art-Hülle: alle Arten, nur für die Hülle selbst
-                for op in ops:
-                    if op in self.kern.g.rv_ops:
-                        n = rv_node(self.kern.g.rv_key, op)
-                        self.direct[L][fn].add(n)
-                        self.eigen[L][fn].add(n)
-                        self.bind_names[L][n].add("research_vec(%d)" % op)
-            if self.rv_generic_key:
-                for fn in G.rv_generic:
-                    self.direct[L][fn].add(self.rv_generic_key)
-                    self.bind_names[L][self.rv_generic_key].add("research_vec")
             # Bindungen ohne Sprachaufrufer
             used = set().union(*G.binds.values()) if G.binds else set()
             if L == "R":
-                self.unbound[L] = sorted(set(self.r_rout) - used - {"research_vec"})
+                self.unbound[L] = sorted(set(self.r_rout) - used)
             elif L == "Python":
-                self.unbound[L] = sorted(set(self.py_meth) - used - {"research_vec"})
+                self.unbound[L] = sorted(set(self.py_meth) - used)
         self._reach = {L: {} for L in LANGS}
         self.t = self.t_sprache + (time.time() - t0)
         self._c_fertig = True
         self._c_im_aufbau = False
 
-    def op_art(self, op, art):
-        """Kernknoten für research_vec(op) mit wörtlicher Art: Art-Verteiler → research_vec#op/art (Art ohne Zweig:
-        research_vec#op), sonst research_vec#op; None ohne Operation."""
-        kern = self.kern
-        if op not in kern.g.rv_ops:
-            return None
-        if op in kern.art_ops and art in kern.g.arten[kern.art_ops[op][1]]:
-            return op_art_node(kern.g.rv_key, op, art)
-        return rv_node(kern.g.rv_key, op)
-
     def reach_core(self, L, fn):
-        """Kernfunktionen, die die Sprachfunktion fn transitiv erreicht (Bindungen einer Art-Hülle nur, wenn fn sie
-        selbst ist; ihre Aufrufer binden die übergebene Art)."""
+        """Kernfunktionen, die die Sprachfunktion fn transitiv erreicht."""
         r = self._reach[L].get(fn)
         if r is not None:
             return r
         out = set()
         for g in self.G[L].closure(fn):
-            ks = self.direct[L].get(g, set())
-            if g != fn and g in self.eigen[L]:
-                ks = ks - self.eigen[L][g]
-            for k in ks:
+            for k in self.direct[L].get(g, ()):
                 out |= self.kern.closure(k)
         r = frozenset(out)
         self._reach[L][fn] = r
@@ -2504,17 +1557,8 @@ def tabelle(K):
     for k in entries:
         reached |= kern.closure(k)
     rows = []
-
-    def sortkey(k):
-        name = re.sub(r"#(\d+)(?:/(\d+))?$", lambda m: "#%05d" % int(m.group(1)) + (
-            "/%05d" % int(m.group(2)) if m.group(2) else ""), k[1])
-        return (k[0], name)
-    for k in sorted(kern.nodes, key=sortkey):
+    for k in sorted(kern.nodes):
         art = "Einstieg" if k in entries else ("intern" if k in reached else "unerreicht")
-        if k[1].startswith("research_vec#"):
-            art = "op" if k in entries else "op_unerreicht"
-        elif k in kern.art_zeile:
-            art = "art" if k in reached else "art_unerreicht"
         j = lambda s: ",".join(sorted(s))
         row = {
             "funktion": k[1], "datei": k[0], "zeile": kern.zeile(k), "art": art,
@@ -2562,8 +1606,7 @@ def schreibe(K, out):
         md.append("| %s | %d | %d | %d | %d von %d |" % (
             L, len(G.exports), sum(1 for e in G.exports if exp_reach[L].get(e)), len(G.nodes),
             nb - len(K.unbound[L]), nb))
-    md += ["", "Kernfunktionen: %d (%s); research_vec-Operationen: %d." % (
-        len(rows), ", ".join("%s %d" % kv for kv in sorted(arten.items())), len(K.kern.g.rv_ops)),
+    md += ["", "Kernfunktionen: %d (%s)." % (len(rows), ", ".join("%s %d" % kv for kv in sorted(arten.items()))),
         "Katalogfälle: %d, Zufallsfamilien: %d. Laufzeit Aufbau %.1f s." % (len(kat), len(zuf), K.t), ""]
     for L in LANGS:
         G = K.G[L]
@@ -2586,9 +1629,6 @@ def schreibe(K, out):
            "Klassen gehören zur umschließenden Funktion; der Aufruf eines Lambdas einer anderen Funktion aus einer "
            "Vorlage ist keine Kante (%d). Aufrufe über Zeigerwerte ohne statisches Ziel: %d (Kante zur Funktion, deren "
            "Adresse genommen wird, beim Nehmenden)." % (ir.rueckruf, sum(ir.indirekt.values())),
-           "Verteiler: Abschnitte je Operation bzw. Art aus dem Quelltext, Kanten je Abschnitt über den Ort des "
-           "Aufrufs (Zeile, Spalte; bei Makros die Stelle der Expansion); Aufrufe ohne Ort in der Datei des Verteilers "
-           "gehören zu allen Abschnitten: %d." % kern.ort_unklar,
            "Knoten nur aus der Übersetzung (Konstruktoren, Destruktoren, Operatoren u. a.): %d. Zeile: erste "
            "Definition laut Übersetzung (vom Programmierer geschriebene vor vom Compiler erzeugten); anders als die "
            "erste Definition im Quelltext bei %d%s." % (
@@ -2617,12 +1657,10 @@ def schreibe(K, out):
     md += ["", "Grenzen: Kern und Bindungen in der Linux-Konfiguration der Pakete (andere Zweige von #if, etwa ohne "
            "SLC_THREADS oder mit SLC_ZAEHLBAU, sind nicht übersetzt); Aufrufe über Zeigerwerte erreichen ihr Ziel nur "
            "über die Stelle, die die Adresse nimmt. Sprachschicht statisch: Aufrufe über Zeichenketten (außer "
-           "do.call/match.fun/get mit festem Namen), S3-/Methoden-Dispatch ohne direkten Namen (Julia show/print-"
-           "Methoden sind keine Exporte) und berechnete research_vec-Operationen sind nicht erfasst; R nach Namen, "
+           "do.call/match.fun/get mit festem Namen) und S3-/Methoden-Dispatch ohne direkten Namen (Julia show/print-"
+           "Methoden sind keine Exporte) sind nicht erfasst; R nach Namen, "
            "Python je Modul über Importe, Julia je Modul (ohne Qualifizierer und ohne eigene Definition alle "
-           "gleichnamigen).",
-           "Art-Verteiler: %d mit zusammen %d Arten; Operationen mit Knoten je Art: %d." % (
-               len(K.kern.g.arten), sum(len(a) for a in K.kern.g.arten.values()), len(K.kern.art_ops))]
+           "gleichnamigen)."]
     with open(os.path.join(out, "kernkarte.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(md) + "\n")
     return rows

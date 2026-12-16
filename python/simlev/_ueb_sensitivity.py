@@ -2,7 +2,8 @@
 
 Diese Datei enthält:
   _sens_best_line()
-Hüllen im Modul simlev._ext: src/_ext_iba.cpp (research_vec); src/_ext_ueb.cpp (slc_bst_richtung); Rechnung in
+Hüllen im Modul simlev._ext: src/_ext_ueb.cpp (slc_bst_richtung); src/_ext_ueb_research.cpp (ueb_best_line);
+  Rechnung in
   slc_ueb_bst.cpp (src/core/, Kopien von core/).
 """
 from __future__ import annotations
@@ -10,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import _ext as _cext  # seit 1.7.0 (research_vec)
+from . import _ext as _cext  # seit 1.7.0
 
 
 def _sens_best_line(v, metric):
@@ -19,5 +20,5 @@ def _sens_best_line(v, metric):
     r = int(_cext.slc_bst_richtung(metric, 1))
     vv = np.ascontiguousarray(np.asarray(v, dtype=np.float64))
     o = np.empty(1)
-    _cext.research_vec(55, vv, np.array([14.0, float(vv.size), float(r)]), o)   # im Kern (op 55 Art 14)
+    _cext.ueb_best_line(vv, float(vv.size), float(r), o)   # im Kern (ueb_best_line)
     return (int(o[0]), 0 if o[0] == 0 else r)

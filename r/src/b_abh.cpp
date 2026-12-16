@@ -5,6 +5,154 @@
 #include <vector>
 #include <cstring>
 
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_abh_research.h), je Rechenart bzw. Unterform
+// eine .Call-Huelle mit benannten Argumenten (Rahmen sl::rv_call in simlev_capi.h; registriert in init.cpp;
+// R-Seite in R/abh_dependence.R, R/abh_vine.R und R/abh_scenarios.R)
+// ---------------------------------------------------------------------------
+
+// .qr_scale (op 23): x = X (n x p, spaltenweise), intercept 0/1 -> out n p + 2 p (Z, m, s; qr_scale_p)
+extern "C" SEXP C_abh_qr_scale(SEXP s_x, SEXP s_n, SEXP s_p, SEXP s_intercept, SEXP s_nout) {
+  return sl::rv_call("abh_qr_scale", 23, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[3] = {sl::as_double(s_n), sl::as_double(s_p), sl::as_double(s_intercept)};
+    return simlev::rv_op_23(nx, x, 3, par, nout, out, nullptr);
+  });
+}
+
+// .qr_unscale (op 24): x = (g, m, s) je p, intercept 0/1 -> out p (qr_unscale_p)
+extern "C" SEXP C_abh_qr_unscale(SEXP s_x, SEXP s_p, SEXP s_intercept, SEXP s_nout) {
+  return sl::rv_call("abh_qr_unscale", 24, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[2] = {sl::as_double(s_p), sl::as_double(s_intercept)};
+    return simlev::rv_op_24(nx, x, 2, par, nout, out, nullptr);
+  });
+}
+
+// Rollierende Korrelation von dependence_analysis (op 48): x = X (n x d), Fenster w, regel 0/1 -> out n d (d - 1) / 2 +
+// 1 (je Paar die Reihe, zuletzt die Zahl der Fenster ohne Schwankung; rv_dep_rollcor)
+extern "C" SEXP C_abh_dep_rollcor(SEXP s_x, SEXP s_n, SEXP s_d, SEXP s_w, SEXP s_regel, SEXP s_nout) {
+  return sl::rv_call("abh_dep_rollcor", 48, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[4] = {sl::as_double(s_n), sl::as_double(s_d), sl::as_double(s_w), sl::as_double(s_regel)};
+    return simlev::rv_op_48(nx, x, 4, par, nout, out, nullptr);
+  });
+}
+
+// Pruefung auf Schwankung und Blocklaenge von dependence_analysis (op 49): x = X (n x d), regel 0 -> out d + 1 (Merker
+// je Spalte, Blocklaenge; rv_dep_block)
+extern "C" SEXP C_abh_dep_block(SEXP s_x, SEXP s_n, SEXP s_d, SEXP s_regel, SEXP s_nout) {
+  return sl::rv_call("abh_dep_block", 49, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[3] = {sl::as_double(s_n), sl::as_double(s_d), sl::as_double(s_regel)};
+    return simlev::rv_op_49(nx, x, 3, par, nout, out, nullptr);
+  });
+}
+
+// tail_covar (op 50): x = (ys (n), Xa (n x na), M (n x m)), Quantil q, B 0 -> out na (8 + 3 n) (rv_tail_covar)
+extern "C" SEXP C_abh_tail_covar(SEXP s_x, SEXP s_n, SEXP s_na, SEXP s_m, SEXP s_q, SEXP s_B, SEXP s_nout) {
+  return sl::rv_call("abh_tail_covar", 50, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[5] = {sl::as_double(s_n), sl::as_double(s_na), sl::as_double(s_m), sl::as_double(s_q),
+        sl::as_double(s_B)};
+    return simlev::rv_op_50(nx, x, 5, par, nout, out, nullptr);
+  });
+}
+
+// .pobs (op 58 Art 0): rank(x, "average") / (n + 1), NA zuletzt -> out nx
+extern "C" SEXP C_abh_pobs(SEXP s_x, SEXP s_nout) {
+  return sl::rv_call("abh_pobs", 58, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[1] = {0};
+    return simlev::rv_dep_0(nx, x, 1, par, nout, out);
+  });
+}
+
+// Vergleich mit einer Schwelle (op 58 Art 1): s, below 0 (x >= s) / 1 (x < s) -> out nx (1, 0, NA)
+extern "C" SEXP C_abh_threshold(SEXP s_x, SEXP s_s, SEXP s_below, SEXP s_nout) {
+  return sl::rv_call("abh_threshold", 58, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[3] = {1, sl::as_double(s_s), sl::as_double(s_below)};
+    return simlev::rv_dep_1(nx, x, 3, par, nout, out);
+  });
+}
+
+// cut(x, breaks) als Code (op 58 Art 2): x = (Werte (n), Grenzen (nb)), right 0/1, include_lowest 0/1 -> out n (Code 0
+// = NA)
+extern "C" SEXP C_abh_cut_code(SEXP s_x, SEXP s_n, SEXP s_nb, SEXP s_right, SEXP s_include_lowest, SEXP s_nout) {
+  return sl::rv_call("abh_cut_code", 58, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[5] = {2, sl::as_double(s_n), sl::as_double(s_nb), sl::as_double(s_right),
+        sl::as_double(s_include_lowest)};
+    return simlev::rv_dep_2(nx, x, 5, par, nout, out);
+  });
+}
+
+// Zeilen je Klasse 1..nl (op 58 Art 3, Code 0 = NA zaehlt nicht) -> out nl
+extern "C" SEXP C_abh_class_rows(SEXP s_x, SEXP s_nl, SEXP s_nout) {
+  return sl::rv_call("abh_class_rows", 58, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[2] = {3, sl::as_double(s_nl)};
+    return simlev::rv_dep_3(nx, x, 2, par, nout, out);
+  });
+}
+
+// max(sd(y), 1e-12) wie R (op 58 Art 4) -> out 1
+extern "C" SEXP C_abh_qr_sd(SEXP s_x, SEXP s_nout) {
+  return sl::rv_call("abh_qr_sd", 58, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[1] = {4};
+    return simlev::rv_dep_4(nx, x, 1, par, nout, out);
+  });
+}
+
+// min(max(2, Blocklaenge von |y - mean(y)|), n / 10) (op 58 Art 5) -> out 1
+extern "C" SEXP C_abh_tail_block(SEXP s_x, SEXP s_nout) {
+  return sl::rv_call("abh_tail_block", 58, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[1] = {5};
+    return simlev::rv_dep_5(nx, x, 1, par, nout, out);
+  });
+}
+
+// log(M) bzw. diff(log(M)) je Spalte (op 58 Art 6): x = M (nr x nc), diff 0/1 -> out nr nc bzw. (nr - 1) nc
+extern "C" SEXP C_abh_log_diff(SEXP s_x, SEXP s_nr, SEXP s_nc, SEXP s_diff, SEXP s_nout) {
+  return sl::rv_call("abh_log_diff", 58, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[4] = {6, sl::as_double(s_nr), sl::as_double(s_nc), sl::as_double(s_diff)};
+    return simlev::rv_dep_6(nx, x, 4, par, nout, out);
+  });
+}
+
+// Vine (op 58 Art 8): x = (loglik (ne), Parameterzahl (ne)), n Beobachtungen -> out 4 (loglik, Parameter, AIC, BIC)
+extern "C" SEXP C_abh_vine_ic(SEXP s_x, SEXP s_ne, SEXP s_n, SEXP s_nout) {
+  return sl::rv_call("abh_vine_ic", 58, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[3] = {8, sl::as_double(s_ne), sl::as_double(s_n)};
+    return simlev::rv_dep_8(nx, x, 3, par, nout, out);
+  });
+}
+
+// copula_fit criterion bic_aic (op 58 Art 14): x = (AIC (m), BIC (m)) -> out m + 1 (1 Unabhaengigkeit, dann order(AIC))
+extern "C" SEXP C_abh_bic_aic_order(SEXP s_x, SEXP s_m, SEXP s_nout) {
+  return sl::rv_call("abh_bic_aic_order", 58, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[2] = {14, sl::as_double(s_m)};
+    return simlev::rv_dep_14(nx, x, 2, par, nout, out);
+  });
+}
+
+// Renditen in Prozent 100 * expm1(x) (op 63 Art 5) -> out nx
+extern "C" SEXP C_abh_pct_returns(SEXP s_x, SEXP s_nout) {
+  return sl::rv_call("abh_pct_returns", 63, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[1] = {5};
+    return simlev::rv_bcsc_5(nx, x, 1, par, nout, out);
+  });
+}
+
+// gleiche Gewichte 1 / n (op 63 Art 7) -> out 1
+extern "C" SEXP C_abh_equal_w(SEXP s_n, SEXP s_nout) {
+  return sl::rv_call("abh_equal_w", 63, s_nout,
+                     [&](int64_t /* nx */, const double* /* x */, int64_t nout, double* out) {
+    const double par[2] = {7, sl::as_double(s_n)};
+    return simlev::rv_bcsc_7(0, nullptr, 2, par, nout, out);
+  });
+}
+
+// Korrelation aus Kendalls tau sin(pi x / 2) (op 63 Art 8) -> out nx
+extern "C" SEXP C_abh_tau_cor(SEXP s_x, SEXP s_nout) {
+  return sl::rv_call("abh_tau_cor", 63, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[1] = {8};
+    return simlev::rv_bcsc_8(nx, x, 1, par, nout, out);
+  });
+}
+
 // seit 1.6.4: Laengen wie die Python-Huelle pruefen (bis 1.6.3 las der Kern bei zu kurzen Feldern dahinter)
 static void need_len(R_xlen_t got, R_xlen_t want, const char* fn, const char* what) {
   if (got != want) sl::stop("%s: '%s' muss die Laenge %ld haben (hat %ld).", fn, what, (long) want, (long) got);
@@ -41,7 +189,7 @@ extern "C" SEXP C_kendall_tau_core(SEXP s_x, SEXP s_y) {
 // ---------------------------------------------------------------------------
 // Seit 1.7.0: sharpe_test, overfit_reality_check und der Bootstrap von tail_regression (slk_por_research.h).
 // Zufallszustand raw(32) wie die slc-Huellen (huelle_r.h): Rechnung auf einer Kopie, Rueckgabe list(Ergebnis, Zustand)
-// nur bei Erfolg (R-Seite .sl_draw). Warnungen des Kontexts nach der Rechnung wie C_research_vec.
+// nur bei Erfolg (R-Seite .sl_draw). Warnungen des Kontexts nach der Rechnung (Rf_warningcall).
 // ---------------------------------------------------------------------------
 
 static void rng_get(SEXP s, sl_rng* r) {
@@ -123,6 +271,7 @@ extern "C" SEXP C_tail_covar_boot(SEXP state, SEXP s_ys, SEXP s_Xa, SEXP s_M, SE
 extern "C" {
 
 #include "huelle_r.h"   /* Kontext, Rueckmeldungen, Argumentpruefungen */
+#include "b_gzu.h"   /* Zufallszustand raw(32), Paar list(Ergebnis, Zustand) */
 
 static void bad(const char *what) { Rf_errorcall(R_NilValue, "interner Fehler: %s", what); }
 
@@ -828,7 +977,9 @@ SEXP C_sl_scen_cop_margins(SEXP X, SEXP Z, SEXP art, SEXP nu, SEXP nthreads)
 
 #include <math.h>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
+#include "slc_gzu_rng.h"
+#include "slc_models.h"
 
 /* .Call-Huellen mit C-Bindung (Registrierung in init.cpp) */
 extern "C" {

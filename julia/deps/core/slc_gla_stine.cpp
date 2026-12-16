@@ -36,6 +36,7 @@
  * Prüforakel: stinepack 1.5 stinterp, stinemanSlopes (nur Plausibilität).
  */
 #include "slc_gkx_internal.h"
+#include "slc_gla_linalg.h"
 #include "slk_gnu_la.h"
 
 #include <stdlib.h>

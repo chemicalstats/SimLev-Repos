@@ -1,10 +1,10 @@
 // core/slk_sim_research.h
-// Rechenkerne der Simulation (research_vec), reine
+// Rechenkerne der Simulation , reine
 // Rechnung ohne R, Python und Julia.
 //
 // GEMEINSAME QUELLE FUER R, PYTHON UND JULIA: R ruft die Kerne ueber die
-// .Call-Huellen in r/src/b_iba.cpp auf (sie wandeln nur die R-Objekte um),
-// Python ueber das Erweiterungsmodul simlev._ext (python/src/_ext_iba.cpp).
+// .Call-Huellen in r/src/b_sim_research.cpp auf (sie wandeln nur die R-Objekte um),
+// Python ueber das Erweiterungsmodul simlev._ext (python/src/_ext_sim_research.cpp).
 // Kanonisch in core/; R und Python bauen aus
 // Byte-fuer-Byte-Kopien in r/src/ bzw. python/src/core/ (core/sync.py
 // --write/--check); Aenderungen nur in core/ vornehmen und danach kopieren.
@@ -20,7 +20,11 @@
 // Compiler erzeugt daher denselben Maschinencode wie vor der Teilung (geprueft per
 // Disassemblierung).
 //
-// Inhalt:     bst_max2, rv_op_36.
+// Inhalt:     bst_max2, rv_tax_rates; Rechenarten des Bereichs: rv_op_36 (.tax_rates), rv_wd_13 (Satz der
+//             Abgeltungsteuer mit Kirchensteuer), rv_tsp_5 (Differenz von tax_tariff_compare), rv_eng_0 bis rv_eng_2
+//             (Steuerbericht, summary, offene Lots); Bindungen r/src/b_sim_research.cpp,
+//             python/src/_ext_sim_research.cpp, core/cabi_sim_research.cpp (Julia julia/src/b_sim.jl). Die Engine-Bindungen (b_sim.cpp, _ext_sim.cpp, cabi_sim.cpp) binden diese Datei
+//             nicht ein.
 #ifndef SLK_SIM_RESEARCH_H
 #define SLK_SIM_RESEARCH_H
 
@@ -38,7 +42,7 @@
 namespace simlev {
 
 // ---------------------------------------------------------------------------
-// Seit 1.7.0: Hilfsrechnungen des Bootstraps (research_vec ops 31–34, 42; bis 1.6.6 rechnete jede Sprache sie selbst:
+// Seit 1.7.0: Hilfsrechnungen des Bootstraps (boo_block_length, ent_wquantile, boo_wprob, boo_wprob_paired, ent_wmean, boo_ess; bis 1.6.6 rechnete jede Sprache sie selbst:
 // R boo_bootstrap.R, Python und Julia gleichnamig). Rechenfolge des R-Rumpfs von 1.6.6 mit denselben Bausteinen (sl_r_mean,
 // sl_r_sum, sl_r_cumsum, sl_r_order, sl_r_quantile, sl_r_pow1); fehlende Werte nach IEEE (ein
 // Zustand); Index- und Recycling-Regeln von R bei Eingaben verschiedener Länge.
@@ -48,7 +52,7 @@ namespace simlev {
 static inline double bst_max2(double a, double b) { return simlev_max2(a, b); }
 
 // ---------------------------------------------------------------------------
-// Seit 1.7.0: Rechnungen von Entnahme und Steuer der Sprachen (research_vec ops 36, 37, 40; bis 1.6.6 rechnete jede
+// Seit 1.7.0: Rechnungen von Entnahme und Steuer der Sprachen (sim_tax_rates, aus_twr, kon_ls_summary; bis 1.6.6 rechnete jede
 // Sprache sie selbst: .tax_rates, result_index und .dashboard_returns ohne twr_index der Engine, .ls_summary)
 // ---------------------------------------------------------------------------
 
@@ -83,13 +87,107 @@ static void rv_tax_rates(double rate, double church_tax, bool gp, double margina
   out[6] = personal; out[7] = fall;
 }
 
-// research_vec op 36
-static inline bool rv_op_36(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (Aufruf ueber die Bindungen je Rechenart): par[] in der
+// Belegung aus core/README.md, die Bindung legt es mit ihren benannten Argumenten an.
+// ---------------------------------------------------------------------------
+
+// op 36 (sim_tax_rates; Belegung in core/README.md)
+static inline bool rv_op_36(int64_t nx, const double* /* x */, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_36";
   rv_len_(fn, "par", np, 7); rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 8);
   rv_tax_rates(par[0], par[1], par[2] != 0, par[3], par[4] != 0, par[5], par[6] != 0, out);
   return true;
 }
+
+// op 57 Art 13 (rv_wd; sim_flat_tax_rate): Satz der Abgeltungsteuer mit Kirchensteuer
+static inline bool rv_wd_13(int64_t nx, const double* /* x */, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_wd";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 15);
+  rv_len_(fn, "par", np, 2); rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 1);
+  out[0] = 0.25 / (1 + 0.25 * par[1]);
+  return true;
+}
+
+// op 62 Art 5 (rv_tsp; sim_tariff_diff): Differenz b - a
+static inline bool rv_tsp_5(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_tsp";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 5);
+  rv_len_(fn, "par", np, 2);
+  const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, 2 * n); rv_len_(fn, "out", nout, n);
+  for (int64_t i = 0; i < n; ++i) out[i] = x[n + i] - x[i];
+  return true;
+}
+
+// op 64 Art 0 (rv_eng; sim_tax_report): Steuerbericht von simulation()
+static inline bool rv_eng_0(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_eng";
+  rv_lmin_(fn, "par", np, 2);
+  rv_int_(fn, par, 0, 0, 2);
+  const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+  rv_len_(fn, "par", np, 2); rv_len_(fn, "x", nx, n + 6); rv_len_(fn, "out", nout, n + 3);
+  for (int64_t i = 0; i < n; ++i) out[i] = 100.0 * x[i];
+  const double* t = x + n;                                    // used_total, rate, annual, remaining, gains, losses
+  out[n] = t[0] * t[1];
+  out[n + 1] = bst_max2(0.0, t[2] - t[3]);
+  out[n + 2] = t[4] - t[5];
+  return true;
+}
+
+// op 64 Art 1 (rv_eng; sim_summary): summary.SimLevResult
+static inline bool rv_eng_1(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_eng";
+  rv_lmin_(fn, "par", np, 2);
+  rv_int_(fn, par, 0, 0, 2);
+  const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+  rv_len_(fn, "par", np, 5); rv_len_(fn, "x", nx, n + 5); rv_len_(fn, "out", nout, 4);
+  const double* v = x + n;                                    // worth[1], worth[N], twr[N], invested[1], invested[N]
+  const bool ext = par[3] != 0, inv = par[4] != 0;
+  out[0] = sl_r_fround(par[2] / 365.25, 2.0);
+  if (inv) {
+    const double s = sl_r_sum(n, x, 1);
+    out[1] = v[3] - s;
+  } else {
+    out[1] = SIMLEV_NA;
+  }
+  if (ext) {
+    out[2] = v[2] - 1.0;
+  } else {
+    const double den = inv ? v[3] : v[0], q = v[1] / den;
+    out[2] = q - 1.0;
+  }
+  const double iv = inv ? v[4] : v[0], d = v[1] - iv;
+  out[3] = d / iv;
+  return true;
+}
+
+// op 64 Art 2 (rv_eng; sim_open_lots): offene Lots wie Engine::open_lots_out
+static inline bool rv_eng_2(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_eng";
+  rv_lmin_(fn, "par", np, 2);
+  rv_int_(fn, par, 0, 0, 2);
+  const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+  rv_len_(fn, "par", np, 3);
+  const bool hv = par[2] != 0;
+  rv_len_(fn, "x", nx, (hv ? 5 : 4) * n); rv_len_(fn, "out", nout, 1 + 4 * n);
+  const double *date = x, *rem = x + n, *price = x + 2 * n, *vp = x + 3 * n, *has = x + 4 * n;
+  for (int64_t i = 0; i < nout; ++i) out[i] = 0.0;
+  int64_t k = 0;
+  for (int64_t i = 0; i < n; ++i) if (rem[i] > 0) ++k;
+  out[0] = (double) k;
+  int64_t j = 0;
+  for (int64_t i = 0; i < n; ++i) {
+    if (!(rem[i] > 0)) continue;
+    out[1 + j] = date[i]; out[1 + k + j] = rem[i]; out[1 + 2 * k + j] = price[i];
+    out[1 + 3 * k + j] = (!hv || has[i] != 0) ? vp[i] : 0.0;
+    ++j;
+  }
+  return true;
+}
+
 }  // namespace
 
 #endif

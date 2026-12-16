@@ -4,7 +4,7 @@
 # Diese Datei enthaelt:
 #   .keep_count()
 #   .wquantile()
-#   .wmean()  weighted.mean(x, w, na.rm) (stats); seit 1.7.0 im Kern (research_vec op 34)
+#   .wmean()  weighted.mean(x, w, na.rm) (stats); seit 1.7.0 im Kern (ent_wmean)
 #   .q_names()
 #   .check_probs()
 # =============================================================================
@@ -50,16 +50,17 @@
 #' @keywords internal
 #' @noRd
 .wquantile <- function(x, w, probs) {
-  # seit 1.7.0 im Kern (research_vec op 32; bis 1.6.6 hier); Rohwarnung und Rohfehler von R aus den Merkern
+  # seit 1.7.0 im Kern (ent_wquantile; bis 1.6.6 hier); Rohwarnung und Rohfehler von R aus den Merkern
   np <- length(probs)
-  r <- .research_vec(32L, c(as.double(x), as.double(w), as.double(probs)), c(length(x), length(w), np), np + 2L)
+  r <- .Call(C_ent_wquantile, as.numeric(c(as.double(x), as.double(w), as.double(probs))), length(x), length(w), np,
+             np + 2L)
   .wq_meldung(r[np + 1L], r[np + 2L])
   r[seq_len(np)]
 }
-# weighted.mean(x, w, na.rm) (stats); seit 1.7.0 im Kern (research_vec op 34)
+# weighted.mean(x, w, na.rm) (stats); seit 1.7.0 im Kern (ent_wmean)
 .wmean <- function(x, w, na.rm = FALSE) {
   if (length(w) != length(x)) stop("'x' and 'w' must have the same length")
-  .research_vec(34L, c(as.double(x), as.double(w)), c(length(x), isTRUE(na.rm)), 1L)
+  .Call(C_ent_wmean, as.numeric(c(as.double(x), as.double(w))), length(x), isTRUE(na.rm), 1L)
 }
 
 # Spaltennamen der Quantile (seit 1.6.5): ganze Prozente wie bisher "q05", sonst mit so

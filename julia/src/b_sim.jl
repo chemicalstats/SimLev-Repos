@@ -1,8 +1,10 @@
-# b_sim.jl – Bindung SIM der Julia-Hülle: je gerufene C-Funktion ein ccall auf libslc (core/cabi_sim.cpp).
+# b_sim.jl – Bindung SIM der Julia-Hülle: je gerufene C-Funktion ein ccall auf libslc (core/cabi_sim.cpp; Rechenarten
+# des Bereichs am Ende: core/cabi_sim_research.cpp).
 # Teil des Moduls SLib, eingebunden am Ende von slib.jl. Die Hülle ruft SLib.<symbol>(…) bzw.
 # SimLev.SLib.<symbol>(…) mit den Argumenten wie zuvor ccall; Prüfung und Fehlerbehandlung (CAbi.check,
 # Kontext) bleiben beim Aufrufer.
-# Gegenstücke: r/src/b_sim.cpp (R), python/src/_ext_sim.cpp (Python).
+# Gegenstücke: r/src/b_sim.cpp und r/src/b_sim_research.cpp (R), python/src/_ext_sim.cpp und
+# python/src/_ext_sim_research.cpp (Python).
 
 function simlev_c_dates_flags(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12)
     ccall((:simlev_c_dates_flags, LIBSLC), Cint, (Int64, Ptr{Float64}, Ptr{Int32}, Int64, Float64, Int64, Ptr{Float64},
@@ -127,4 +129,33 @@ end
 function simlev_c_xirr(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10)
     ccall((:simlev_c_xirr, LIBSLC), Cint, (Int64, Ptr{Float64}, Ptr{Float64}, Int64, Float64, Float64, Ref{Float64},
           Ptr{Int32}, Int64, Ref{Int64}), x1, x2, x3, x4, x5, x6, x7, x8, x9, x10)
+end
+
+function simlev_c_sim_tax_rates(x1, x2, x3, x4, x5, x6, x7, x8, x9)
+    ccall((:simlev_c_sim_tax_rates, LIBSLC), Cint, (Float64, Float64, Float64, Float64, Float64, Float64, Float64,
+          Ptr{Float64}, Int64), x1, x2, x3, x4, x5, x6, x7, x8, x9)
+end
+
+function simlev_c_sim_flat_tax_rate(x1, x2, x3)
+    ccall((:simlev_c_sim_flat_tax_rate, LIBSLC), Cint, (Float64, Ptr{Float64}, Int64), x1, x2, x3)
+end
+
+function simlev_c_sim_tariff_diff(x1, x2, x3, x4, x5)
+    ccall((:simlev_c_sim_tariff_diff, LIBSLC), Cint, (Ptr{Float64}, Int64, Float64, Ptr{Float64}, Int64), x1, x2, x3,
+          x4, x5)
+end
+
+function simlev_c_sim_tax_report(x1, x2, x3, x4, x5)
+    ccall((:simlev_c_sim_tax_report, LIBSLC), Cint, (Ptr{Float64}, Int64, Float64, Ptr{Float64}, Int64), x1, x2, x3, x4,
+          x5)
+end
+
+function simlev_c_sim_summary(x1, x2, x3, x4, x5, x6, x7, x8)
+    ccall((:simlev_c_sim_summary, LIBSLC), Cint, (Ptr{Float64}, Int64, Float64, Float64, Float64, Float64, Ptr{Float64},
+          Int64), x1, x2, x3, x4, x5, x6, x7, x8)
+end
+
+function simlev_c_sim_open_lots(x1, x2, x3, x4, x5, x6)
+    ccall((:simlev_c_sim_open_lots, LIBSLC), Cint, (Ptr{Float64}, Int64, Float64, Float64, Ptr{Float64}, Int64), x1, x2,
+          x3, x4, x5, x6)
 end

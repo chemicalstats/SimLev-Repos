@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """tests/werkzeuge/numerik/numerik.py – Liste der Numerikstellen (register/numerik.tsv) erzeugen und prüfen.
 
-    python3 tests/werkzeuge/numerik/numerik.py [--repo R] [--review ORDNER] [--tsv DATEI]
+    python3 tests/werkzeuge/numerik/numerik.py [--repo R] [--review ORDNER] [--tsv DATEI] [--nachfuehren DATEI]
     python3 tests/werkzeuge/numerik/numerik.py [--repo R] [--tsv DATEI] --check
     python3 tests/werkzeuge/numerik/numerik.py [--repo R] [--tsv DATEI] --zeilen      # Stellen mit heutiger Zeile
 
@@ -10,15 +10,14 @@ gelistete Stelle zurück oder ist ein Befund; ``tests/werkzeuge/numerik/tor.py``
 
   id        V… Vergleich, S… Summe, P… Produkt, F… Fehlwert (beim Neuerzeugen je Schlüssel beibehalten)
   datei     Kerndatei (``core/…``)
-  funktion  umgebende Funktion im Code (Methoden ohne Klasse; in research_vec ``research_vec#<op>``, mehrere
-            Operationen mit demselben Abschnitt durch Komma getrennt)
-  ausdruck  Vergleich: Ausdruck aus der Review (Leerraum vereinheitlicht); Summe/Produkt/Fehlwert: siehe Regeln
+  funktion  umgebende Funktion im Code (Methoden ohne Klasse)
+  ausdruck  Vergleich: Ausdruck aus der Review, nach ``--nachfuehren`` aus dem Code (Leerraum vereinheitlicht);
+            Summe/Produkt/Fehlwert: siehe Regeln
   nr        Vorkommen des Ausdrucks in der Funktion (1 = erstes; nur nötig, wo derselbe Ausdruck mehrfach steht)
   art       vergleich, summe, produkt, fehlwert
   schritt   2b (Summen-/Produktregel) oder 2c (Fehlwert-Regel)
   regel     Herkunft: Review-Tabelle oder Suchregel (siehe unten)
-  exporte   erreichte Exporte R und Python zusammen (Kernkarte ``tests/werkzeuge/kernkarte/kernkarte.py``,
-            research_vec je Operation)
+  exporte   erreichte Exporte R und Python zusammen (Kernkarte ``tests/werkzeuge/kernkarte/kernkarte.py``)
   r_intern  nicht exportierte R-Funktionen, die die Stelle erreichen (Kernkarte)
   py_intern nicht exportierte Python-Funktionen (Name ohne Modul), die die Stelle erreichen (Kernkarte), z. B.
             ``eigen_sym`` (``simlev._gzu_lib``) oder ``_rolling_returns`` (Dashboard)
@@ -29,7 +28,7 @@ benannte Konstante ersetzt das Literal), Leerraum zählt nicht.
 Herkunft der Zeilen:
   Vergleiche  die steuernden Vergleiche der Review am Code mit Eingang SUMME und Art EXAKT oder VERGLEICH_ZWEI (Tabellen
               05, 06, 08, 10; zusammen 191). Nur beim ersten Erzeugen gelesen (``--review``); danach bleiben die Zeilen
-              aus der vorhandenen Tabelle und werden im Code wiedergefunden.
+              aus der vorhandenen Tabelle und werden im Code wiedergefunden (verlegte Stellen: ``--nachfuehren``).
   Summen      (1) Funktionen in core/slc_<ber>_rbase*.cpp mit ``long double`` bzw. ``ldouble`` außer den Funktionen zum
               Lesen und Formatieren von Zahlen, fmod und ganzzahlige Potenz (Liste OHNE_SUMME); ausdruck ``ldouble``
               bzw. ``long double``; (2) direkte ``long double``-Stellen in den übrigen Kerndateien (je Funktion,
@@ -49,15 +48,16 @@ Herkunft der Zeilen:
               (ein Zustand, Kernvertrag Regel 6) gibt es keine solche Stelle mehr; Prüfung: ``fehlwert.py --check``.
 
 ``--check``: Ende 0, wenn jede Zeile im Code steht, die Suchregeln dieselben Zeilen ergeben und exporte/r_intern
-zur Kernkarte passen (auch py_intern); sonst Ende 1 mit Liste. Nur Standardbibliothek; liest den Quelltext, baut und startet nichts.
+zur Kernkarte passen (auch py_intern); sonst Ende 1 mit Liste. Nur Standardbibliothek; liest den Quelltext, baut keine Pakete und startet nur
+clang über die Kernkarte.
 Mit ``--kanten ORDNER`` zusätzlich die Kontrollregel Bindung (``bindung.py``): jeder Export, der eine Bindung ruft,
 deren C/C++-Rumpf die Funktion einer Zeile erreicht (Kanten aus dem clang-AST, ``kanten_kern.tsv``), steht in exporte.
 
-Kontrollregel research_vec (in ``--check``, unabhängig davon, ob die Kernkarte den Verteiler zerlegt): Die Zweige
-(Funktionen je ``case`` von research_vec) werden aus dem Kerntext bestimmt, die nennenden Funktionen aus der
-Sprachschicht (R und Python: Funktionen, die eine Operation wörtlich übergeben, mit wörtlicher Art bzw. als Art-Hülle).
-Erreicht ein Zweig, den eine von einem Export aus gerufene nennende Funktion bindet, die Funktion einer Zeile (auch die
-Zweigfunktion selbst), so darf exporte nicht leer sein und muss jeden solchen Export enthalten.
+Nachführen (``--nachfuehren DATEI``, nur beim Erzeugen): Vergleichszeilen, deren Stelle der Code verlegt oder
+umgeschrieben hat (andere Datei oder Funktion, umbenannter Aufruf, anderer Typ), bekommen ihre neue Lage; die ID
+bleibt. DATEI (TSV mit Kopf) hat die Spalten id, datei, funktion, ausdruck, nr; leere Felder lassen den Wert der
+Tabelle stehen, weitere Spalten (z. B. grund) werden nicht gelesen. Jede genannte ID muss eine Vergleichszeile der
+Tabelle sein, und die neue Stelle muss im Code stehen; sonst Ende 2 und die Tabelle bleibt unverändert.
 """
 import argparse
 import collections
@@ -95,7 +95,8 @@ def ws(s):
 class Datei:
     def __init__(self, root, rel):
         self.rel = rel
-        self.raw = KK.read(os.path.join(root, rel))
+        p = os.path.join(root, rel)
+        self.raw = KK.read(p) if os.path.exists(p) else ""     # entfallene Datei: keine Stelle
         self.st2 = c_strip_makro(self.raw)          # Kommentare/Zeichenketten leer, Präprozessorzeilen bleiben
         self.st = ohne_praeprozessor(self.st2)      # dazu Präprozessorzeilen leer (gleiche Lage wie st2)
         KK.start_name_pos.clear()
@@ -103,19 +104,11 @@ class Datei:
         self.kopf = {b0: self.st[KK.start_name_pos.get(b0 - 1, b0):b0] for name, z, b0, b1 in self.defs}
         self.L = KK.Lines(self.st)
         self.rl = self.raw.split("\n")
-        self.rv = None
-        for name, z, b0, b1 in self.defs:
-            if name == "research_vec" and rel.endswith("slk_iba_verteiler.h"):
-                self.rv = (b0, rv_spannen(self.st[b0:b1], b0))
 
     def besitzer(self, pos):
-        """-> (Funktionsname, (b0, b1)) oder ("", None); in research_vec ``research_vec#op[,op]``."""
+        """-> (Funktionsname, (b0, b1)) oder ("", None)."""
         for name, z, b0, b1 in self.defs:
             if b0 <= pos <= b1:
-                if self.rv and name == "research_vec" and b0 == self.rv[0]:
-                    for ops, s, e in self.rv[1]:
-                        if s <= pos < e:
-                            return "research_vec#" + ",".join(str(o) for o in ops), (s, e)
                 return name, (b0, b1)
         return "", None
 
@@ -124,9 +117,6 @@ class Datei:
 
     def bereiche(self, funktion):
         """Rumpfbereiche (b0, b1) einer Funktion (gleichnamige Funktionen in Textfolge zusammen)."""
-        if funktion.startswith("research_vec#") and self.rv:
-            return [(s, e) for ops, s, e in self.rv[1]
-                    if "research_vec#" + ",".join(str(o) for o in ops) == funktion]
         return [(b0, b1) for name, z, b0, b1 in self.defs if name == funktion]
 
 
@@ -151,37 +141,6 @@ def ohne_praeprozessor(t):
         else:
             out.append(ln)
     return "\n".join(out)
-
-
-def rv_spannen(body, off):
-    """Abschnitte je case der obersten switch-Ebene von research_vec: [(ops, start, ende)] (absolute Lage);
-    durchfallende Marken teilen den folgenden Abschnitt (wie kernkarte.switch_cases)."""
-    depth, labels, sw_open, sw_end = 0, [], None, None
-    for m in re.finditer(r"[{}]|\bcase\s+(\d+)\s*:|\bdefault\s*:", body):
-        tok = m.group(0)
-        if tok == "{":
-            depth += 1
-            if sw_open is None:
-                sw_open = depth
-        elif tok == "}":
-            if depth == sw_open:
-                sw_end = m.start()
-                break
-            depth -= 1
-        elif depth == sw_open:
-            labels.append((int(m.group(1)) if m.group(1) else None, m.start(), m.end()))
-    if sw_end is None:
-        sw_end = len(body)
-    out, offen = [], []
-    for i, (op, s, e) in enumerate(labels):
-        end = labels[i + 1][1] if i + 1 < len(labels) else sw_end
-        if op is not None:
-            offen.append(op)
-        if body[e:end].strip():
-            if offen:
-                out.append((tuple(offen), off + e, off + end))
-            offen = []
-    return out
 
 
 def muster(ausdruck):
@@ -230,14 +189,11 @@ def fundstellen(d, ausdruck, funktion=None):
 # ── Review: Vergleiche ────────────────────────────────────────────────────
 
 def review_name(f):
-    """Funktionsname der Review → (name, op oder None)."""
-    m = re.match(r"research_vec\s+op\s+(\d+)", f)
-    if m:
-        return "research_vec", int(m.group(1))
+    """Funktionsname der Review ohne Parameterliste und Klasse."""
     f = re.sub(r"\s*\(.*\)\s*$", "", f).strip()
     if "::" in f:
         f = f.split("::")[-1]
-    return f, None
+    return f
 
 
 def vergleiche_aus_review(root, review, dateien):
@@ -255,12 +211,9 @@ def vergleiche_aus_review(root, review, dateien):
     belegt = collections.defaultdict(set)      # (datei, pos) schon vergeben
     for r in rows:
         d = dateien(r["datei"])
-        name, op = review_name(r["funktion"])
+        name = review_name(r["funktion"])
         alle = fundstellen(d, r["ausdruck"])
-        if op is not None:
-            passt = [(p, b) for p, b in alle if b.startswith("research_vec#") and str(op) in b[13:].split(",")]
-        else:
-            passt = [(p, b) for p, b in alle if b == name]
+        passt = [(p, b) for p, b in alle if b == name]
         frei = [(p, b) for p, b in (passt or alle) if p not in belegt[r["datei"]]]
         if not frei:
             notizen.append("nicht gefunden: %s %s | %s | %s" % (r["tab"], r["datei"], r["funktion"], r["ausdruck"]))
@@ -427,14 +380,8 @@ def suchregeln(root, dateien):
                 regel = "rbase_long_double"
             else:
                 art, regel = "summe", "long_double_direkt"
-            if name == "research_vec" and d.rv:
-                bes = sorted({d.besitzer(b0 + m.start())[0] for m in
-                              re.finditer(r"\blong\s+double\b|\bldouble\b", body)})
-            else:
-                bes = [name]
-            for b in bes:
-                rows.append({"datei": rel, "funktion": b, "ausdruck": tok, "nr": "1", "art": art, "schritt": "2b",
-                             "regel": regel})
+            rows.append({"datei": rel, "funktion": name, "ausdruck": tok, "nr": "1", "art": art, "schritt": "2b",
+                         "regel": regel})
         # (3) Kopien der kompensierten Summe
         zaehl = collections.Counter()
         for b, pos, a in neumaier_kopien(d):
@@ -449,15 +396,6 @@ def suchregeln(root, dateien):
                              "schritt": "2c", "regel": "na_regel"})
                 continue
             gerufen = [h for h in NA_HILFEN if re.search(r"\b%s\s*\(" % h, body)]
-            if name == "research_vec" and d.rv and gerufen:
-                je = collections.defaultdict(set)
-                for h in gerufen:
-                    for m in re.finditer(r"\b%s\s*\(" % h, body):
-                        je[d.besitzer(b0 + m.start())[0]].add(h)
-                for b, hs in sorted(je.items()):
-                    rows.append({"datei": rel, "funktion": b, "ausdruck": ",".join(h for h in NA_HILFEN if h in hs),
-                                 "nr": "1", "art": "fehlwert", "schritt": "2c", "regel": "na_hilfe"})
-                continue
             if gerufen:
                 rows.append({"datei": rel, "funktion": name, "ausdruck": ",".join(gerufen), "nr": "1",
                              "art": "fehlwert", "schritt": "2c", "regel": "na_hilfe"})
@@ -491,89 +429,15 @@ def kernkarte(root, K=None):
     return {(r["datei"], r["funktion"]): r for r in rows}
 
 
-def zweige(K):
-    """research_vec aus dem Kerntext: {op: Funktionen, die der Abschnitt der Operation ruft}."""
-    g, out = K.kern.g, {}
-    for key in g.by_name.get("research_vec", []):
-        t = KK.c_strip(KK.read(os.path.join(K.root, key[0])))
-        KK.start_name_pos.clear()
-        for name, z, b0, b1 in KK.c_functions(t):
-            if name != "research_vec":
-                continue
-            for op, seg in KK.switch_cases(t[b0:b1]).items():
-                for c in sorted(KK.c_calls(seg)):
-                    out.setdefault(op, set()).update(k for k in g.resolve(c, key[0]) if k[1] != "research_vec")
-    return out
-
-
-def kontrolle_zweige(K, rows):
-    """Kontrollregel research_vec (siehe Kopf): Liste der Probleme."""
-    kern, Z, memo = K.kern, zweige(K), {}
-
-    def erreicht(op, art):
-        if (op, art) not in memo:
-            n = None
-            if art is not None and op in getattr(kern, "art_ops", {}):
-                n = KK.op_art_node(kern.g.rv_key, op, art)
-            out = set()
-            if n is not None and n in kern.nodes:
-                out = set(kern.closure(n))
-            else:
-                for b in Z.get(op, ()):
-                    out |= kern.closure(b)
-            memo[(op, art)] = out
-        return memo[(op, art)]
-
-    def nennungen(G, fn, selbst):
-        out = {(op, None) for op in G.ops.get(fn, ())}
-        out |= set(getattr(G, "opart", {}).get(fn, ()))
-        if selbst:
-            out |= {(op, None) for op in getattr(G, "ops_eigen", {}).get(fn, ())}
-        return out
-    soll = collections.defaultdict(set)
-    for L in ("R", "Python"):
-        G = K.G[L]
-        for e in G.exports:
-            for key in G.export_keys.get(e, ()):
-                for g in G.closure(key):
-                    for op, art in nennungen(G, g, g == key):
-                        for f in erreicht(op, art):
-                            soll[f].add(e)
-    probleme = []
-    for r in rows:
-        if r["funktion"].startswith("research_vec#"):
-            keys = [(r["datei"], "research_vec#" + o) for o in r["funktion"][13:].split(",")]
-        else:
-            keys = [(r["datei"], r["funktion"])]
-        ist = {x for x in r["exporte"].split(",") if x}
-        fehlt = set().union(*(soll.get(k, set()) for k in keys)) - ist
-        if not fehlt:
-            continue
-        if not ist:
-            probleme.append("%s: exporte leer, obwohl %s:%s von einem genannten research_vec-Zweig erreicht wird "
-                            "(Exporte: %s)" % (r["id"], r["datei"], r["funktion"], ",".join(sorted(fehlt))))
-        else:
-            probleme.append("%s: exporte ohne Exporte nennender Funktionen: %s" % (r["id"], ",".join(sorted(fehlt))))
-    return probleme
-
-
 def bezug(karte, r):
-    ex, ri, pi = set(), set(), set()
-    if r["funktion"].startswith("research_vec#"):
-        keys = [(r["datei"], "research_vec#" + o) for o in r["funktion"][13:].split(",")]
-    else:
-        keys = [(r["datei"], r["funktion"])]
-    gefunden = False
-    for k in keys:
-        kr = karte.get(k)
-        if kr is None:
-            continue
-        gefunden = True
-        for c in ("r_exporte", "py_exporte"):
-            ex |= {x for x in kr[c].split(",") if x}
-        ri |= {x for x in kr["r_intern"].split(",") if x}
-        pi |= {x for x in kr["py_intern"].split(",") if x}
-    return ",".join(sorted(ex)), ",".join(sorted(ri)), ",".join(sorted(pi)), gefunden
+    """(exporte, r_intern, py_intern, Zeile in der Kernkarte gefunden) einer Zeile."""
+    kr = karte.get((r["datei"], r["funktion"]))
+    if kr is None:
+        return "", "", "", False
+    ex = {x for c in ("r_exporte", "py_exporte") for x in kr[c].split(",") if x}
+    ri = {x for x in kr["r_intern"].split(",") if x}
+    pi = {x for x in kr["py_intern"].split(",") if x}
+    return ",".join(sorted(ex)), ",".join(sorted(ri)), ",".join(sorted(pi)), True
 
 
 # ── Tabelle ───────────────────────────────────────────────────────────────
@@ -610,6 +474,8 @@ def ids_vergeben(rows, alt):
         k = schluessel(r)
         if k in altid:
             r["id"] = altid[k]
+        elif r.get("id"):                   # nachgeführte Vergleichszeile: ID der Tabelle
+            pass
         else:
             p = PRAEFIX[r["art"]]
             hoch[p] += 1
@@ -621,21 +487,51 @@ def ordnung(r):
     return ("VSPF".index(m.group(1)), int(m.group(2))) if m else (9, 0)
 
 
-def aufbauen(root, alt, review):
+def nachfuehren(verg, path):
+    """Vergleichszeilen nach DATEI (siehe Kopf) auf ihre neue Lage setzen; -> (Zeilen, Fehler)."""
+    nach = lies(path)
+    if nach is None:
+        return [], ["%s fehlt" % path]
+    fehler, je_id, geaendert = [], {r["id"]: r for r in verg}, []
+    for n in nach:
+        r = je_id.get(n.get("id", ""))
+        if r is None:
+            fehler.append("%s: keine Vergleichszeile der Tabelle" % n.get("id", ""))
+            continue
+        for c in ("datei", "funktion", "ausdruck", "nr"):
+            v = (n.get(c) or "").strip()
+            if v:
+                r[c] = ws(v) if c == "ausdruck" else v
+        geaendert.append(r)
+    zahl = collections.Counter(schluessel(r) for r in verg)
+    fehler += ["%s: Schlüssel doppelt (%s | %s | %s #%s)" % ((r["id"],) + schluessel(r))
+               for r in geaendert if zahl[schluessel(r)] > 1]
+    return geaendert, fehler
+
+
+def aufbauen(root, alt, review, nach=""):
     cache = {}
 
     def dateien(rel):
         if rel not in cache:
             cache[rel] = Datei(root, rel)
         return cache[rel]
-    notizen = []
+    notizen, fehler, geaendert = [], [], []
     if alt is not None and any(r["art"] == "vergleich" for r in alt):
         verg = [{c: r.get(c) or "" for c in COLS} for r in alt if r["art"] == "vergleich"]
+        if nach:
+            geaendert, fehler = nachfuehren(verg, nach)
+            if not fehler:
+                fehler = ["%s: neue Stelle nicht im Code (%s | %s | %s #%s)" % ((r["id"],) + schluessel(r))
+                          for r in pruefe_im_code(geaendert, dateien)[0]]
     else:
         verg, notizen = vergleiche_aus_review(root, review, dateien)
+        if nach:
+            fehler = ["--nachfuehren braucht eine Tabelle mit Vergleichszeilen"]
     gen = suchregeln(root, dateien)
     rows = verg + gen
-    return rows, notizen, dateien
+    notizen += ["nachgeführt: %s -> %s | %s | %s #%s" % ((r["id"],) + schluessel(r)) for r in geaendert]
+    return rows, notizen, dateien, fehler
 
 
 def pruefe_im_code(rows, dateien):
@@ -665,6 +561,8 @@ def main(argv=None):
     ap.add_argument("--zeilen", action="store_true")
     ap.add_argument("--kanten", default="", help="mit --check: Ordner mit einheiten.tsv und kanten_kern.tsv "
                     "(tests/werkzeuge/ordnung/register.py erzeugen) für die Kontrollregel Bindung (bindung.py)")
+    ap.add_argument("--nachfuehren", default="", help="nur beim Erzeugen: TSV id, datei, funktion, ausdruck, nr mit "
+                    "der neuen Lage verlegter oder umgeschriebener Vergleichsstellen (ID bleibt)")
     a = ap.parse_args(argv)
     root = os.path.abspath(a.repo)
     tsv = a.tsv or os.path.join(root, "register", "numerik.tsv")
@@ -672,7 +570,14 @@ def main(argv=None):
     if (a.check or a.zeilen) and alt is None:
         print("numerik: %s fehlt" % tsv, file=sys.stderr)
         return 2
-    rows, notizen, dateien = aufbauen(root, alt, a.review)
+    if a.nachfuehren and (a.check or a.zeilen):
+        print("numerik: --nachfuehren nur beim Erzeugen", file=sys.stderr)
+        return 2
+    rows, notizen, dateien, fehler = aufbauen(root, alt, a.review, a.nachfuehren)
+    if fehler:
+        for f in fehler:
+            print("numerik --nachfuehren: " + f, file=sys.stderr)
+        return 2
     K = KK.Karte(root)
     karte = kernkarte(root, K)
     ohne_karte = []
@@ -703,11 +608,10 @@ def main(argv=None):
         for k, r in altk.items():
             if k not in neuk:
                 probleme.append("Stelle entfallen: %s %s | %s | %s #%s" % ((r["id"],) + k))
-        probleme += ["Kontrollregel research_vec: " + p for p in kontrolle_zweige(K, alt)]
         if a.kanten:
             sys.path.insert(0, HERE)
             import bindung
-            probleme += ["Kontrollregel Bindung: " + p for p in bindung.kontrolle(K, alt, a.kanten, zweige(K), KK.op_art_node)[0]]
+            probleme += ["Kontrollregel Bindung: " + p for p in bindung.kontrolle(K, alt, a.kanten)[0]]
         else:
             print("Kontrollregel Bindung: nicht geprüft (ohne --kanten)")
         for p in probleme:

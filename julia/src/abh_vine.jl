@@ -123,8 +123,9 @@ function _vine_fit_X(X::Matrix{Float64}, assets::Vector{String}, families, struc
                               split(fam[i], "_"; limit = 2)[1] == "t" ? "2" : "0.05"))
     end
     info[2] != 0 && D.message(chk_msg("co2.vine_umkehr", fn))
-    # Log-Likelihood, Parameterzahl, AIC und BIC im Kern (seit 1.7.0, research_vec op 58 Art 8)
-    ks = D._dep_rv(8, vcat(ED[:, 4], Float64.(EI[:, 6])), [ne, n], 4)
+    # Log-Likelihood, Parameterzahl, AIC und BIC im Kern (seit 1.7.0, abh_vine_ic)
+    xk = Float64[Float64(v) for v in vcat(ED[:, 4], Float64.(EI[:, 6]))]; ks = Vector{Float64}(undef, 4)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_vine_ic(xk, length(xk), Float64(ne), Float64(n), ks, length(ks)))
     ll = ks[1]; np = Int(ks[2])
     out = RList(; class = ["SimLevVine"])
     out["assets"] = copy(assets)

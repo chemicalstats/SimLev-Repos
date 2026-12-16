@@ -78,6 +78,7 @@
 #define SLC_NEED_NORMAL_TABLES
 #include <float.h>
 #include "slc_gkx_internal.h"
+#include "slc_gsp_special.h"
 #include "slc_constants.h"
 #include "slc_gel_elem.h"
 

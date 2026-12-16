@@ -1,6 +1,6 @@
 # tests/werkzeuge/gleichlauf/entp_fuzz.R – Fuzz der Rechnungen von Entnahme, Tarif, Zielplanung und Regimemodell, die seit
-# 1.7.0 im Kern liegen (core/slc_ent_wd.cpp, core/slk_ent_withdrawal.h, core/slk_sim_tariff.h, research_vec und
-# slk_por_research.h; bis 1.6.6 rechneten die Sprachen sie je für sich).
+# 1.7.0 im Kern liegen (core/slc_ent_wd.cpp, core/slk_ent_withdrawal.h, core/slk_sim_tariff.h und die
+# Research-Köpfe; bis 1.6.6 rechneten die Sprachen sie je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/entp_fuzz.R <n> <seed>
 #

@@ -69,9 +69,11 @@ function lsfit(x, y; w = nothing, tol = 1e-7, pivot = 1)
               wv === nothing ? Int64(0) : Int64(length(wv)), wv === nothing ? Ptr{Float64}(C_NULL) : wv, Float64(tol),
               Int(pivot), coef, fit, rank, perm)
     _finish(cx, s)
-    # Residuen seit 1.7.0 im Kern (research_vec op 63 Art 12)
+    # Residuen seit 1.7.0 im Kern (gla_lsfit_resid)
+    xr = Float64[Float64(v) for v in vcat(yv, fit)]; res = Vector{Float64}(undef, length(fit))
+    SimLev.CAbi.check(simlev_c_gla_lsfit_resid(xr, length(xr), res, length(res)))
     Dict{String,Any}("coefficients" => coef, "fitted.values" => fit, "rank" => Int(rank[]), "pivot" => perm,
-                     "residuals" => bcs_rv(12, vcat(yv, fit), Float64[], length(fit)))
+                     "residuals" => res)
 end
 
 # ── Stineman ───────────────────────────────────────────────────────────────
@@ -112,18 +114,4 @@ function smspline_predict(fit, x)
               cx, Int64(length(kn)), kn, Int64(length(g)), g, Int64(length(gam)), gam, Int64(length(xo)), xo, out)
     _finish(cx, s)
     out
-end
-
-"""Rechnungen von backcast und scenarios und der Bindungshüllen im Kern (seit 1.7.0, `research_vec` op 63; Arten in
-`core/slk_iba_verteiler.h` bei `research_vec`)."""
-function bcs_rv(art, x, par = Float64[], nout = length(x))
-    pv = Float64[Float64(art)]
-    for p in par
-        push!(pv, Float64(p))
-    end
-    xv = Float64[]
-    for v in x
-        push!(xv, Float64(v))
-    end
-    return parentmodule(@__MODULE__).SignalsCore.research_vec(63, xv, pv, nout)
 end

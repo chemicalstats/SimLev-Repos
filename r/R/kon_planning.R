@@ -5,8 +5,9 @@
 #                         Renditeannahme (Streuung, Abhaengigkeiten und
 #                         Verlaufsmuster bleiben erhalten); vor bootstrap()
 #
-# .Call-Huellen: src/b_gka.cpp (C_sl_kal_ppy); src/b_gre.cpp (C_sl_ret_shift), registriert in src/init.cpp; Rechnung
-#   in slc_gka_kal.cpp, slc_gre_ret.cpp, slc_gre_ret.h (Kopien von core/).
+# .Call-Huellen: src/b_gka.cpp (C_sl_kal_ppy); src/b_gre.cpp (C_sl_ret_shift); src/b_kon.cpp (C_kon_order_stable),
+#   registriert in src/init.cpp; Rechnung in slc_gka_kal.cpp, slc_gre_ret.cpp, slc_gre_ret.h, slk_kon_research.h (Kopien
+#   von core/).
 # =============================================================================
 
 #' Historische Renditen auf eine Renditeannahme verschieben
@@ -75,7 +76,7 @@ series_shift_return <- function(data, columns, target, type = c("returns", "pric
   n <- nrow(data)
   # Reihenfolge der Zeilen: bei Kursniveaus zaehlt die zeitliche Abfolge (nach date, falls vorhanden)
   dd <- if ("date" %in% names(data)) .to_date(data$date, "series_shift_return: data$date") else NULL
-  o <- if (!is.null(dd)) .dep_rv(12, dd, NULL, n) else seq_len(n)   # seit 1.7.0 order() im Kern (op 58 Art 12)
+  o <- if (!is.null(dd)) .Call(C_kon_order_stable, as.double(dd), n) else seq_len(n)   # seit 1.7.0 order() im Kern (kon_order_stable)
   if (type == "prices" && !is.null(dd) && anyDuplicated(dd))
     chk_stop("rs.preise_doppelt", fn)
   # seit 1.6.5: Werte > 0 (Brutto-Renditen bzw. Kurse), bei Renditen Median >= 0.5, mindestens 2 Zeilen

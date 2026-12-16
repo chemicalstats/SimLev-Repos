@@ -156,14 +156,16 @@ function _summary_result(object)
     invested = get(object, "invested", nothing)
     twr = get(object, "twr_index", nothing)
     res = RList(; class = ["summary.SimLevResult"])
-    # Kennzahlen im Kern (seit 1.7.0, research_vec op 64 Art 1): Jahre, Startkapital (eingezahlt am Starttag ohne die
+    # Kennzahlen im Kern (seit 1.7.0, sim_summary): Jahre, Startkapital (eingezahlt am Starttag ohne die
     # Sparraten des Starttags), Gesamtrendite (seit 1.6.5 (M4) Bezug start_value plus Rate des Starttags: Kaufkosten
     # am Starttag zählen) und Rendite auf das Eingezahlte
     inv = invested !== nothing
     fl1 = inv ? Float64[rp["flows"][1] for (_, rp) in object["report"]] : Float64[]
     iv = inv ? invested[end] : worth[1]
-    z = _eng_rv(1, [fl1; worth[1]; worth[end]; ext ? twr[end] : NA; inv ? invested[1] : NA; iv],
-                [length(fl1), n_days, ext ? 1 : 0, inv ? 1 : 0], 4)
+    xsr = Float64[Float64(v) for v in [fl1; worth[1]; worth[end]; ext ? twr[end] : NA; inv ? invested[1] : NA; iv]]
+    z = Vector{Float64}(undef, 4)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_sim_summary(xsr, length(xsr), Float64(length(fl1)), Float64(n_days), ext ? 1.0 : 0.0,
+                                                       inv ? 1.0 : 0.0, z, length(z)))
     res["n_days"] = n_days
     res["n_years"] = z[1]
     res["start_value"] = worth[1]

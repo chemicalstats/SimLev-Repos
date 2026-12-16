@@ -2,7 +2,8 @@
  * verallgemeinerte Pareto-Verteilung, DCC(1,1), MS-GARCH mit HMM-Starts, Bootstrap-Kerne
  *
  * Verfahren:  siehe die Kerndateien slc_gmo_garch.cpp, slc_gmo_gpd.cpp, slc_abh_dcc.cpp,
- *             slc_gfe_msgarch.cpp, slc_gmo_msgarch.cpp, slc_boo_boot.cpp, slc_gfe_boot.cpp, slc_kon_backcast.cpp; jede nennt ihre Quellen.
+ *             slc_gmo_msgarch.cpp, slc_boo_boot.cpp, slc_kon_backcast.cpp; jede nennt ihre Quellen. Die Fensterkerne
+ *             (sl_roll_mean, sl_rolling_vol, sl_rolling_vol_days; Bereich GFE) erklärt slc_gfe_boot.h.
  * Quellen:    Literatur je Kerndatei.
  * Konstanten: keine.
  * Reinraum:   geschrieben nur nach den genannten Quellen und dem eigenen SimLev-Code; kein Code und
@@ -11,7 +12,8 @@
  * Prüforakel: rugarch 1.5-6, evd 2.3-7.1, MSGARCH 2.51 und die bisherigen eigenen Kerne (nur
  *             Plausibilität).
  *
- * Eingebunden von slc.h (eine Zeile); nicht direkt einbinden.
+ * Eingebunden von slc.h und von jeder Datei, die diese Erklärungen benutzt; bindet slc_gkx_ctx.h, slc_gzu_rng.h,
+ * slc_gop_opt.h und slc_gfe_boot.h (Fensterkerne für MS-GARCH, Bootstrap und ihre Nutzer) selbst ein.
  *
  * Felder: double spaltenweise, führende Dimension = Zeilenzahl; Indizes in Ein- und Ausgaben
  * 1-basiert (int32_t). Nur Punktschätzer (keine Standardfehler, keine Hesse-Matrix).
@@ -28,7 +30,10 @@
 
 #include <stdint.h>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
+#include "slc_gzu_rng.h"
+#include "slc_gop_opt.h"
+#include "slc_gfe_boot.h"
 
 struct sl_opt_ctrl;   /* slc_gop_opt.h (Steuerwerte der Optimierer; NULL = Standard des Modells) */
 
@@ -257,7 +262,7 @@ int sl_backcast_chain(sl_ctx *cx, int64_t n, int64_t n_prod, const double *prod,
                       int64_t k0, int fill, double rebase, double *value, double *ret, double *model, int *source,
                       int64_t *last_obs, int64_t *f0) SL_NOTHROW;
 
-/* ── MS-GARCH und HMM (slc_gfe_msgarch.cpp und slc_gmo_msgarch.cpp) ───────────────────────────────── */
+/* ── MS-GARCH und HMM (slc_gmo_msgarch.cpp) ──────────────────────────────────────────────────────── */
 
 /* Hamilton-Filter mit parallelen Varianzpfaden (wie der frühere Kern ms_garch_impl.c): h, pred,
  * filt, lB je n x K; loglik = -Inf, sobald eine Mischungsdichte nicht endlich oder <= 0 ist.
@@ -339,20 +344,17 @@ int sl_hmm_em_univ(sl_ctx *cx, int64_t n, const double *x, int K, int win, int m
                    double *mu, double *S, int64_t cap_A, double *A, double *ll, int *iter) SL_NOTHROW;
 /* skalierter Vorwärts-Rückwärts-Schritt des HMM: B Emissionsdichten T x K
  * (spaltenweise), A Übergangsmatrix K x K mit lda Zeilen, p0 Start (K); Ergebnisse al, be, ga (T x K), xi (K x K,
- * hier genullt), cs (T); tmp Arbeitsfeld (K). Gleitender Mittelwert über w Werte (inkl. aktueller Zeile;
- * Neumaier-Summe, alle 4096 Schritte neu aufgebaut): gap vor dem ersten vollen Fenster und bei nicht endlichem Wert
- * im Fenster. Seit 1.6.3 je eine Fassung für den HMM-Start von MS-GARCH und slk_por_research.h (hmm_fb_raw,
- * roll_mean_core). sl_hmm_fb: T >= 1, K >= 1, lda >= K; Längen n_B = T K, n_A = lda K, cap_al, cap_be,
+ * hier genullt), cs (T); tmp Arbeitsfeld (K). Seit 1.6.3 je eine Fassung für den HMM-Start von MS-GARCH und
+ * slk_por_research.h (hmm_fb_raw, roll_mean_core). sl_hmm_fb: T >= 1, K >= 1, lda >= K; Längen n_B = T K, n_A = lda K, cap_al, cap_be,
  * cap_ga >= T K, cap_xi >= K K (p0, tmp je K, cs T). Rückgabe: Status */
 int sl_hmm_fb(sl_ctx *cx, int64_t T, int K, int64_t n_B, const double *B, int64_t n_A, const double *A, int64_t lda,
               const double *p0, int64_t cap_al, double *al, int64_t cap_be, double *be, int64_t cap_ga, double *ga,
               int64_t cap_xi, double *xi, double *cs, double *tmp) SL_NOTHROW;
-void sl_roll_mean(int64_t m, const double *x, int w, double gap, double *out) SL_NOTHROW;
 /* Viterbi-Pfad wie .hmm_viterbi (lB n x K, lA K x K, lp0 K; erstes Maximum). Längen: n_lB = n K, n_lA = K K */
 int sl_hmm_viterbi(sl_ctx *cx, int64_t n, int K, int64_t n_lB, const double *lB, int64_t n_lA, const double *lA,
                    const double *lp0, int32_t *path) SL_NOTHROW;
 
-/* ── Bootstrap-Kerne (slc_boo_boot.cpp und slc_gfe_boot.cpp) ─────────────────────────────────────── */
+/* ── Bootstrap-Kerne (slc_boo_boot.cpp) ──────────────────────────────────────────────────────────── */
 
 int sl_boot_idx_iid(sl_ctx *cx, sl_rng *r, int64_t n_src, int64_t n_out, int32_t *idx) SL_NOTHROW;
 int sl_boot_idx_block(sl_ctx *cx, sl_rng *r, int64_t n_src, int64_t n_out, int block_length, int circular,
@@ -416,11 +418,6 @@ int sl_boot_ms_garch(sl_ctx *cx, sl_rng *r, int64_t n_out, int base, int k, int 
                      const double *cal, int64_t n_cbe, const double *cbe, int64_t n_cratio, const int32_t *cratio,
                      int64_t n_cs2, const double *cs2, int64_t n_z_cross, const double *z_cross, int64_t cap_out,
                      double *out, int32_t *idx, int32_t *regime, int32_t *hoch) SL_NOTHROW;
-/* ohne Zufall */
-int sl_rolling_vol(sl_ctx *cx, int64_t n, const double *x, int window, double *vol) SL_NOTHROW;
-/* seit 1.6.5: Fenster in Kalendertagen (day streng aufsteigend) */
-int sl_rolling_vol_days(sl_ctx *cx, int64_t n, const double *x, const double *day, double days, double *vol)
-    SL_NOTHROW;
 /* Regime über Schwellen und Übergangsmatrix: slc_gmo_msgarch.cpp (auch Starts von MS-GARCH) */
 int sl_assign_regimes(sl_ctx *cx, int64_t n, const double *vol, int nth, const double *thresh, int32_t *reg) SL_NOTHROW;
 /* Übergangsmatrix P (K x K) mit Laplace-Glättung alpha. Länge: cap_P >= K K */

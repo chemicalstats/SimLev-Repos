@@ -3,7 +3,7 @@
  *             Budgets (.risk_parity), Hierarchical Risk Parity (.hrp) und die Test-/Trainingsmasken einer Aufteilung von
  *             portfolio_cpcv an je einer Stelle für R, Python und Julia (bis 1.6.6 je Sprache eine Fassung in
  *             por_optimize.R/.py/.jl). Prüfungen, Namen, Meldungstexte und Ergebnisobjekte bleiben in den Sprachen; die
- *             Kennzahlen (.opt_summary, portfolio_risk_contributions, CPCV) rechnet research_vec (ops 26–30, 41).
+ *             Kennzahlen (.opt_summary, portfolio_risk_contributions, CPCV) rechnet (por_cvar_hist, por_cdar_hist, por_opt_summary, por_risk_contrib, por_cpcv_metrics, por_cpcv_summary).
  * Regeln:     eigener SimLev-Code, Regeln von SimLev 1.6.6 (R ist die Referenz). Matrizen spaltenweise. Datenabhängige
  *             Meldungen kommen als Code bzw. Zähler zurück (die Sprache setzt den Text an der bisherigen Stelle);
  *             Fehler der Bausteine (sl_r_cov, sl_eigen_sym, sl_solve_spd) mit Status und Text des Bausteins.
@@ -14,7 +14,7 @@
 
 #include <stdint.h>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
 
 #ifdef __cplusplus
 extern "C" {

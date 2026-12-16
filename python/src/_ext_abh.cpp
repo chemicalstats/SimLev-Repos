@@ -1,8 +1,7 @@
 /* python/src/_ext_abh.cpp -- Hüllen des Bereichs ABH im Modul simlev._ext (Methodentabelle simlev_ext_abh_methods am Ende, zusammengeführt in _ext.cpp). */
 
 #include "_ext_common.h"
-/* slk_por_research.h mit allen Research-Koepfen: die hier nicht gerufenen statischen Kerne und die Bausteine des
- * Verteilers research_vec (slk_iba_verteiler.h, nur in _ext_iba.cpp) bleiben ungenutzt (ohne Warnung) */
+/* slk_por_research.h mit allen Research-Koepfen: die hier nicht gerufenen statischen Kerne bleiben ungenutzt (ohne Warnung) */
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -12,6 +11,225 @@
 #pragma GCC diagnostic pop
 #endif
 #include "_ext_slc_hull.h"   // py_warn (seit 1.7.0)
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_abh_research.h), je Rechenart bzw. Unterform
+// eine Funktion mit benannten Argumenten (Rahmen ext::rv_call in _ext_common.h; Python-Seite in _abh_dependence.py,
+// _abh_vine.py und _abh_scenarios.py)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// abh_qr_scale(x, n, p, intercept, out): .qr_scale (op 23): x = X (n x p, spaltenweise), intercept 0/1 -> out n p + 2 p
+// (Z, m, s; qr_scale_p)
+PyObject* py_abh_qr_scale(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n, p, intercept;
+    if (!PyArg_ParseTuple(args, "OdddO:abh_qr_scale", &ox, &n, &p, &intercept, &oout)) return nullptr;
+    const double par[3] = {n, p, intercept};
+    return ext::rv_call("abh_qr_scale", 23, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_23(nx, x, 3, par, nout, out, nullptr);
+    });
+}
+
+// abh_qr_unscale(x, p, intercept, out): .qr_unscale (op 24): x = (g, m, s) je p, intercept 0/1 -> out p (qr_unscale_p)
+PyObject* py_abh_qr_unscale(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double p, intercept;
+    if (!PyArg_ParseTuple(args, "OddO:abh_qr_unscale", &ox, &p, &intercept, &oout)) return nullptr;
+    const double par[2] = {p, intercept};
+    return ext::rv_call("abh_qr_unscale", 24, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_24(nx, x, 2, par, nout, out, nullptr);
+    });
+}
+
+// abh_dep_rollcor(x, n, d, w, regel, out): Rollierende Korrelation von dependence_analysis (op 48): x = X (n x d),
+// Fenster w, regel 0/1 -> out n d (d - 1) / 2 + 1 (je Paar die Reihe, zuletzt die Zahl der Fenster ohne Schwankung;
+// rv_dep_rollcor)
+PyObject* py_abh_dep_rollcor(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n, d, w, regel;
+    if (!PyArg_ParseTuple(args, "OddddO:abh_dep_rollcor", &ox, &n, &d, &w, &regel, &oout)) return nullptr;
+    const double par[4] = {n, d, w, regel};
+    return ext::rv_call("abh_dep_rollcor", 48, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_48(nx, x, 4, par, nout, out, nullptr);
+    });
+}
+
+// abh_dep_block(x, n, d, regel, out): Pruefung auf Schwankung und Blocklaenge von dependence_analysis (op 49): x = X (n
+// x d), regel 0 -> out d + 1 (Merker je Spalte, Blocklaenge; rv_dep_block)
+PyObject* py_abh_dep_block(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n, d, regel;
+    if (!PyArg_ParseTuple(args, "OdddO:abh_dep_block", &ox, &n, &d, &regel, &oout)) return nullptr;
+    const double par[3] = {n, d, regel};
+    return ext::rv_call("abh_dep_block", 49, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_49(nx, x, 3, par, nout, out, nullptr);
+    });
+}
+
+// abh_tail_covar(x, n, na, m, q, B, out): tail_covar (op 50): x = (ys (n), Xa (n x na), M (n x m)), Quantil q, B 0 ->
+// out na (8 + 3 n) (rv_tail_covar)
+PyObject* py_abh_tail_covar(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n, na, m, q, B;
+    if (!PyArg_ParseTuple(args, "OdddddO:abh_tail_covar", &ox, &n, &na, &m, &q, &B, &oout)) return nullptr;
+    const double par[5] = {n, na, m, q, B};
+    return ext::rv_call("abh_tail_covar", 50, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_50(nx, x, 5, par, nout, out, nullptr);
+    });
+}
+
+// abh_pobs(x, out): .pobs (op 58 Art 0): rank(x, "average") / (n + 1), NA zuletzt -> out nx
+PyObject* py_abh_pobs(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    if (!PyArg_ParseTuple(args, "OO:abh_pobs", &ox, &oout)) return nullptr;
+    const double par[1] = {0};
+    return ext::rv_call("abh_pobs", 58, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_dep_0(nx, x, 1, par, nout, out);
+    });
+}
+
+// abh_threshold(x, s, below, out): Vergleich mit einer Schwelle (op 58 Art 1): s, below 0 (x >= s) / 1 (x < s) -> out
+// nx (1, 0, NA)
+PyObject* py_abh_threshold(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double s, below;
+    if (!PyArg_ParseTuple(args, "OddO:abh_threshold", &ox, &s, &below, &oout)) return nullptr;
+    const double par[3] = {1, s, below};
+    return ext::rv_call("abh_threshold", 58, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_dep_1(nx, x, 3, par, nout, out);
+    });
+}
+
+// abh_cut_code(x, n, nb, right, include_lowest, out): cut(x, breaks) als Code (op 58 Art 2): x = (Werte (n), Grenzen
+// (nb)), right 0/1, include_lowest 0/1 -> out n (Code 0 = NA)
+PyObject* py_abh_cut_code(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n, nb, right, include_lowest;
+    if (!PyArg_ParseTuple(args, "OddddO:abh_cut_code", &ox, &n, &nb, &right, &include_lowest, &oout)) return nullptr;
+    const double par[5] = {2, n, nb, right, include_lowest};
+    return ext::rv_call("abh_cut_code", 58, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_dep_2(nx, x, 5, par, nout, out);
+    });
+}
+
+// abh_class_rows(x, nl, out): Zeilen je Klasse 1..nl (op 58 Art 3, Code 0 = NA zaehlt nicht) -> out nl
+PyObject* py_abh_class_rows(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double nl;
+    if (!PyArg_ParseTuple(args, "OdO:abh_class_rows", &ox, &nl, &oout)) return nullptr;
+    const double par[2] = {3, nl};
+    return ext::rv_call("abh_class_rows", 58, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_dep_3(nx, x, 2, par, nout, out);
+    });
+}
+
+// abh_qr_sd(x, out): max(sd(y), 1e-12) wie R (op 58 Art 4) -> out 1
+PyObject* py_abh_qr_sd(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    if (!PyArg_ParseTuple(args, "OO:abh_qr_sd", &ox, &oout)) return nullptr;
+    const double par[1] = {4};
+    return ext::rv_call("abh_qr_sd", 58, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_dep_4(nx, x, 1, par, nout, out);
+    });
+}
+
+// abh_tail_block(x, out): min(max(2, Blocklaenge von |y - mean(y)|), n / 10) (op 58 Art 5) -> out 1
+PyObject* py_abh_tail_block(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    if (!PyArg_ParseTuple(args, "OO:abh_tail_block", &ox, &oout)) return nullptr;
+    const double par[1] = {5};
+    return ext::rv_call("abh_tail_block", 58, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_dep_5(nx, x, 1, par, nout, out);
+    });
+}
+
+// abh_log_diff(x, nr, nc, diff, out): log(M) bzw. diff(log(M)) je Spalte (op 58 Art 6): x = M (nr x nc), diff 0/1 ->
+// out nr nc bzw. (nr - 1) nc
+PyObject* py_abh_log_diff(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double nr, nc, diff;
+    if (!PyArg_ParseTuple(args, "OdddO:abh_log_diff", &ox, &nr, &nc, &diff, &oout)) return nullptr;
+    const double par[4] = {6, nr, nc, diff};
+    return ext::rv_call("abh_log_diff", 58, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_dep_6(nx, x, 4, par, nout, out);
+    });
+}
+
+// abh_vine_ic(x, ne, n, out): Vine (op 58 Art 8): x = (loglik (ne), Parameterzahl (ne)), n Beobachtungen -> out 4
+// (loglik, Parameter, AIC, BIC)
+PyObject* py_abh_vine_ic(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double ne, n;
+    if (!PyArg_ParseTuple(args, "OddO:abh_vine_ic", &ox, &ne, &n, &oout)) return nullptr;
+    const double par[3] = {8, ne, n};
+    return ext::rv_call("abh_vine_ic", 58, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_dep_8(nx, x, 3, par, nout, out);
+    });
+}
+
+// abh_bic_aic_order(x, m, out): copula_fit criterion bic_aic (op 58 Art 14): x = (AIC (m), BIC (m)) -> out m + 1 (1
+// Unabhaengigkeit, dann order(AIC))
+PyObject* py_abh_bic_aic_order(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double m;
+    if (!PyArg_ParseTuple(args, "OdO:abh_bic_aic_order", &ox, &m, &oout)) return nullptr;
+    const double par[2] = {14, m};
+    return ext::rv_call("abh_bic_aic_order", 58, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_dep_14(nx, x, 2, par, nout, out);
+    });
+}
+
+// abh_pct_returns(x, out): Renditen in Prozent 100 * expm1(x) (op 63 Art 5) -> out nx
+PyObject* py_abh_pct_returns(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    if (!PyArg_ParseTuple(args, "OO:abh_pct_returns", &ox, &oout)) return nullptr;
+    const double par[1] = {5};
+    return ext::rv_call("abh_pct_returns", 63, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_bcsc_5(nx, x, 1, par, nout, out);
+    });
+}
+
+// abh_equal_w(n, out): gleiche Gewichte 1 / n (op 63 Art 7) -> out 1
+PyObject* py_abh_equal_w(PyObject*, PyObject* args) {
+    PyObject* oout;
+    double n;
+    if (!PyArg_ParseTuple(args, "dO:abh_equal_w", &n, &oout)) return nullptr;
+    const double par[2] = {7, n};
+    return ext::rv_call("abh_equal_w", 63, nullptr, oout,
+                        [&](int64_t /* nx */, const double* /* x */, int64_t nout, double* out) {
+        return simlev::rv_bcsc_7(0, nullptr, 2, par, nout, out);
+    });
+}
+
+// abh_tau_cor(x, out): Korrelation aus Kendalls tau sin(pi x / 2) (op 63 Art 8) -> out nx
+PyObject* py_abh_tau_cor(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    if (!PyArg_ParseTuple(args, "OO:abh_tau_cor", &ox, &oout)) return nullptr;
+    const double par[1] = {8};
+    return ext::rv_call("abh_tau_cor", 63, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_bcsc_8(nx, x, 1, par, nout, out);
+    });
+}
+
+}  // namespace
 
 namespace {
 
@@ -84,7 +302,7 @@ PyObject* r_kendall(PyObject*, PyObject* args) {
 // ---------------------------------------------------------------------------
 // Seit 1.7.0: sharpe_test, overfit_reality_check und der Bootstrap von tail_regression. Zufallszustand als schreibbarer
 // Puffer von 32 Byte (wie _ext_boo.cpp): Rechnung auf einer Kopie, Rueckschreiben nur bei Erfolg. Mit GIL
-// (Abbruchpruefung je Wiederholung). Warnungen des Kontexts wie research_vec.
+// (Abbruchpruefung je Wiederholung). Warnungen des Kontexts nach der Rechnung (py_warn).
 // ---------------------------------------------------------------------------
 
 struct State {
@@ -909,7 +1127,9 @@ static PyObject *slc_scen_cop_margins(PyObject *self, PyObject *args)
 
 #define PY_SSIZE_T_CLEAN
 
-#include "core/slc.h"
+#include "core/slc_gkx_ctx.h"
+#include "core/slc_gzu_rng.h"
+#include "core/slc_models.h"
 
 /* Methodentabelle mit C-Bindung (Deklaration in _ext_common.h) */
 extern "C" {
@@ -1082,6 +1302,23 @@ PyMethodDef simlev_ext_abh_methods[] = {
      "slc_scen_cop_margins(X, T, k, Z, n, art, nu, nthreads, Y, summ, C) -> sd0  (seit 1.7.0)"},
     {"slc_dcc_filter", slc_dcc_filter, METH_VARARGS, "DCC-Filter"},
     {"slc_dcc_fit", slc_dcc_fit, METH_VARARGS, "DCC-Schätzung"},
+    {"abh_qr_scale", py_abh_qr_scale, METH_VARARGS, "abh_qr_scale(x, n, p, intercept, out): op 23"},
+    {"abh_qr_unscale", py_abh_qr_unscale, METH_VARARGS, "abh_qr_unscale(x, p, intercept, out): op 24"},
+    {"abh_dep_rollcor", py_abh_dep_rollcor, METH_VARARGS, "abh_dep_rollcor(x, n, d, w, regel, out): op 48"},
+    {"abh_dep_block", py_abh_dep_block, METH_VARARGS, "abh_dep_block(x, n, d, regel, out): op 49"},
+    {"abh_tail_covar", py_abh_tail_covar, METH_VARARGS, "abh_tail_covar(x, n, na, m, q, B, out): op 50"},
+    {"abh_pobs", py_abh_pobs, METH_VARARGS, "abh_pobs(x, out): op 58 Art 0"},
+    {"abh_threshold", py_abh_threshold, METH_VARARGS, "abh_threshold(x, s, below, out): op 58 Art 1"},
+    {"abh_cut_code", py_abh_cut_code, METH_VARARGS, "abh_cut_code(x, n, nb, right, include_lowest, out): op 58 Art 2"},
+    {"abh_class_rows", py_abh_class_rows, METH_VARARGS, "abh_class_rows(x, nl, out): op 58 Art 3"},
+    {"abh_qr_sd", py_abh_qr_sd, METH_VARARGS, "abh_qr_sd(x, out): op 58 Art 4"},
+    {"abh_tail_block", py_abh_tail_block, METH_VARARGS, "abh_tail_block(x, out): op 58 Art 5"},
+    {"abh_log_diff", py_abh_log_diff, METH_VARARGS, "abh_log_diff(x, nr, nc, diff, out): op 58 Art 6"},
+    {"abh_vine_ic", py_abh_vine_ic, METH_VARARGS, "abh_vine_ic(x, ne, n, out): op 58 Art 8"},
+    {"abh_bic_aic_order", py_abh_bic_aic_order, METH_VARARGS, "abh_bic_aic_order(x, m, out): op 58 Art 14"},
+    {"abh_pct_returns", py_abh_pct_returns, METH_VARARGS, "abh_pct_returns(x, out): op 63 Art 5"},
+    {"abh_equal_w", py_abh_equal_w, METH_VARARGS, "abh_equal_w(n, out): op 63 Art 7"},
+    {"abh_tau_cor", py_abh_tau_cor, METH_VARARGS, "abh_tau_cor(x, out): op 63 Art 8"},
     {NULL, NULL, 0, NULL}
 };
 

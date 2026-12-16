@@ -164,8 +164,13 @@ _fmat_r(X) = _fmat(X)
 "`as.numeric(x)` (nicht Zahlen → NA)."
 _num(x) = _fvec(x)
 
-"Pseudo-Beobachtungen (Ränge / (n + 1); seit 1.7.0 im Kern, op 58 Art 0)."
-_pobs(x) = (v = _fvec_r(x); _dep_rv(0, v, Float64[], length(v)))
+"Pseudo-Beobachtungen (Ränge / (n + 1); seit 1.7.0 im Kern, abh_pobs)."
+function _pobs(x)
+    v = _fvec_r(x)
+    xv = Float64[Float64(e) for e in v]; o = Vector{Float64}(undef, length(v))
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_pobs(xv, length(xv), o, length(o)))
+    return o
+end
 
 "`combn(k, 2)` als Liste von (i, j) in R-Reihenfolge."
 # combn(k, 2) als Liste (i, j) in R-Reihenfolge (seit 1.7.0 über sl_r_combn)
@@ -177,8 +182,12 @@ end
 _i32(v) = Int32[Int32(x) for x in v]
 _pairs_cols(pidx) = (Int32[Int32(i) for (i, _) in pidx], Int32[Int32(j) for (_, j) in pidx])
 
-"Stabile Reihenfolge wie `order()` (NA/NaN zuletzt, -0 == 0; seit 1.7.0 im Kern, op 58 Art 12 über `sl_r_order`)."
-_order(v) = (x = _fvec_r(v); Int[Int(i) for i in _dep_rv(12, x, Float64[], length(x))])
+"Stabile Reihenfolge wie `order()` (NA/NaN zuletzt, -0 == 0; seit 1.7.0 im Kern, kon_order_stable über `sl_r_order`)."
+function _order(v)
+    x = Float64[Float64(z) for z in _fvec_r(v)]; o = Vector{Float64}(undef, length(x))
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_kon_order_stable(x, length(x), o, length(o)))
+    return Int[Int(i) for i in o]
+end
 
 "`complete.cases` über Spalten."
 function _complete_rows(cols...)
@@ -463,8 +472,10 @@ function copula_fit(x, y, families_pos = nothing; families = families_pos, crite
         push!(llk, -r[3]); push!(aic, r[5]); push!(bic, r[6]); push!(ll_, r[9]); push!(lu_, r[10])
     end
     if crit == "bic_aic"
-        # seit 1.7.1 im Kern (op 58 Art 14): Unabhängigkeit, wenn keine Familie ein BIC unter 0 hat; Reihenfolge nach AIC
-        r14 = _dep_rv(14, vcat(aic, bic), [length(aic)], length(aic) + 1)
+        # seit 1.7.1 im Kern (abh_bic_aic_order): Unabhängigkeit, wenn keine Familie ein BIC unter 0 hat; Reihenfolge nach AIC
+        x14 = Float64[Float64(v) for v in vcat(aic, bic)]; r14 = Vector{Float64}(undef, length(aic) + 1)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_bic_aic_order(x14, length(x14), Float64(length(aic)), r14,
+                                                                 length(r14)))
         o = Int[Int(i) for i in r14[2:end]]
         fam_c = fam_c[o]; p1 = p1[o]; p2 = p2[o]; llk = llk[o]; aic = aic[o]; bic = bic[o]; ll_ = ll_[o]; lu_ = lu_[o]
         if r14[1] == 1
@@ -501,11 +512,15 @@ function _cop_name_ok(f::AbstractString)
 end
 
 "Standardliste nach dem Vorzeichen von tau (seit 1.7.1 die sechs Familien der Vergleichspakete in der Reihenfolge des
-Kerns, Familie und Drehung 0, 180, 90, 270; bis 1.7.0 dazu Galambos, tawn1, tawn2; Vorzeichen seit 1.7.0 im Kern, op 58
-Art 1)."
-_cop_default(tau) = _dep_rv(1, [tau], [0, 0], 1)[1] == 1 ?
+Kerns, Familie und Drehung 0, 180, 90, 270; bis 1.7.0 dazu Galambos, tawn1, tawn2; Vorzeichen seit 1.7.0 im Kern,
+abh_threshold)."
+function _cop_default(tau)
+    xt = Float64[Float64(v) for v in [tau]]; ot = Vector{Float64}(undef, 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_threshold(xt, length(xt), 0.0, 0.0, ot, length(ot)))
+    return ot[1] == 1 ?
     ["gaussian", "t", "clayton", "clayton_180", "gumbel", "gumbel_180", "frank", "joe", "joe_180"] :
     ["gaussian", "t", "clayton_90", "clayton_270", "gumbel_90", "gumbel_270", "frank", "joe_90", "joe_270"]
+end
 
 # Experimentelle Familien (seit 1.7.1): nur mit Namen in families, Hinweis einmal je Sitzung und Funktion
 const _COP_EXPERIMENTELL = ("galambos", "tawn1", "tawn2")
@@ -775,8 +790,11 @@ function _dep_regimes(cv, breaks = nothing, n_regimes = 3)
         end
     end
     length(unique(breaks)) < length(breaks) && error("'breaks' are not unique")
-    # Einteilung wie cut(cv, breaks, right = FALSE) im Kern (seit 1.7.0, op 58 Art 2; Code 0 = NA)
-    code = Int[Int(c) for c in _dep_rv(2, vcat(cv, breaks), [length(cv), length(breaks), 0, 0], length(cv))]
+    # Einteilung wie cut(cv, breaks, right = FALSE) im Kern (seit 1.7.0, abh_cut_code; Code 0 = NA)
+    xc = Float64[Float64(v) for v in vcat(cv, breaks)]; oc = Vector{Float64}(undef, length(cv))
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_cut_code(xc, length(xc), Float64(length(cv)), Float64(length(breaks)),
+                                                        0.0, 0.0, oc, length(oc)))
+    code = Int[Int(c) for c in oc]
     code, lab, breaks
 end
 
@@ -1003,10 +1021,12 @@ function dependence_analysis(data, assets; conditions = nothing, frequency = ("w
     roll = nothing
     Xm = Matrix{Float64}(X)
     if n > window
-        # seit 1.7.0 im Kern (research_vec op 48: cv / sqrt(pmax(vx vy, 1e-300)) je Paar); Fenster ohne Schwankung NA
+        # seit 1.7.0 im Kern (abh_dep_rollcor: cv / sqrt(pmax(vx vy, 1e-300)) je Paar); Fenster ohne Schwankung NA
         # mit Hinweis (regel 1)
         roll = RFrame("date" => collect(rd["date"]))
-        rc = SimLev.SignalsCore.research_vec(48, vec(Xm), Float64[n, size(Xm, 2), Int(window), 1], n * length(pidx) + 1)
+        xr = Vector{Float64}(vec(Xm)); rc = Vector{Float64}(undef, n * length(pidx) + 1)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_dep_rollcor(xr, length(xr), Float64(n), Float64(size(Xm, 2)),
+                                                               Float64(Int(window)), 1.0, rc, length(rc)))
         for k in eachindex(pidx)
             roll[pn[k]] = rc[(k - 1) * n + 1:k * n]
         end
@@ -1029,8 +1049,10 @@ function dependence_analysis(data, assets; conditions = nothing, frequency = ("w
     if conditions !== nothing && !isempty(conditions)
         if block === nothing
             # seit 1.6.5: Anlage ohne Schwankung -> klare Meldung (R dependence_analysis); seit 1.7.0 Prüfung und
-            # Blocklänge im Kern (research_vec op 49)
-            bk = SimLev.SignalsCore.research_vec(49, vec(Xm), Float64[n, size(Xm, 2), 0], size(Xm, 2) + 1)
+            # Blocklänge im Kern (abh_dep_block)
+            xb = Vector{Float64}(vec(Xm)); bk = Vector{Float64}(undef, size(Xm, 2) + 1)
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_dep_block(xb, length(xb), Float64(n), Float64(size(Xm, 2)), 0.0,
+                                                                 bk, length(bk)))
             flat = String[assets[j] for j in eachindex(assets) if bk[j] != 0]
             isempty(flat) || chk_stop("c.dep_konstant", fn, join(["'" * a * "'" for a in flat], ", "))
             block = bk[length(assets) + 1]
@@ -1054,10 +1076,13 @@ function dependence_analysis(data, assets; conditions = nothing, frequency = ("w
             tb, ms, wr = SimLev.SLib.dep_cond_stats(Xk, Vector{Float64}(cvk), cd, nlv, pi1, pi2, Float64(ppy), Float64(tail_q);
                                                     regel = 1)
             td_slow && any(tb[:, 1] .>= 20) && td_fun([0.0], [0.0])   # tail_q nicht als Zahl: Meldung wie bisher
-            # Zeilen je Regime und Vorzeichen für die Familienwahl im Kern (seit 1.7.0, op 58 Art 3 und 1)
-            regimes[cn] = RFrame("regime" => lv, "n" => Int[Int(v) for v in _dep_rv(3, code, [nlv], nlv)], "mean_state" => ms;
+            # Zeilen je Regime und Vorzeichen für die Familienwahl im Kern (seit 1.7.0, abh_class_rows, abh_threshold)
+            xn = Float64[Float64(v) for v in code]; on = Vector{Float64}(undef, nlv)
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_class_rows(xn, length(xn), Float64(nlv), on, length(on)))
+            regimes[cn] = RFrame("regime" => lv, "n" => Int[Int(v) for v in on], "mean_state" => ms;
                                  rownames = lv)
-            neg = _dep_rv(1, tb[:, 10], [0, 1], size(tb, 1))
+            xg = Float64[Float64(v) for v in tb[:, 10]]; neg = Vector{Float64}(undef, size(tb, 1))
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_threshold(xg, length(xg), 0.0, 1.0, neg, length(neg)))
             rows = Dict{String,Any}[]
             for (k, (i, j)) in enumerate(pidx), (li, l) in enumerate(lv)
                 r = (k - 1) * nlv + li
@@ -1352,24 +1377,31 @@ function quantile_regression(y, X_pos = nothing, tau_pos = 0.5; X = X_pos, tau =
     # seit 1.6.5: Regressoren zentrieren/skalieren, Koeffizienten zurückrechnen (R .qr_scale)
     Z, mq, sq = _qr_scale(Xm, intercept)
     beta = _qr_coef(_qr_rank_pivot_coef(Z, y)[1])
-    sc = _dep_rv(4, y, Float64[], 1)[1]                     # max(sd(y), 1e-12) im Kern (seit 1.7.0, op 58 Art 4)
+    xs = Float64[Float64(v) for v in y]; os = Vector{Float64}(undef, 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_qr_sd(xs, length(xs), os, length(os)))
+    sc = os[1]                                              # max(sd(y), 1e-12) im Kern (seit 1.7.0, abh_qr_sd)
     g, opt = SimLev.DependenceCore.quantile_reg_core(y, Z, tau, beta, sc, Float64(tol), Int(maxit))
     opt === true || @warn chk_msg("c.m_quantile_regression_7")
     RVector(_qr_unscale(Vector{Float64}(g), mq, sq, intercept); names = nm)
 end
 
-"`.qr_scale` (seit 1.6.5): (Z, m, s) mit Z = (X - m) / s je Spalte außer der Konstanten (seit 1.7.0 im Kern, research_vec op 23)."
+"`.qr_scale` (seit 1.6.5): (Z, m, s) mit Z = (X - m) / s je Spalte außer der Konstanten (seit 1.7.0 im Kern, abh_qr_scale)."
 function _qr_scale(X::AbstractMatrix, intercept::Bool)
     X = Matrix{Float64}(X)
     n, p = size(X)
-    o = SimLev.SignalsCore.research_vec(23, vec(X), Float64[n, p, intercept ? 1 : 0], n * p + 2 * p)
+    xq = Vector{Float64}(vec(X)); o = Vector{Float64}(undef, n * p + 2 * p)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_qr_scale(xq, length(xq), Float64(n), Float64(p),
+                                                        Float64(intercept ? 1 : 0), o, length(o)))
     reshape(o[1:n*p], n, p), o[n*p+1:n*p+p], o[n*p+p+1:end]
 end
 
-"`.qr_unscale`: Steigung g_j / s_j, Konstante g_0 - sum(g_j m_j / s_j) (seit 1.7.0 im Kern, research_vec op 24)."
-_qr_unscale(g::Vector{Float64}, m, s, intercept::Bool) =
-    SimLev.SignalsCore.research_vec(24, vcat(g, Vector{Float64}(m), Vector{Float64}(s)), Float64[length(g), intercept ? 1 : 0],
-                                    length(g))
+"`.qr_unscale`: Steigung g_j / s_j, Konstante g_0 - sum(g_j m_j / s_j) (seit 1.7.0 im Kern, abh_qr_unscale)."
+function _qr_unscale(g::Vector{Float64}, m, s, intercept::Bool)
+    xu = Vector{Float64}(vcat(g, Vector{Float64}(m), Vector{Float64}(s))); o = Vector{Float64}(undef, length(g))
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_qr_unscale(xu, length(xu), Float64(length(g)),
+                                                          Float64(intercept ? 1 : 0), o, length(o)))
+    return o
+end
 
 "`.sl_lsfit(X1, y)\$coefficients` (OLS mit Konstante in `X1`)."
 _lm_coef(y, X1) = _fvec_r(SimLev.SLib.lsfit(_fmat_r(X1), _fvec_r(y))["coefficients"])
@@ -1463,7 +1495,11 @@ function tail_regression(data, asset, drivers; quantiles = [0.05, 0.25, 0.5, 0.7
     se = fill(_NA, p, nq); lo = fill(_NA, p, nq); hi = fill(_NA, p, nq)
     n_failed = 0
     if B > 0
-        block === nothing && (block = _dep_rv(5, y, Float64[], 1)[1])   # seit 1.7.0 im Kern (op 58 Art 5)
+        if block === nothing                                         # seit 1.7.0 im Kern (abh_tail_block)
+            blk_x = Float64[Float64(v) for v in y]; blk_o = Vector{Float64}(undef, 1)
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_tail_block(blk_x, length(blk_x), blk_o, length(blk_o)))
+            block = blk_o[1]
+        end
         S = _SL().main_stream(seed, "tail_regression")                     # Hauptstrom
         # seit 1.7.0 im Kern (tail_reg_boot in core/slk_por_research.h; bis 1.6.6 hier mit einem Kernaufruf je Quantil
         # und Wiederholung), wie R
@@ -1616,13 +1652,15 @@ function tail_covar(data, system, assets; state = nothing, q = 0.05, frequency =
     0 < nr < kc + 1 && chk_stop("c.covar_perioden", fn, nr, kc, kc + 1)
     nr > 0 && nr * min(q, 1 - q) < 5 && @warn SimLev.chk_msg("c.covar_rand", fn, nr, SimLev.chk_fmt(q))
     summ = RFrame[]; series = RFrame[]
-    # seit 1.7.0 im Kern (research_vec op 50): je Anlage die drei Quantilsregressionen, CoVaR und Delta-CoVaR je
+    # seit 1.7.0 im Kern (abh_tail_covar): je Anlage die drei Quantilsregressionen, CoVaR und Delta-CoVaR je
     # Periode und die Zusammenfassung; meldet der Kern eine Regression, liefert quantile_regression die Meldung
     m = M === nothing ? 0 : size(M, 2)
     L = 8 + 3 * nr
     XA = [100 .* _fvec_r(rd[a]) for a in assets]
     xin = vcat(Float64.(ys), XA..., m > 0 ? vec(Matrix{Float64}(M)) : Float64[])
-    ko = SimLev.SignalsCore.research_vec(50, xin, Float64[nr, length(assets), m, q, 0], length(assets) * L)
+    tc_x = Vector{Float64}(xin); ko = Vector{Float64}(undef, length(assets) * L)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_tail_covar(tc_x, length(tc_x), Float64(nr), Float64(length(assets)),
+                                                          Float64(m), Float64(q), 0.0, ko, length(ko)))
     for (k, a) in enumerate(assets)
         o = ko[(k - 1) * L + 1:k * L]
         xi = XA[k]
@@ -1650,7 +1688,11 @@ function tail_covar(data, system, assets; state = nothing, q = 0.05, frequency =
     if B > 0
         # seit 1.7.0 Bootstrap der Unsicherheit im Kern (covar_boot in core/slk_por_research.h): je Wiederholung eine
         # stationäre Ziehung der Perioden und dieselbe Rechnung; sd und 5-/95-%-Quantile von beta und delta_covar
-        block === nothing && (block = _dep_rv(5, ys, Float64[], 1)[1])  # Blocklänge wie tail_regression (op 58 Art 5)
+        if block === nothing                                        # Blocklänge wie tail_regression (abh_tail_block)
+            blk_x = Float64[Float64(v) for v in ys]; blk_o = Vector{Float64}(undef, 1)
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_tail_block(blk_x, length(blk_x), blk_o, length(blk_o)))
+            block = blk_o[1]
+        end
         S = _SL().main_stream(seed, fn)                                 # Hauptstrom
         Mb = M === nothing ? zeros(nr, 0) : Matrix{Float64}(M)
         bo = SimLev.DependenceCore.tail_covar_boot(Vector{Float64}(ys), reduce(hcat, XA), Mb, Float64(q), Float64(block),
@@ -1771,7 +1813,10 @@ function dependence_validate(boot, data; agg = 5, q = 0.10, max_paths = 200)
     length(idx_names) < 2 && error(chk_msg("m.dependence_validate"))
     SimLev.Bootstrap._boot_numcols(data, cfg, fn)              # seit 1.6.5 wie bootstrap()
     ret = _fmat_r(_el(SimLev.Bootstrap._extract_returns(data, cfg, fn), "ret"))
-    hist = reshape(_dep_rv(6, vec(ret), [size(ret, 1), size(ret, 2), 0], length(ret)), size(ret))   # seit 1.7.0 im Kern
+    xh = Float64[Float64(v) for v in vec(ret)]; oh = Vector{Float64}(undef, length(ret))   # seit 1.7.0 im Kern
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_log_diff(xh, length(xh), Float64(size(ret, 1)), Float64(size(ret, 2)),
+                                                        0.0, oh, length(oh)))
+    hist = reshape(oh, size(ret))
     agg = Int(agg)
     # seit 1.7.0 im Kern (core/slc_abh_dep.cpp): je Matrix Blocksummen und Kennzahlen je Paar, Auswahl der Pfade,
     # Auswertung über die Pfade; Meldungen hier
@@ -1794,9 +1839,12 @@ function dependence_validate(boot, data; agg = 5, q = 0.10, max_paths = 200)
     paths = paths[SimLev.SLib.dep_path_pick(length(paths), Float64(max_paths); regel = 1)]
     cols = Vector{Float64}[]
     for pth in paths
-        Pm = Matrix{Float64}(_path_matrix(pth, idx_names))   # diff(log()) im Kern (seit 1.7.0, op 58 Art 6)
+        Pm = Matrix{Float64}(_path_matrix(pth, idx_names))   # diff(log()) im Kern (seit 1.7.0, abh_log_diff)
         nl = max(size(Pm, 1) - 1, 0)
-        push!(cols, stats_of(reshape(_dep_rv(6, vec(Pm), [size(Pm, 1), size(Pm, 2), 1], nl * size(Pm, 2)), nl, size(Pm, 2))))
+        xl = Float64[Float64(v) for v in vec(Pm)]; ol = Vector{Float64}(undef, nl * size(Pm, 2))
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_log_diff(xl, length(xl), Float64(size(Pm, 1)), Float64(size(Pm, 2)),
+                                                            1.0, ol, length(ol)))
+        push!(cols, stats_of(reshape(ol, nl, size(Pm, 2))))
     end
     P = isempty(cols) ? zeros(length(h), 0) : reduce(hcat, cols)
     sm = SimLev.SLib.dep_paths_sum(Matrix{Float64}(P), Vector{Float64}(h))

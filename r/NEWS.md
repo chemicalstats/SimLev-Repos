@@ -14,6 +14,25 @@ Recht um, gibt alle Ausgaben auf Deutsch aus und erzeugt alle 105 Fälle
 neu (siehe unten). Python 0.5.0 und Julia 0.5.0 sind zu allen Fällen
 bitgleich (seit 0.10.0 90; die 15 Fälle des entfernten Fondsmodus entfielen).
 
+## SimLev 1.8.6
+
+### Meldungen der Rechenarten nennen ihren Namen; Obergrenzen für die Zahl der Tests und die Achsenteilung
+
+- Lehnt eine Rechenart des Kerns ihre Eingaben ab, lautet die Meldung „<Name der Rechenart>: Abmessungen passen nicht“ (bis dahin „research_vec: Abmessungen passen nicht (op N)“; eine Funktion dieses Namens gibt es nicht mehr). Die Meldung zeigt einen Fehler im Paket an, nicht in den Eingaben; in der Risikosteuerung der Taktik heißt sie „tac_risk_vol: Abmessungen passen nicht“.
+- Der Kern begrenzt die Zahl der Tests in der p-Wert-Korrektur und im Sharpe-Haircut auf 10^8 (wie `sharpe_haircut()` für `n_tests` schon prüft), die Zahl der Beobachtungen im Haircut auf 2^53 und Markenzahl und Mindestzahl der Achsenteilung auf 2^31 − 1. Größere oder fehlende Werte sind ein interner Fehler; über die öffentlichen Funktionen waren sie nicht erreichbar. Keine Rechenänderung.
+
+### Behobene Fehler
+
+- Julia: Parallele Läufe von `planning_lumpsum_vs_dca()` teilen keine Variable mehr.
+
+### Intern
+
+- Alle Rechenarten, die bisher über einen gemeinsamen Verteiler liefen, liegen in den Köpfen ihrer Bereiche und haben eigene Bindungen mit benannten Argumenten in R, Python und Julia; die Hüllen rufen sie direkt.
+- Der Verteiler, seine Zugänge und seine Rahmenmeldungen sind entfernt.
+- Die Bindungen von Bootstrap und Portfolio liegen in eigenen Übersetzungseinheiten.
+- Der Sammelkopf `slc.h` ist in Köpfe der Bereiche aufgeteilt (Kontext und Fehlwerte, Zufallsgenerator und Ziehungen, Normalverteilung und Spezialfunktionen, Fensterkerne); er bleibt als öffentlicher Sammelkopf mit unverändertem Inhalt bestehen und wird im Paket nicht mehr eingebunden.
+- Die Werkzeuge für Kernkarte und Numerik arbeiten ohne Verteilerlogik; neue Tests decken Stichprobenmittel und Rangkorrelation ab.
+
 ## SimLev 1.8.5
 
 ### Geänderte Meldungen und Prüfungen

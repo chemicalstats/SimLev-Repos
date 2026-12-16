@@ -7,9 +7,7 @@ from . import _ext
 from . import _ext as _cext
 from . import _irn_warnung as _sw
 from . import _por_optimize_core as _core
-from ._gnu_signals_core import research_vec as _research_vec
 from ._ipr_pruefen import quiet_fp
-from ._pz_kon import _num39_1
 from ._pz_kon import _pow1m1
 from ._por_optimize import _COVS
 from ._por_optimize import _NAN
@@ -24,7 +22,7 @@ from ._r.rnum import _c64 as _c1
 
 __all__ = [
     "_col_means", "_opt_cov", "_qp_simplex", "_risk_parity", "_hrp", "_cdar_hist", "_cvar_hist", "proj_box_simplex",
-    "_hold_rows", "_num39", "_P39_2", "_cagr_q", "_pow1m", "_geo_ret", "_geo_ann", "_log1mr2"
+    "_hold_rows", "_x39", "_cagr_q", "_pow1m", "_geo_ret", "_geo_ann", "_log1mr2"
 ]
 
 
@@ -73,15 +71,17 @@ def _hrp(S):
 
 
 def _cdar_hist(r, alpha):
-    """``.cdar_hist``: CDaR der kumulierten, nicht aufgezinsten Rendite (seit 1.7.0 im Kern, research_vec op 27)."""
-    o = _research_vec(27, np.asarray(r, dtype=np.float64).ravel(), [float(alpha)], 2)
+    """``.cdar_hist``: CDaR der kumulierten, nicht aufgezinsten Rendite (seit 1.7.0 im Kern, por_cdar_hist)."""
+    o = np.empty(2)
+    _cext.por_cdar_hist(np.ascontiguousarray(np.asarray(r, dtype=np.float64).ravel()), float(alpha), o)
     _q_meldung(o[1])
     return float(o[0])
 
 
 def _cvar_hist(r, alpha):
-    """``.cvar_hist``: historischer CVaR (Verlust positiv; seit 1.7.0 im Kern, research_vec op 26)."""
-    o = _research_vec(26, np.asarray(r, dtype=np.float64).ravel(), [float(alpha)], 2)
+    """``.cvar_hist``: historischer CVaR (Verlust positiv; seit 1.7.0 im Kern, por_cvar_hist)."""
+    o = np.empty(2)
+    _cext.por_cvar_hist(np.ascontiguousarray(np.asarray(r, dtype=np.float64).ravel()), float(alpha), o)
     _q_meldung(o[1])
     return float(o[0])
 
@@ -103,23 +103,20 @@ def _hold_rows(n, rows, M):
 
 # Genauere Renditeformeln (seit 1.6.2; gleicher Ausdruck wie .cagr_q, .pow1m, .geo_ret, .geo_ann, .log1mr2
 # in r/R/sim_utils.R und im Kern): außerhalb der Bereiche, in denen die genaue Fassung dasselbe bedeutet, die bisherige Formel.
-# Seit 1.7.0 rechnet der Kern (core/slc_gnu_num.h über research_vec op 39) alle; die geometrische TER der Rückrechnung
-# elementweise in sl_backcast_prep.
-def _num39(welche, a, b=(), extra=0.0, nout=1):
-    x = np.ascontiguousarray(np.concatenate([np.atleast_1d(np.asarray(a, dtype=np.float64)).ravel(),
-                                             np.atleast_1d(np.asarray(b, dtype=np.float64)).ravel()]))
-    na = x.size - np.atleast_1d(np.asarray(b, dtype=np.float64)).size
-    out = np.empty(nout)
-    _cext.research_vec(39, x, np.array([float(welche), float(na), float(x.size - na), float(extra)]), out)
-    return out
-
-
-_P39_2 = np.array([2.0, 1.0, 1.0, 0.0])
+# Seit 1.7.0 rechnet der Kern (core/slc_gnu_num.h, Rechenarten gnu_pow1m bis gnu_near_eq, je Formel eine Bindung) alle; die geometrische TER der
+# Rückrechnung elementweise in sl_backcast_prep.
+def _x39(a, b=()):
+    """Feld x = (a, b) der Formeln und die Längen von a und b."""
+    av = np.atleast_1d(np.asarray(a, dtype=np.float64)).ravel()
+    bv = np.atleast_1d(np.asarray(b, dtype=np.float64)).ravel()
+    return np.ascontiguousarray(np.concatenate([av, bv])), float(av.size), float(bv.size)
 
 
 def _cagr_q(q, yrs):
     """``q^(1/yrs) - 1`` als ``expm1(log(q) / yrs)`` (q >= 0, yrs endlich und != 0)."""
-    return _num39_1(_P39_2, q, yrs)
+    out = np.empty(1)
+    _cext.gnu_cagr_q(np.array([q, yrs], dtype=np.float64), 1.0, 1.0, 0.0, out)
+    return float(out[0])
 
 
 def _pow1m(x, e):
@@ -129,17 +126,25 @@ def _pow1m(x, e):
 
 def _geo_ret(x):
     """``prod(1 + x) - 1`` als ``expm1(sum(log1p(x)))`` (kein NA, alle x >= -1)."""
-    return float(_num39(4, x)[0])
+    xv, na, nb = _x39(x)
+    out = np.empty(1)
+    _cext.gnu_geo_ret(xv, na, nb, 0.0, out)
+    return float(out[0])
 
 
 def _geo_ann(x, yrs):
     """``prod(1 + x)^(1/yrs) - 1`` als ``expm1(sum(log1p(x)) / yrs)`` (wie ``_geo_ret`` und ``_cagr_q``)."""
-    return float(_num39(5, x, extra=yrs)[0])
+    xv, na, nb = _x39(x)
+    out = np.empty(1)
+    _cext.gnu_geo_ann(xv, na, nb, float(yrs), out)
+    return float(out[0])
 
 
 def _log1mr2(r):
     """``log(1 - r^2)``: ``log1p(-r^2)`` für r^2 < 1/2, sonst ``log((1 - r)(1 + r))`` (höchstens 1,4 ulp)."""
-    o = _num39(3, r, nout=2)
+    xv, na, nb = _x39(r)
+    o = np.empty(2)
+    _cext.gnu_log1mr2(xv, na, nb, 0.0, o)
     if o[1] > 0:
         _sw.warn("NaNs produced", UserWarning, stacklevel=2)   # wie R's log
     return float(o[0])

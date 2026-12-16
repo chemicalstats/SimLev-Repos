@@ -95,16 +95,11 @@ def _sig_sma(x, n):
 
 def _sig_ema(x, n):
     """EMA der Signale (seit 1.6.6 von der ersten vorhandenen Zeile bis vor den nächsten fehlenden Wert, danach NA; mit
-    unendlichen Kursen wie ``_ema``; seit 1.7.0 im Kern, research_vec op 62 Art 0; R ``.sig_ema``)."""
+    unendlichen Kursen wie ``_ema``; seit 1.7.0 im Kern, ind_sig_ema; R ``.sig_ema``)."""
     x = np.asarray(_as_numeric(x), dtype=np.float64)
-    return _tsp_rv(0, x, [float(n), 0.0], x.size)
-
-
-def _tsp_rv(art, x, par, nout):
-    """Übrige Rechnungen von signals, tactical, planning und tax_tariff im Kern (seit 1.7.0, research_vec op 62; Arten
-    in ``core/slk_iba_verteiler.h``)."""
-    from ._gnu_signals_core import research_vec
-    return research_vec(62, np.asarray(x, dtype=np.float64).ravel(), [float(art)] + [float(p) for p in par], int(nout))
+    out = np.empty(x.size)
+    _ext.ind_sig_ema(np.ascontiguousarray(x.ravel()), float(n), 0.0, out)
+    return out
 
 
 class _SigEin(tuple):
@@ -241,9 +236,10 @@ def _sig_in_mask(fn, xv, tab, trading, data, column, mit_muster=False):
         # seit 1.7.0 ist eine Zeile ohne Kurs (NA, NaN) kein Handelstag (Regel "nur mit Wert"), mit Hinweis
         mask, cn, ppy = _ind_ind._mask(xv, _ind_ind._filled(data, column, day), day, _ind_gnu._MASK["auto"], _ind_gnu._HANDEL["wert"])
         # seit 1.6.6 Hinweis bei auffällig vielen Werktagen mit unverändertem Kurs (ruhige Reihe; Ergebnis unverändert)
-        # seit 1.7.0 Werktage und Bedingung im Kern (research_vec op 62 Art 1); nur für eine Spalte ohne Rolle
+        # seit 1.7.0 Werktage und Bedingung im Kern (gnu_werktage); nur für eine Spalte ohne Rolle
         k = cn[2]
-        h = _tsp_rv(1, day, [0, k, 0, 0], 3)
+        h = np.empty(3)
+        _ext.gnu_werktage(np.ascontiguousarray(np.asarray(day, dtype=np.float64).ravel()), 0.0, float(k), 0.0, 0.0, h)
         if h[0] == 1 and _rolle(data, column) is None:
             _message(chk_msg("bs.hinweis_ruhig", fn, column, k, int(h[1])))
         if cn[5] > 0:
@@ -255,8 +251,9 @@ def _sig_in_mask(fn, xv, tab, trading, data, column, mit_muster=False):
             chk_stop("i1a.trading", fn)
         return (t, _NAN, None) if mit_muster else (t, _NAN)
     _, cn, _ = _ind_ind._mask(xv, None, None, _ind_gnu._MASK["vektor"])
-    # seit 1.7.0 Bedingung im Kern (research_vec op 62 Art 1)
-    h = _tsp_rv(1, [], [1, 0, cn[3], cn[4]], 3)
+    # seit 1.7.0 Bedingung im Kern (gnu_werktage)
+    h = np.empty(3)
+    _ext.gnu_werktage(np.zeros(0), 1.0, 0.0, float(cn[3]), float(cn[4]), h)
     if h[0] == 1:
         _message(chk_msg("i1a.hinweis_muster", fn, cn[3], cn[4]))
     # muster: Wochenendmuster erkannt (True), sicher keins (False, ab 4 Wochen), sonst None

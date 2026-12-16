@@ -71,17 +71,14 @@ _sig_sma(x, n) = _sig_kern_ma(convert(Vector{Float64}, DP._as_numeric(x)), n, fa
 
 """
 EMA der Signale (seit 1.6.6 von der ersten vorhandenen Zeile bis vor den nächsten fehlenden Wert, danach NA; mit
-unendlichen Kursen wie `_ema`; seit 1.7.0 im Kern, research_vec op 62 Art 0; R `.sig_ema`).
+unendlichen Kursen wie `_ema`; seit 1.7.0 im Kern, ind_sig_ema; R `.sig_ema`).
 """
 function _sig_ema(x, n)
     x = convert(Vector{Float64}, DP._as_numeric(x))
-    return _tsp_rv(0, x, Float64[Float64(n), 0], length(x))
+    xv = Float64[Float64(v) for v in x]; out = Vector{Float64}(undef, length(x))
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ind_sig_ema(xv, length(xv), Float64(n), 0.0, out, length(out)))
+    return out
 end
-
-"""Übrige Rechnungen von signals, tactical, planning und tax_tariff im Kern (seit 1.7.0, research_vec op 62; Arten in
-`core/slk_iba_verteiler.h`)."""
-_tsp_rv(art, x, par, nout) = SC.research_vec(62, Float64[Float64(v) for v in x], Float64[art; Float64[Float64(p) for p in par]],
-                                             nout)
 
 """
 Eingabe der Signale (seit 1.6.6; R `.sig_in_head`): Vektor `x` oder Tabelle `data` mit Spalte
@@ -189,9 +186,10 @@ function _sig_in_mask(fn, xv, tab, trading, data, column; mit_muster::Bool = fal
         # seit 1.7.0 ist eine Zeile ohne Kurs (NA, NaN) kein Handelstag (Regel "nur mit Wert"), mit Hinweis
         mask, cn, ppy = IN._mask(xv, IN._filled(data, col, day), day, IN._MASK["auto"], IN._HANDEL["wert"])
         # seit 1.6.6 Hinweis bei auffällig vielen Werktagen mit unverändertem Kurs (ruhige Reihe; Ergebnis unverändert)
-        # seit 1.7.0 Werktage und Bedingung im Kern (research_vec op 62 Art 1); nur für eine Spalte ohne Rolle
+        # seit 1.7.0 Werktage und Bedingung im Kern (gnu_werktage); nur für eine Spalte ohne Rolle
         k = cn[3]
-        h = _tsp_rv(1, day, Float64[0, k, 0, 0], 3)
+        dv = Float64[Float64(v) for v in day]; h = Vector{Float64}(undef, 3)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_gnu_werktage(dv, length(dv), 0.0, Float64(k), 0.0, 0.0, h, length(h)))
         (h[1] == 1 && DP._rolle(data, col) === nothing) &&
             DP.message(SimLev.chk_msg("bs.hinweis_ruhig", fn, col, k, Int(h[2])))
         cn[6] > 0 && DP.message(SimLev.chk_msg("i1a.hinweis_ohne_kurs", fn, col, cn[6]))
@@ -205,8 +203,10 @@ function _sig_in_mask(fn, xv, tab, trading, data, column; mit_muster::Bool = fal
         return mit_muster ? (tt, NaN, nothing) : (tt, NaN)
     end
     _, cn, _ = IN._mask(xv, nothing, nothing, IN._MASK["vektor"])
-    # seit 1.7.0 Bedingung im Kern (research_vec op 62 Art 1)
-    h = _tsp_rv(1, Float64[], Float64[1, 0, cn[4], cn[5]], 3)
+    # seit 1.7.0 Bedingung im Kern (gnu_werktage)
+    h = Vector{Float64}(undef, 3)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_gnu_werktage(Float64[], 0, 1.0, 0.0, Float64(cn[4]), Float64(cn[5]), h,
+                                                         length(h)))
     h[1] == 1 && DP.message(SimLev.chk_msg("i1a.hinweis_muster", fn, cn[4], cn[5]))
     # muster: Wochenendmuster erkannt (true), sicher keins (false, ab 4 Wochen), sonst nothing
     return mit_muster ? (nothing, NaN, isnan(h[3]) ? nothing : h[3] == 1) : (nothing, NaN)

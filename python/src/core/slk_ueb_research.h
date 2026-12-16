@@ -3,8 +3,8 @@
 // Rechnung ohne R, Python und Julia.
 //
 // GEMEINSAME QUELLE FUER R, PYTHON UND JULIA: R ruft die Kerne ueber die
-// .Call-Huellen in r/src/b_iba.cpp und r/src/b_ueb.cpp auf (sie wandeln nur die R-Objekte um),
-// Python ueber das Erweiterungsmodul simlev._ext (python/src/_ext_iba.cpp und python/src/_ext_ueb.cpp).
+// .Call-Huellen in r/src/b_ueb.cpp und r/src/b_ueb_research.cpp auf (sie wandeln nur die
+// R-Objekte um), Python ueber das Erweiterungsmodul simlev._ext (python/src/_ext_ueb.cpp und python/src/_ext_ueb_research.cpp).
 // Kanonisch in core/; R und Python bauen aus
 // Byte-fuer-Byte-Kopien in r/src/ bzw. python/src/core/ (core/sync.py
 // --write/--check); Aenderungen nur in core/ vornehmen und danach kopieren.
@@ -27,7 +27,8 @@
 //   wf_windows, wf_series  (seit 1.7.0) Fenster, Reihen und Zusammenfassung von overfit_walk_forward
 //
 // Inhalt:     near_eq, rv_ofps_mean_lgl, rv_op_14, rv_op_15, rv_op_16, rv_op_17, rv_op_21, rv_op_22, rv_op_54,
-//             rv_op_35.
+//             rv_op_35; Rechenarten rv_dash_14, rv_da_9, rv_optat_2, rv_ofps_0 bis
+//             rv_ofps_4, rv_ofps_5_6 (Art 5 und 6), rv_ofps_11.
 #ifndef SLK_UEB_RESEARCH_H
 #define SLK_UEB_RESEARCH_H
 
@@ -37,6 +38,7 @@
 // und Julia (julia/deps/build.jl) uebersetzen damit und setzen SIMLEV_FP_CONTRACT_BY_FLAG.
 
 #include "slk_iho_core.h"
+#include "slc_gsp_special.h"
 #include "slc_gkx_internal.h"
 #include "slk_gnu_la.h"
 #include "slc_gel_rbase.h"
@@ -127,7 +129,7 @@ static inline int64_t ueb_par_i64_(const char* fn, const char* arg, double x, do
 // ~1e146, der Punkt wurde in jeder solchen Aufteilung gewaehlt). Bei "geometric" traegt c1 die Zahl der
 // Totalverluste (Rendite <= -1; sl dann ohne diese Perioden); eine Haelfte mit Totalverlust hat die Kennzahl -1 (bis
 // 1.6.4 -Inf - (-Inf) = NaN in allen Aufteilungen).
-// Seit 1.7.0 die eine Kennzahlfunktion auch fuer .of_metric/.of_col_metric (research_vec op 16; "geometric" dort mit
+// Seit 1.7.0 die eine Kennzahlfunktion auch fuer .of_metric/.of_col_metric (ueb_col_metric, ueb_of_metric; "geometric" dort mit
 // c1 = 0, also expm1(sl / n)).
 static inline double pbo_metric(double n, double s1, double s2, double sdn, double sl, double c1, int metric) {
   const double m = s1 / n, na = SIMLEV_NA;
@@ -264,7 +266,7 @@ static void pbo_cscv(int S, int N, int64_t C, int64_t n_B, const double* B, int6
 
 // ---------------------------------------------------------------------------
 // Seit 1.6.5: Hilfskerne fuer sharpe_deflated und sharpe_haircut (bis 1.6.6 auch fuer die Volatilitaetssteuerung der
-// Taktik); ein gemeinsamer Einstieg research_vec(op, x, par, out) fuer alle drei Sprachen
+// Taktik); je Rechenart eine Bindung in allen drei Sprachen
 // ---------------------------------------------------------------------------
 
 // Erwartetes Maximum von N unabhaengigen Standardnormalverteilten fuer reelles N >= 1:
@@ -301,8 +303,7 @@ static double exp_max_normal(double N) {
   return s > 0 ? (double) s : 0.0;
 }
 
-// Risikozustand der Volatilitaetssteuerung, expandierender Median und Drawdown-Polster (bis 1.6.6 hier, research_vec
-// op 3 bis 5) seit 1.7.0 in core/slc_tak_tac.cpp (sl_tac_risk_vol, sl_tac_exposure_tv).
+// Risikozustand der Volatilitaetssteuerung, expandierender Median und Drawdown-Polster (bis 1.6.6 hier, op 3 bis 5) seit 1.7.0 in core/slc_tak_tac.cpp (sl_tac_risk_vol, sl_tac_exposure_tv).
 
 // Logarithmus des unteren Endes P(T <= -t) der t-Verteilung (nu Freiheitsgrade; nu > 1e20 oder Inf: Normalverteilung)
 // fuer grosse t > 0, wo pt/pnorm unterlaufen: log P = lnc + L0(t) + log I(t) mit der
@@ -622,7 +623,7 @@ static double spa_kernel_var_lin(int64_t T, const double* xc, const double* pw, 
 }
 
 // ---------------------------------------------------------------------------
-// Seit 1.7.0: Statistik-Helfer der Sprachen (research_vec ops 11, 12, 14–22 und 39; bis 1.6.6 rechnete jede Sprache
+// Seit 1.7.0: Statistik-Helfer der Sprachen (ind_sa_lrv, ind_hac_cov, ueb_sharpe_psr, ueb_sharpe_min_track, ueb_col_metric, ueb_of_metric, ueb_col_sd, por_p_adjust, por_rank_tol, ueb_sharpe_deflated, ueb_sharpe_haircut, gnu_pow1m, gnu_cagr_q, gnu_log1mr2, gnu_geo_ret, gnu_geo_ann, gnu_near_eq; bis 1.6.6 rechnete jede Sprache
 // sie selbst: R ind_analysis_tests.R, ueb_overfitting.R, sim_utils.R, stu_sensitivity.R; Python und Julia gleichnamig). Die Rechenfolge
 // ist die des R-Rumpfs von 1.6.6 mit denselben Bausteinen (sl_r_sum, sl_r_mean, sl_r_var, sl_r_colsums, sl_r_pow,
 // sl_crossprod, sl_r_order, sl_r_cummax/-min, sl_r_cov, sl_pnorm, sl_qnorm, sl_pt, sl_qt); fehlende Werte nach
@@ -1471,7 +1472,7 @@ static bool wf_series(int64_t n, int64_t N, int64_t n_R, const double* R, int64_
   return true;
 }
 
-// Blocksummen von overfit_pbo (research_vec op 54): R T x N (auf bl S Zeilen gekuerzt, endlich), S Bloecke zu bl = T / S
+// Blocksummen von overfit_pbo (ueb_pbo_blocks): R T x N (auf bl S Zeilen gekuerzt, endlich), S Bloecke zu bl = T / S
 // Zeilen; Rc = R - colMeans(R), tl = R <= -1, Lg = log1p(R) mit 0 bei tl; B = rowsum je Block (double in Zeilenfolge
 // ab 0.0 wie base::rowsum) von R, Rc^2, pmin(R, 0)^2, Lg und tl (geometric) bzw. Rc; T = colSums(B) (sl_r_colsums).
 // out 5 S N (B1, B2, Bd, Bl, Bc je S x N) + 5 N (T1 .. Tc).
@@ -1503,10 +1504,10 @@ static double rv_ofps_mean_lgl(const std::vector<int64_t>& b) {
   return sl_r_mean_int((int64_t) b.size(), b.empty() ? nullptr : b.data());
 }
 
-// Zweige des Verteilers research_vec (je Zweig eine Funktion, Name nach der ersten Operationsnummer; Zweige mit
-// mehreren Nummern erhalten op). Eingaben und Rueckgabe wie research_vec; Beschreibung der Operationen dort.
+// Rechenarten des Bereichs (je op eine Funktion rv_op_<n>, Name nach der ersten Operationsnummer; mit mehreren
+// Nummern erhaelt sie op): Belegung von x, par und out in core/README.md; false, wenn die Rechnung scheitert.
 
-// research_vec op 14
+// op 14 (ueb_sharpe_psr; Belegung in core/README.md)
 static inline bool rv_op_14(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
   const char* fn = "rv_op_14";
   rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, 2);
@@ -1518,7 +1519,7 @@ static inline bool rv_op_14(int64_t nx, const double* x, int64_t np, const doubl
   return true;
 }
 
-// research_vec op 15
+// op 15 (ueb_sharpe_min_track; Belegung in core/README.md)
 static inline bool rv_op_15(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
   const char* fn = "rv_op_15";
   rv_len_(fn, "par", np, 4); rv_len_(fn, "out", nout, 7);
@@ -1539,8 +1540,8 @@ static inline bool rv_op_15(int64_t nx, const double* x, int64_t np, const doubl
   return true;
 }
 
-// research_vec op 16
-static inline bool rv_op_16(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 16 (ueb_col_metric, ueb_of_metric; Belegung in core/README.md)
+static inline bool rv_op_16(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_16";
   rv_lmin_(fn, "par", np, 1);
   if (par[0] == 0) {
@@ -1582,8 +1583,8 @@ static inline bool rv_op_16(int64_t nx, const double* x, int64_t np, const doubl
   return true;
 }
 
-// research_vec op 17
-static inline bool rv_op_17(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 17 (ueb_col_sd; Belegung in core/README.md)
+static inline bool rv_op_17(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_17";
   rv_len_(fn, "par", np, 2);
   const int64_t n = rv_i64_(fn, par, 0, 0, RV_N_MAX), N = rv_i64_(fn, par, 1, 0, RV_N_MAX);
@@ -1595,7 +1596,7 @@ static inline bool rv_op_17(int64_t nx, const double* x, int64_t np, const doubl
   return true;
 }
 
-// research_vec op 21
+// op 21 (ueb_sharpe_deflated; Belegung in core/README.md)
 static inline bool rv_op_21(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
   const char* fn = "rv_op_21";
   rv_len_(fn, "par", np, 10); rv_len_(fn, "out", nout, 11);
@@ -1609,19 +1610,20 @@ static inline bool rv_op_21(int64_t nx, const double* x, int64_t np, const doubl
   return true;
 }
 
-// research_vec op 22
+// op 22 (ueb_sharpe_haircut; Belegung in core/README.md)
 static inline bool rv_op_22(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
   const char* fn = "rv_op_22";
   rv_len_(fn, "par", np, 5); rv_len_(fn, "out", nout, rv_n(13) * nx);
-  rv_par_(fn, par, 0, par[0] >= 1, "[1, Inf)"); rv_par_(fn, par, 1, par[1] > 0, "(0, Inf)");
+  rv_par_(fn, par, 0, par[0] >= 1 && par[0] <= RV_N_MAX, "[1, 2^53]"); rv_par_(fn, par, 1, par[1] > 0, "(0, Inf)");
+  rv_par_(fn, par, 2, par[2] <= RV_TESTS_MAX, "(-Inf, 1e8]");             // Zahl der Tests: Laufzeit der harmonischen Summe
   if (par[4] == 0) return rv_haircut(nx, x, par[0], par[1], par[2], par[3] != 0, out, cx);
   std::vector<double> sr((size_t) nx); const double sp = std::sqrt(par[1]);
   for (int64_t i = 0; i < nx; ++i) sr[(size_t) i] = x[i] / sp;            // Sharpe Ratios p. a. -> je Periode
   return rv_haircut(nx, sr.data(), par[0], par[1], par[2], par[3] != 0, out, cx);
 }
 
-// research_vec op 54: Blocksummen von overfit_pbo
-static inline bool rv_op_54(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 54 (ueb_pbo_blocks; Belegung in core/README.md): Blocksummen von overfit_pbo
+static inline bool rv_op_54(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_54";
   rv_len_(fn, "par", np, 4);
   const int64_t T = rv_i64_(fn, par, 0, 1, RV_N_MAX), N = rv_i64_(fn, par, 1, 1, RV_N_MAX);
@@ -1632,14 +1634,199 @@ static inline bool rv_op_54(int64_t nx, const double* x, int64_t np, const doubl
   return pbo_blocks(T, N, S, metric, x, out);
 }
 
-// research_vec op 35
-static inline bool rv_op_35(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 35 (ueb_param_plateau; Belegung in core/README.md)
+static inline bool rv_op_35(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_35";
   rv_len_(fn, "par", np, 6);
   const int64_t n = rv_i64_(fn, par, 0, 0, RV_N_MAX), m = rv_i64_(fn, par, 1, 0, RV_N_MAX);
   rv_len_(fn, "x", nx, n + (n + 1) + m); rv_len_(fn, "out", nout, 4 * n + 1);
   rv_par_(fn, par, 4, par[4] == 0 || par[4] == 1, "{0, 1}"); rv_par_(fn, par, 5, par[5] == 0 || par[5] == 1, "{0, 1}");
   return rv_ps_plateau(n, x, x + n, x + 2 * n + 1, m, par[2] != 0, par[3] != 0, out, (int) par[4], (int) par[5]);
+}
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (Aufruf ueber die Bindungen je Rechenart): par[] in der
+// Belegung aus core/README.md, die Bindung legt es mit ihren benannten Argumenten an.
+// ---------------------------------------------------------------------------
+
+// op 55 Art 14 (rv_dash; ueb_best_line): Zeile der Linie beim besten Wert (Hebeltabelle)
+static inline bool rv_dash_14(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_dash";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 14);
+  // seit 1.7.0: par = (14, n, Richtung 0 größer besser / 1 kleiner besser / 2 ohne); out 1: erste Zeile mit dem
+  // größten bzw. kleinsten Wert (1-basiert; NaN zählt nicht), 0 ohne Richtung oder ohne Wert
+  rv_len_(fn, "par", np, 3);
+  const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+  const int r = rv_int_(fn, par, 2, 0, 2);
+  rv_len_(fn, "x", nx, n); rv_len_(fn, "out", nout, 1);
+  int64_t best = -1;
+  if (r != 2)
+    for (int64_t i = 0; i < n; ++i) {
+      if (std::isnan(x[i])) continue;
+      if (best < 0 || (r == 0 ? x[i] > x[best] : x[i] < x[best])) best = i;
+    }
+  out[0] = (double) (best + 1);
+  return true;
+}
+
+// op 59 Art 9 (rv_da; ueb_ratio_m1): v[-1] / v[-n] - 1
+static inline bool rv_da_9(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_da";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 10);
+  rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx > 0 ? nx - 1 : 0);
+  for (int64_t i = 0; i + 1 < nx; ++i) out[i] = x[i + 1] / x[i] - 1;
+  return true;
+}
+
+// op 60 Art 2 (rv_optat; ueb_ppy_dates): ppy aus den Daten: (nr - 1) / Spanne in Jahren
+static inline bool rv_optat_2(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_optat";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 7);
+  rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 1);
+  const double lo = rv_dep_rminmax(nx, x, false), hi = rv_dep_rminmax(nx, x, true);
+  out[0] = (par[1] - 1) / ((hi - lo) / 365.25);
+  return true;
+}
+
+// op 61 Art 0 (rv_ofps; ueb_finite_cols): Spalten mit mindestens einem endlichen Wert
+static inline bool rv_ofps_0(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_ofps";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 13);
+  rv_len_(fn, "par", np, 3);
+  const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX), N = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, rv_n(n) * N); rv_len_(fn, "out", nout, N + 1);
+  int64_t m = 0;
+  for (int64_t q = 0; q < nout; ++q) out[q] = 0;
+  for (int64_t j = 0; j < N; ++j) {
+    bool fin = false;
+    for (int64_t i = 0; i < n && !fin; ++i) fin = std::isfinite(x[i + n * j]);
+    if (fin) out[1 + m++] = (double) (j + 1);
+  }
+  out[0] = (double) m;
+  return true;
+}
+
+// op 61 Art 1 (rv_ofps; ueb_excess): R - risk_free / 100 / ppy
+static inline bool rv_ofps_1(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_ofps";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 13);
+  rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, nx);
+  const double rf = par[1] / 100 / par[2];
+  for (int64_t i = 0; i < nx; ++i) out[i] = x[i] - rf;
+  return true;
+}
+
+// op 61 Art 2 (rv_ofps; ueb_pbo_stats): overfit_pbo: Regression ja/nein, NA, pbo, prob_loss
+static inline bool rv_ofps_2(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_ofps";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 13);
+  rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 4);
+  const int64_t C = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, 3 * C);
+  const double* lam = x; const double* isb = x + C; const double* oosb = x + 2 * C;
+  int64_t nok = 0, nbad = 0;
+  std::vector<int64_t> le, lo;
+  for (int64_t c = 0; c < C; ++c) {
+    if (isb[c] == isb[c] && oosb[c] == oosb[c]) ++nok;
+    if (lam[c] != lam[c]) { ++nbad; continue; }
+    le.push_back(lam[c] <= 0 ? 1 : 0);
+    if (oosb[c] == oosb[c]) lo.push_back(oosb[c] < 0 ? 1 : 0);
+  }
+  out[0] = nok >= 2 ? 1.0 : 0.0;
+  out[1] = (double) nbad;
+  out[2] = le.empty() ? SIMLEV_NA : rv_ofps_mean_lgl(le);
+  out[3] = lo.empty() ? SIMLEV_NA : rv_ofps_mean_lgl(lo);
+  return true;
+}
+
+// op 61 Art 3 (rv_ofps; ueb_pbo_print): Druck von overfit_pbo
+static inline bool rv_ofps_3(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_ofps";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 13);
+  rv_len_(fn, "par", np, 5); rv_len_(fn, "out", nout, 3);
+  const int64_t nl = rv_i64_(fn, par, 1, 0, RV_N_MAX), nb = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, nl + 2 * nb);
+  const double pb = par[3];
+  out[0] = std::sqrt(pb * (1 - pb) / par[4]);
+  if (sl_r_median(nl, x, 1, 0, out + 1) == SL_ENOMEM) return false;
+  const double* ob = x + nl; const double* om = ob + nb;
+  std::vector<int64_t> b;
+  for (int64_t i = 0; i < nb; ++i)
+    if (ob[i] == ob[i] && om[i] == om[i]) b.push_back(ob[i] > om[i] ? 1 : 0);
+  out[2] = rv_ofps_mean_lgl(b);
+  return true;
+}
+
+// op 61 Art 4 (rv_ofps; ueb_logit_hist): Histogramm der Logits (Grafik)
+static inline bool rv_ofps_4(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_ofps";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 13);
+  rv_len_(fn, "par", np, 2);
+  const int64_t nb = rv_i64_(fn, par, 1, 1, RV_N_MAX);
+  rv_len_(fn, "out", nout, 4 + nb);
+  double lo = -1.0, hi = 1.0;
+  if (nx > 0) {
+    lo = hi = x[0];
+    for (int64_t i = 1; i < nx; ++i) { if (x[i] < lo) lo = x[i]; if (x[i] > hi) hi = x[i]; }
+  }
+  if (lo == hi) { lo -= 0.5; hi += 0.5; }
+  const double bw = (hi - lo) / (double) nb;
+  double* cnt = out + 4;
+  for (int64_t k = 0; k < nb; ++k) cnt[k] = 0;
+  for (int64_t i = 0; i < nx; ++i) {
+    double f = std::floor((x[i] - lo) / bw);
+    int64_t k = f < 0 ? 0 : f > (double) (nb - 1) ? nb - 1 : (int64_t) f;
+    cnt[k] += 1;
+  }
+  double mx = 0;
+  for (int64_t k = 0; k < nb; ++k) if (cnt[k] > mx) mx = cnt[k];
+  out[0] = lo; out[1] = hi; out[2] = bw; out[3] = mx > 1 ? mx : 1.0;
+  return true;
+}
+
+// op 61 Art 5, 6 (rv_ofps; ueb_sort, ueb_order): sort() bzw. order(v, decreasing, na.last)
+static inline bool rv_ofps_5_6(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_ofps";
+  rv_lmin_(fn, "par", np, 1);
+  const int art = rv_int_(fn, par, 0, 0, 13);
+  const bool srt = art == 5;
+  rv_len_(fn, "par", np, srt ? 1 : 3); rv_len_(fn, "out", nout, srt ? nx : nx + 2);
+  const int dec = srt ? 0 : (par[1] != 0 ? 1 : 0);
+  const int nal = srt ? -1 : rv_int_(fn, par, 2, -1, 1);
+  std::vector<int64_t> o((size_t) (nx > 0 ? nx : 1));
+  int64_t m = 0;
+  if (nx > 0 && slc_r_order(nx, 1, x, &dec, nal, o.data(), &m) != 0) return false;
+  if (srt) {
+    if (m != nx) return false;                                // sort(): nur ohne NA
+    for (int64_t i = 0; i < nx; ++i) out[i] = x[o[i] - 1];
+    return true;
+  }
+  int64_t k = 0;
+  for (int64_t i = 0; i < nx; ++i) if (x[i] == x[i]) ++k;
+  for (int64_t q = 0; q < nout; ++q) out[q] = 0;
+  out[0] = (double) m; out[1] = (double) k;
+  for (int64_t i = 0; i < m; ++i) out[2 + i] = (double) o[i];
+  return true;
+}
+
+// op 61 Art 11 (rv_ofps; ueb_dsr_rho): sharpe_deflated: rho fehlt bzw. rho < 0
+static inline bool rv_ofps_11(int64_t nx, const double* /* x */, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_ofps";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 13);
+  rv_len_(fn, "par", np, 2); rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 2);
+  const double rho = par[1];
+  out[0] = rho != rho ? 1.0 : 0.0;
+  out[1] = rho < 0 ? 1.0 : 0.0;
+  return true;
 }
 }  // namespace
 

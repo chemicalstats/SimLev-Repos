@@ -36,6 +36,7 @@
  * Prüforakel: Momente, KS- und Chi-Quadrat-Tests.
  */
 #include "slc_gkx_internal.h"
+#include "slc_gzu_rng.h"
 #include "slk_gnu_la.h"
 
 #include <stdlib.h>

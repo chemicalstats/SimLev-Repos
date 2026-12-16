@@ -99,9 +99,9 @@ Schicht	julia/src/boo_slib_prep.jl:SLib.boot_path	H julia/src/boo_slib_prep.jl:S
 Schicht	julia/src/boo_slib_prep.jl:SLib.boot_path_src	H julia/src/boo_slib_prep.jl:SLib._bp_check
 Schicht	julia/src/ent_slib_wd.jl:SLib.wd_draw_horizon	H julia/src/gzu_slib.jl:SLib._count
 Schicht	julia/src/ent_slib_wd.jl:SLib.wd_draw_horizon	H julia/src/gzu_slib.jl:SLib._draw
+Schicht	julia/src/gla_slib_linalg.jl:SLib.lsfit	H julia/src/gfe_cabi.jl:CAbi.check
 Schicht	julia/src/gla_slib_linalg.jl:SLib.lsfit	H julia/src/gla_slib_linalg.jl:SLib._la_mat
 Schicht	julia/src/gla_slib_linalg.jl:SLib.lsfit	H julia/src/gla_slib_linalg.jl:SLib._la_vec
-Schicht	julia/src/gla_slib_linalg.jl:SLib.lsfit	H julia/src/gla_slib_linalg.jl:SLib.bcs_rv
 Schicht	julia/src/gla_slib_linalg.jl:SLib.matmul	H julia/src/gla_slib_linalg.jl:SLib._la_ismat
 Schicht	julia/src/gla_slib_linalg.jl:SLib.matmul	H julia/src/gla_slib_linalg.jl:SLib._la_mat
 Schicht	julia/src/gla_slib_linalg.jl:SLib.matmul	H julia/src/gla_slib_linalg.jl:SLib._la_vec
@@ -109,8 +109,8 @@ Schicht	julia/src/gla_slib_linalg.jl:SLib.matmul	H julia/src/gla_slib_linalg.jl:
 Schicht	julia/src/gla_slib_linalg.jl:SLib.smspline_fit	H julia/src/gla_slib_linalg.jl:SLib._la_vec
 Schicht	julia/src/gla_slib_linalg.jl:SLib.smspline_predict	H julia/src/gla_slib_linalg.jl:SLib._la_vec
 Schicht	julia/src/gmo_slib_linalg.jl:SLib.bw_silverman	H julia/src/gla_slib_linalg.jl:SLib._la_vec
+Schicht	julia/src/gmo_slib_linalg.jl:SLib.kde	H julia/src/gfe_cabi.jl:CAbi.check
 Schicht	julia/src/gmo_slib_linalg.jl:SLib.kde	H julia/src/gla_slib_linalg.jl:SLib._la_vec
-Schicht	julia/src/gmo_slib_linalg.jl:SLib.kde	H julia/src/gla_slib_linalg.jl:SLib.bcs_rv
 Schicht	julia/src/gmo_slib_linalg.jl:SLib.kde	H julia/src/ipr_pruefen.jl:chk_stop
 Schicht	julia/src/gmo_slib_models.jl:SLib.fit_garch11	H julia/src/gnu_bootstrap.jl:Bootstrap._message
 Schicht	julia/src/gmo_slib_models.jl:SLib.fit_garch11	H julia/src/gnu_slib.jl:SLib._fv

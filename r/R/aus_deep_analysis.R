@@ -92,11 +92,11 @@
   # seit 1.6.5: benannter Vektor (Datumsnamen) ist auch mit Laenge 1 ein Preisindex (wie Julia)
   sk <- is.numeric(inflation) && length(inflation) == 1L && is.null(names(inflation))
   cpi <- if (sk) numeric(0) else .cpi_level(inflation, data.frame(date = s$date), s$date, "inflation")
-  # seit 1.7.0 im Kern (research_vec op 59 Art 0): Faktor (1 + inflation / 100)^(Tage / 365.25) bzw. Preisindex /
+  # seit 1.7.0 im Kern (aus_da_deflate): Faktor (1 + inflation / 100)^(Tage / 365.25) bzw. Preisindex /
   # erster Stand, Wert, Depotwert und Zahlungen in Kaufkraft des Startdatums; NA im Preisindex mit erster Zeile mit Wert
   n <- length(s$date); nw <- length(s$worth); nf <- length(s$flows)
-  z <- .da_rv(0, c(as.numeric(s$date), cpi, s$value, s$worth, s$flows), c(n, length(cpi), nw, nf, if (sk) inflation else 0),
-              2 + 2 * n + nw + nf)
+  z <- .Call(C_aus_da_deflate, as.double(c(as.numeric(s$date), cpi, s$value, s$worth, s$flows)), n, length(cpi), nw, nf,
+             if (sk) inflation else 0, 2 + 2 * n + nw + nf)
   if (z[1] == 1) stop(chk_msg("m.da_deflate", format(s$date[if (z[2] > 0) z[2] else NA_integer_]), s$name, format(s$date[1])))
   s$defl <- z[2L + seq_len(n)]                               # fuer den realen risikolosen Zins
   s$value <- z[2L + n + seq_len(n)]
@@ -128,11 +128,11 @@
   if (is.null(s$worth)) return(NA_real_)
   n <- length(s$worth); if (n < 2L) return(NA_real_)
   start <- if (length(s$start_gross)) s$start_gross else s$worth[1]   # Start brutto wie cagr der Engine
-  # seit 1.7.0 im Kern (research_vec op 59 Art 1): Jahre seit Beginn (Kalendertage / 365,25), Zahlungen nach dem
+  # seit 1.7.0 im Kern (aus_da_mwrr): Jahre seit Beginn (Kalendertage / 365,25), Zahlungen nach dem
   # Starttag (NA wie 0); ohne sie .cagr_q(Endwert / start, horizon), wenn start > 0, horizon > 0 und Endwert >= 0 (eine
   # fehlende Angabe: seit 1.7.0 Paketmeldung mwrr_na), sonst die Eingaben von .xirr_rate
   fl <- as.numeric(s$flows)
-  z <- .da_rv(1, c(as.numeric(s$date), s$worth, fl), c(n, length(fl), start), 5L + 2L * n)
+  z <- .Call(C_aus_da_mwrr, as.double(c(as.numeric(s$date), s$worth, fl)), n, length(fl), start, 5L + 2L * n)
   if (z[1] == 3) chk_stop("mwrr_na")
   if (z[1] < 2) return(z[2])
   m <- z[5]
@@ -187,7 +187,8 @@
     stats::setNames(v[, 4L], sprintf("cvar_monthly_%g", 100 * var_levels)))
   tr <- if (!is.null(s$result)) s$result$tax_report else NULL
   c(out, taxes = if (!is.null(s$result)) tr$total_taxes_paid %||% 0 else NA_real_,   # Kaeufe und Verkaeufe seit 1.7.0 im Kern
-    trades_per_year = if (!is.null(s$result)) .da_rv(2, c(s$result$buys, s$result$sells), length(s$result$buys), 1)
+    trades_per_year = if (!is.null(s$result)) .Call(C_aus_da_trades, as.double(c(s$result$buys, s$result$sells)),
+                                                    length(s$result$buys), 1)
                       else NA_real_)
 }
 
@@ -547,8 +548,9 @@ result_analysis <- function(x, benchmark = NULL, risk_free = 0, rolling_years = 
   annual <- vapply(monthly, function(M) unname(M[, "Year"])[match(yrs_all, rownames(M))], numeric(length(yrs_all)))
   if (!is.matrix(annual)) annual <- matrix(annual, ncol = length(ser))
   dimnames(annual) <- list(yrs_all, names(ser))
-  # colMeans(M[, 1:12], na.rm = TRUE) seit 1.7.0 im Kern (research_vec op 59 Art 3)
-  seasonality <- vapply(monthly, function(M) stats::setNames(.da_rv(3, M[, 1:12], nrow(M), 12), colnames(M)[1:12]),
+  # colMeans(M[, 1:12], na.rm = TRUE) seit 1.7.0 im Kern (aus_season_means)
+  seasonality <- vapply(monthly, function(M) stats::setNames(.Call(C_aus_season_means, as.double(M[, 1:12]), nrow(M), 12),
+                                                             colnames(M)[1:12]),
                         numeric(12))
   dds <- lapply(ser, function(s) .da_drawdowns(s$date, s$value, top_drawdowns))
   rolling <- lapply(ser, function(s) .da_rolling(s, if (!is.null(bser) && !identical(s, bser)) bser else NULL,
@@ -710,7 +712,7 @@ plot.SimLevAnalysis <- function(x, type = c("overview", "growth", "drawdown", "r
     graphics::legend("topleft", legend = nms, col = cols, lwd = 1.5, bty = "n", cex = 0.85)
   }
   p_dd <- function() {
-    dd <- lapply(x$series, function(s) 100 * .da_rv(4, s$value, numeric(0), length(s$value)))   # Kern (op 59 Art 4)
+    dd <- lapply(x$series, function(s) 100 * .Call(C_aus_dd_line, as.double(s$value), length(s$value)))   # Kern (aus_dd_line)
     plot(range(do.call(c, lapply(x$series, `[[`, "date"))), c(min(unlist(dd)), 0), type = "n",
          xlab = "", ylab = "Drawdown (%)", main = "Drawdowns")
     for (i in seq_along(dd)) graphics::lines(x$series[[i]]$date, dd[[i]], col = cols[i], lwd = 1)

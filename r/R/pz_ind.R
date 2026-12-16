@@ -3,11 +3,11 @@
 #' Newey-West-Kovarianz (Bartlett-Kern)
 #' @keywords internal
 #' @noRd
-# (seit 1.7.0 im Kern, research_vec op 12; Standard-Lag floor(4 (T/100)^(2/9)); ab trunc(lag) >= T der Abbruch wie bisher)
+# (seit 1.7.0 im Kern, ind_hac_cov; Standard-Lag floor(4 (T/100)^(2/9)); ab trunc(lag) >= T der Abbruch wie bisher)
 .hac_cov <- function(Y, lag = NULL) {
   Y <- .sl_dmat(Y); k <- ncol(Y)
   if (!is.null(lag)) invisible(seq_len(lag))
-  o <- .research_vec(12L, Y, c(nrow(Y), k, lag %||% NA), k * k + 1)
+  o <- .Call(C_ind_hac_cov, as.numeric(Y), nrow(Y), k, lag %||% NA, k * k + 1)
   if (o[k * k + 1L] == 1) stop(simpleError("subscript out of bounds", quote(Yc[(l + 1):Tn, , drop = FALSE])))
   S <- matrix(o[seq_len(k * k)], k, k)
   if (!is.null(cn <- colnames(Y))) dimnames(S) <- list(cn, cn)
@@ -46,8 +46,8 @@
 #' @noRd
 # seit 1.6.5: fuehrende NA werden uebersprungen (Start mit dem SMA der ersten n
 # vorhandenen Werte; bis 1.6.4 schaltete ein fehlender erster Kurs das Signal fuer die ganze Reihe ab); seit 1.7.0 im
-# Kern (research_vec op 62 Art 0)
-.ema <- function(x, n) .tsp_rv(0, x, c(as.integer(n), 1), length(x))
+# Kern (ind_sig_ema)
+.ema <- function(x, n) .Call(C_ind_sig_ema, as.double(x), as.integer(n), 1, length(x))
 
 #' Signale um k Zeilen verzoegern und NA bereinigen
 #' @keywords internal

@@ -164,8 +164,9 @@ planning_lumpsum_vs_dca <- function(data, strategy, amount = 10000, months = 12,
   # letzten Datentag endet (bis 1.6.4 ab max(d) gerechnet: genau horizon Jahre Daten ergaben "Historie zu kurz")
   last_ok <- seq.Date(max(d) + 1, by = paste0("-", horizon, " years"), length.out = 2)[2]
   kcols <- intersect(.strategy_columns(strategy), names(data))
-  o <- .of_rv(13, c(as.numeric(d), unlist(lapply(kcols, function(a) as.numeric(data[[a]])), use.names = FALSE)),
-              c(length(d), length(kcols), as.numeric(last_ok)), 2L * length(d) + 1L)
+  o <- .Call(C_pla_ls_start_dates,
+             as.numeric(c(as.numeric(d), unlist(lapply(kcols, function(a) as.numeric(data[[a]])), use.names = FALSE))),
+             length(d), length(kcols), as.numeric(last_ok), 2L * length(d) + 1L)
   starts <- structure(utils::head(o[-1L], o[1L]), class = "Date")
   s0 <- structure(utils::head(utils::tail(o, length(d)), o[1L]), class = "Date")
   if (!length(starts)) chk_stop("rs.horizont_kurz", fn)   # seit 1.6.4 vor seq() (vorher "wrong sign in 'by' argument")
@@ -180,7 +181,7 @@ planning_lumpsum_vs_dca <- function(data, strategy, amount = 10000, months = 12,
   dnum <- as.numeric(d)
   pfill <- lapply(stats::setNames(nm = setdiff(intersect(names(strategy), names(data)), wraps)),
                   function(a) .fill_na(as.numeric(data[[a]]), "locf"))
-  rate_m <- .of_rv(10, c(amount, months), 0, 1L)   # amount / months (seit 1.7.0 im Kern, research_vec op 61 Art 10)
+  rate_m <- .Call(C_pla_ratio, as.numeric(c(amount, months)), 0, 1L)   # amount / months (seit 1.7.0 im Kern, pla_ratio)
   run <- function(s, s1) {
     e <- seq.Date(s, by = paste(horizon, "years"), length.out = 2)[2] - 1
     e_dca <- seq.Date(s, by = paste(months, "months"), length.out = 2)[2] - 1
@@ -194,9 +195,9 @@ planning_lumpsum_vs_dca <- function(data, strategy, amount = 10000, months = 12,
     dargs <- if (isTRUE(sim_args$liquidate)) utils::modifyList(sim_args, list(liquidate = FALSE)) else sim_args
     dca <- .sim_call(wd, strategy, c(list(start_value = rate_m, dca = dp), dargs))
     if (cash_rate != 0) {
-      # seit 1.7.0: Zinsen des noch nicht gezahlten Betrags (Kern op 61 Art 12), mit der letzten Rate angelegt
-      dp$extra <- .of_rv(12, c(amount, rate_m, dca$invested, as.numeric(dca$dates)),
-                         c(length(dca$dates), cash_rate, months), 1L)
+      # seit 1.7.0: Zinsen des noch nicht gezahlten Betrags (Kern pla_ls_open_interest), mit der letzten Rate angelegt
+      dp$extra <- .Call(C_pla_ls_open_interest, as.numeric(c(amount, rate_m, dca$invested, as.numeric(dca$dates))),
+                        length(dca$dates), cash_rate, months, 1L)
       dca <- .sim_call(wd, strategy, c(list(start_value = rate_m, dca = dp), dargs))
     }
     ix <- result_index(ls)
@@ -215,7 +216,7 @@ planning_lumpsum_vs_dca <- function(data, strategy, amount = 10000, months = 12,
       v <- pfill[[a]] %||% .fill_na(as.numeric(data[[a]]), "locf"); v[findInterval(as.numeric(dates), dnum)] }
     rows <- if (liq_frei && nrow(ix) > k) k:(nrow(ix) - 1L) else k:nrow(ix)
     nd <- length(dca$worth)
-    # seit 1.7.0 im Kern (research_vec op 61 Art 9): Stueckzahlen der Einmalanlage ab Zeile k konstant (u = worth / Kurs,
+    # seit 1.7.0 im Kern (pla_ls_dca_end): Stueckzahlen der Einmalanlage ab Zeile k konstant (u = worth / Kurs,
     # |u - u[1]| <= 1e-9 max(1, |u[1]|)), dann haelt das DCA-Depot seine Stueckzahlen (Summe ueber die Anlagen), sonst
     # letzter DCA-Wert mal Indexentwicklung der Einmalanlage ab Zeile k
     xs <- c(unlist(lapply(assets, function(a) c(ls$report[[a]]$worth[rows], px(a, ix$date[rows]))), use.names = FALSE),
@@ -224,7 +225,8 @@ planning_lumpsum_vs_dca <- function(data, strategy, amount = 10000, months = 12,
             utils::tail(dca$worth, 1), ix$value[nrow(ix)], ix$value[k])
     # seit 1.7.0: Liquidation mit Kosten (nicht frei) stets ueber die Naeherung (die Stueckzahlen der Einmalanlage zeigen
     # die Kosten am Horizont nicht; der Sparplan-Lauf liquidiert nicht)
-    o <- .of_rv(9, xs, c(length(assets), length(rows), isTRUE(sim_args$liquidate) && !liq_frei), 2L)
+    o <- .Call(C_pla_ls_dca_end, as.numeric(xs), length(assets), length(rows), isTRUE(sim_args$liquidate) && !liq_frei,
+               2L)
     c(lump_sum = utils::tail(ls$worth, 1), dca = o[2L], exact = o[1L] == 1)
   }
   # seit 1.7.0: Hinweise und Warnungen der Laeufe gesammelt, jeder Text einmal mit Anzahl (bis 1.6.6 verworfen)
@@ -232,7 +234,8 @@ planning_lumpsum_vs_dca <- function(data, strategy, amount = 10000, months = 12,
   ww <- .laeufe_ausgeben(res); res <- lapply(res, `[[`, "v")
   tab <- data.frame(start = starts, do.call(rbind, res))
   tab$exact <- as.logical(tab$exact)
-  tab$advantage <- .of_rv(10, c(tab$lump_sum, tab$dca), 1, nrow(tab))   # lump_sum / dca - 1 im Kern (op 61 Art 10)
+  # lump_sum / dca - 1 im Kern (pla_ratio)
+  tab$advantage <- .Call(C_pla_ratio, as.numeric(c(tab$lump_sum, tab$dca)), 1, nrow(tab))
   tab <- tab[c("start", "lump_sum", "dca", "advantage", "exact")]
   # seit 1.6.5: Fast-Gleichstand |advantage| <= 1e-12 (Regel .near_eq) zaehlt weder als
   # vorn noch als hinten (bis 1.6.4 entschied das Rundungsrauschen, z. B. bei months = 1); win_rate ueber "vorn"
@@ -243,8 +246,8 @@ planning_lumpsum_vs_dca <- function(data, strategy, amount = 10000, months = 12,
 # Kennzahlen von planning_lumpsum_vs_dca aus den Vorspruengen (seit 1.6.5 eigene Funktion: print rechnet
 # sie aus den vorhandenen Zeilen, damit eine Teilmenge ihre eigenen Werte zeigt)
 .ls_summary <- function(adv) {
-  # seit 1.7.0 im Kern (research_vec op 40; Gleichstand wie .near_eq mit 1e-12)
-  o <- .research_vec(40L, adv, c(length(adv), 1e-12), 6L)
+  # seit 1.7.0 im Kern (kon_ls_summary; Gleichstand wie .near_eq mit 1e-12)
+  o <- .Call(C_kon_ls_summary, as.numeric(adv), length(adv), 1e-12, 6L)
   if (o[6] != 0) stop(simpleError("missing value where TRUE/FALSE needed",
                                   if (o[6] == 1) quote(if (any(win)) mean(adv[win]) else NA_real_)
                                   else quote(if (any(lose)) mean(adv[lose]) else NA_real_)))

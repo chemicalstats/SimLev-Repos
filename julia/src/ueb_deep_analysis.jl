@@ -9,5 +9,9 @@
 # Die Hilfen im ersten Abschnitt (Datum, Schlüssel, Statistik-/Formatierungs-
 # aufrufe, SVG) nutzen auch Planning und AnalysisTests.
 
-"Quotient - 1 aufeinanderfolgender Werte (auch analysis_tests.jl; seit 1.7.0 im Kern, op 59 Art 9)."
-_ratio_m1(v) = _da_rv(9, v, Float64[], max(length(v) - 1, 0))
+"Quotient - 1 aufeinanderfolgender Werte (auch analysis_tests.jl; seit 1.7.0 im Kern, ueb_ratio_m1)."
+function _ratio_m1(v)
+    x_rm = Float64[Float64(e) for e in v]; o = Vector{Float64}(undef, max(length(v) - 1, 0))
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ueb_ratio_m1(x_rm, length(x_rm), o, length(o)))
+    return o
+end

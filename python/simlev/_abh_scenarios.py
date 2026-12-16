@@ -23,7 +23,6 @@ from . import _ext
 from . import _gpa_lib, _gzu_lib
 from . import _gnu_dependence as _dep_gnu, _abh_dependence as _dep_abh, _kon_dependence as _dep_kon_dependence
 from ._r import fmt as _fmt
-from ._gla_lib_linalg import bcs_rv as _bcs_rv
 from ._ind_util import _is_num_scalar
 from ._ipr_pruefen import _match_arg
 from ._gnu_util import _message
@@ -59,7 +58,10 @@ def _scen_frame(x, assets, states, frequency, fn):
             _dep_gnu.chk_stop("e4.wenige", fn)                         # seit 1.6.4 (0 oder 1 Zeile)
         rd = _dep_abh._dep_returns(x, assets, states, frequency)
         for a in _dep_abh._as_names(assets):
-            rd[a] = _bcs_rv(5, rd[a].to_numpy(dtype=np.float64))   # Renditen in Prozent (seit 1.7.0 im Kern)
+            xa = np.ascontiguousarray(np.asarray(rd[a].to_numpy(dtype=np.float64), dtype=np.float64).ravel())
+            pa = np.empty(xa.size)
+            _ext.abh_pct_returns(xa, pa)
+            rd[a] = pa                                       # Renditen in Prozent (seit 1.7.0 im Kern)
         ok = _dep_abh._complete_rows(*[rd[c].to_numpy() for c in rd.columns])
         if int(np.sum(ok)) < 2:
             _dep_gnu.chk_stop("e4.wenige", fn)
@@ -243,7 +245,9 @@ def _scen_cop_out(Xc, Tn, Zb, n, art, nu, th, assets, frequency, stress, cop):
     Y = Yb.T
     out = SimLevScenarios()
     out["scenarios"] = pd.DataFrame(Y, columns=assets)
-    w1 = _bcs_rv(7, [], [n], 1)[0]                              # gleiche Gewichte (seit 1.7.0 im Kern)
+    ew = np.empty(1)
+    _ext.abh_equal_w(float(n), ew)
+    w1 = ew[0]                                                  # gleiche Gewichte (seit 1.7.0 im Kern)
     out["prob"] = np.full(n, w1)
     out["prior"] = np.full(n, w1)
     out["assets"] = assets
@@ -401,7 +405,9 @@ def _scen_copula_vine(x, assets, n, family, stress, frequency, seed, families, s
     if flag:
         _message(chk_msg("co2.vine_umkehr", fn))
     tauM = fit["tau"].to_numpy(dtype=np.float64)
-    R = pd.DataFrame(_bcs_rv(8, tauM).reshape(tauM.shape), index=list(assets), columns=list(assets))   # seit 1.7.0 im Kern
+    tc = np.empty(tauM.size)
+    _ext.abh_tau_cor(np.ascontiguousarray(np.asarray(tauM, dtype=np.float64).ravel()), tc)
+    R = pd.DataFrame(tc.reshape(tauM.shape), index=list(assets), columns=list(assets))   # seit 1.7.0 im Kern
     if k == 2:
         cop = {"family": fit["pairs"]["family"][0], "correlation": R, "df": _fmt.NA_REAL, "pair": fit["pairs"],
                "criterion": fit["criterion"]}

@@ -1,10 +1,10 @@
 // core/slk_boo_research.h
-// Rechenkerne des Bootstraps: Blocklaenge, gewichtete Quantile (research_vec), reine
+// Rechenkerne des Bootstraps: Blocklaenge, gewichtete Quantile , reine
 // Rechnung ohne R, Python und Julia.
 //
 // GEMEINSAME QUELLE FUER R, PYTHON UND JULIA: R ruft die Kerne ueber die
-// .Call-Huellen in r/src/b_iba.cpp auf (sie wandeln nur die R-Objekte um),
-// Python ueber das Erweiterungsmodul simlev._ext (python/src/_ext_iba.cpp).
+// .Call-Huellen in r/src/b_boo_research.cpp auf (sie wandeln nur die R-Objekte um),
+// Python ueber das Erweiterungsmodul simlev._ext (python/src/_ext_boo_research.cpp).
 // Kanonisch in core/; R und Python bauen aus
 // Byte-fuer-Byte-Kopien in r/src/ bzw. python/src/core/ (core/sync.py
 // --write/--check); Aenderungen nur in core/ vornehmen und danach kopieren.
@@ -20,7 +20,8 @@
 // Compiler erzeugt daher denselben Maschinencode wie vor der Teilung (geprueft per
 // Disassemblierung).
 //
-// Inhalt:     bst_min2, rv_pw_block, rv_block_length, rv_wquantile, rv_op_31, rv_op_33, rv_op_42.
+// Inhalt:     bst_min2, rv_pw_block, rv_block_length, rv_wquantile, rv_op_31, rv_op_33, rv_op_42; Rechenarten
+//             rv_boot_0 bis rv_boot_2, rv_boot_5 bis rv_boot_7, rv_tsp_4.
 #ifndef SLK_BOO_RESEARCH_H
 #define SLK_BOO_RESEARCH_H
 
@@ -30,6 +31,7 @@
 // und Julia (julia/deps/build.jl) uebersetzen damit und setzen SIMLEV_FP_CONTRACT_BY_FLAG.
 
 #include "slk_iho_core.h"
+#include "slc_gsp_special.h"
 #include "slc_gel_rbase.h"
 #include "slc_gnu_rbase.h"
 #include "slc_gnu_rbase2.h"
@@ -46,6 +48,7 @@
 #include "slc_gel_elem.h"
 #include "slk_gnu_research.h"
 #include "slk_sim_research.h"
+#include "slc_models.h"
 
 #define WILSON_P_OBEN (0.975)   /* Wilson-Intervall 95 %: z = qnorm(0,975) */
 #define PW_N_MIN 20
@@ -297,8 +300,8 @@ static double rv_ess(int method, double n, int64_t np, const double* q, int64_t 
   }
 }
 
-// research_vec op 31
-static inline bool rv_op_31(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 31 (boo_block_length; Belegung in core/README.md)
+static inline bool rv_op_31(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_31";
   rv_len_(fn, "par", np, 4);
   const int64_t T = rv_i64_(fn, par, 0, 0, RV_N_MAX), k = rv_i64_(fn, par, 1, 0, RV_N_MAX);
@@ -308,8 +311,8 @@ static inline bool rv_op_31(int64_t nx, const double* x, int64_t np, const doubl
   return true;
 }
 
-// research_vec op 33
-static inline bool rv_op_33(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 33 (boo_wprob, boo_wprob_paired; Belegung in core/README.md)
+static inline bool rv_op_33(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_33";
   rv_len_(fn, "par", np, 5);
   rv_par_(fn, par, 4, par[4] == 0 || par[4] == 1, "{0, 1}");     // intervall 1 (seit 1.7.0): Wilson dahinter
@@ -329,14 +332,132 @@ static inline bool rv_op_33(int64_t nx, const double* x, int64_t np, const doubl
   return true;
 }
 
-// research_vec op 42
-static inline bool rv_op_42(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 42 (boo_ess; Belegung in core/README.md)
+static inline bool rv_op_42(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_42";
   rv_len_(fn, "par", np, 5); rv_len_(fn, "out", nout, 1);
   const int64_t nq = rv_i64_(fn, par, 2, 0, RV_N_MAX), nd = rv_i64_(fn, par, 3, 0, RV_N_MAX);
   const int method = rv_int_(fn, par, 0, 0, 14);
   rv_len_(fn, "x", nx, nq + nd);
   out[0] = rv_ess(method, par[1], nq, x, nd, x + nq, par[4] != 0);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (Aufruf ueber die Bindungen je Rechenart): par[] in der
+// Belegung aus core/README.md, die Bindung legt es mit ihren benannten Argumenten an.
+// ---------------------------------------------------------------------------
+
+// op 56 Art 0 (rv_boot; boo_weights): Gewichte: w / sum(w) * length(w)
+static inline bool rv_boot_0(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_boot";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 7);
+  rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx);
+  const double s = sl_r_sum(nx, x, 0), n = (double) nx;
+  for (int64_t i = 0; i < nx; ++i) out[i] = x[i] / s * n;
+  return true;
+}
+
+// op 56 Art 1 (rv_boot; boo_tries): Versuche, Erfolge, ungueltige, Anteil, Prozent
+static inline bool rv_boot_1(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_boot";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 7);
+  rv_len_(fn, "par", np, 2);
+  const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, 2 * n); rv_len_(fn, "out", nout, 5);
+  const double st = sl_r_sum(n, x, 0);
+  int64_t nok = 0;
+  for (int64_t i = 0; i < n; ++i) if (x[n + i] != 0) ++nok;
+  const double ok = (double) nok, null = st - ok, ko = null / st;
+  out[0] = st; out[1] = ok; out[2] = null; out[3] = ko; out[4] = 100 * ko;
+  return true;
+}
+
+// op 56 Art 2 (rv_boot; boo_mode_len): haeufigste Laenge, bei Gleichstand die kleinste
+static inline bool rv_boot_2(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_boot";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 7);
+  rv_len_(fn, "par", np, 1); rv_lmin_(fn, "x", nx, 1); rv_len_(fn, "out", nout, 1);
+  std::vector<double> v(x, x + nx);
+  std::sort(v.begin(), v.end());
+  double best = v[0];
+  int64_t nbest = 0;
+  for (int64_t i = 0; i < nx;) {
+    int64_t j = i;
+    while (j < nx && v[(size_t) j] == v[(size_t) i]) ++j;
+    if (j - i > nbest) nbest = j - i, best = v[(size_t) i];
+    i = j;
+  }
+  out[0] = best;
+  return true;
+}
+
+// op 56 Art 5 (rv_boot; boo_auto_block): automatische Blocklaenge (.resolve_auto)
+static inline bool rv_boot_5(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_boot";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 7);
+  rv_len_(fn, "par", np, 4); rv_len_(fn, "out", nout, 1);
+  const int64_t T = rv_i64_(fn, par, 1, 0, RV_N_MAX), k = rv_i64_(fn, par, 2, 1, RV_N_MAX);
+  const int spalte = rv_int_(fn, par, 3, 0, 1);
+  rv_len_(fn, "x", nx, rv_n(T) * k);
+  std::vector<double> l((size_t) nx), b((size_t) (2 * k));
+  for (int64_t i = 0; i < nx; ++i) l[(size_t) i] = sl_r_log1(x[i]);
+  double mx = 0;
+  for (int tr = 0; tr < 2; ++tr) {
+    rv_block_length(T, k, l.data(), tr, true, b.data());
+    for (int64_t j = 0; j < k; ++j) {
+      const double v = b[(size_t) (2 * j + spalte)];
+      mx = (tr == 0 && j == 0) ? v : bst_max2(mx, v);
+    }
+  }
+  out[0] = bst_max2(1.0, sl_r_fround(mx, 0));
+  return true;
+}
+
+// op 56 Art 6 (rv_boot; boo_mean_sample): Stichprobenmittel (Mittelregel), Drift garch
+static inline bool rv_boot_6(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_boot";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 7);
+  rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, 1); rv_lmin_(fn, "x", nx, 1);
+  out[0] = slc_mean_ix(nx, x, NULL);
+  return true;
+}
+
+// op 56 Art 7 (rv_boot; boo_reset_check): Prüfung des Verfahrens reset (sl_boot_reset_check)
+static inline bool rv_boot_7(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_boot";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 7);
+  rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, 3);
+  const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX), k = rv_i64_(fn, par, 2, 0, INT32_MAX);
+  rv_len_(fn, "x", nx, rv_n(n) * k);
+  int code = 0, col = 0;
+  int64_t row = 0;
+  if (sl_boot_reset_check(nullptr, n, (int) k, nx, x, nullptr, &code, &row, &col) != SL_OK) return false;
+  out[0] = code; out[1] = (double) row; out[2] = col;
+  return true;
+}
+
+// op 62 Art 4 (rv_tsp; boo_pooled_setup): bootstrap_pooled: L, Pfadlaenge, Laendergewichte
+static inline bool rv_tsp_4(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_tsp";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 5);
+  rv_len_(fn, "par", np, 6);
+  const int64_t nc = rv_i64_(fn, par, 1, 1, RV_N_MAX);
+  if (nx != 0) rv_len_(fn, "x", nx, nc);
+  rv_len_(fn, "out", nout, nc + 2);
+  out[0] = std::isnan(par[5]) ? 10 * par[3] : par[5];
+  out[1] = std::trunc(std::isnan(par[4]) ? par[2] * par[3] : par[4]);
+  std::vector<double> cw((size_t) nc);
+  for (int64_t i = 0; i < nc; ++i) cw[(size_t) i] = nx ? x[i] : 1.0 / (double) nc;
+  const double s = sl_r_sum(nc, cw.data(), 0);
+  for (int64_t i = 0; i < nc; ++i) out[2 + i] = cw[(size_t) i] / s;
   return true;
 }
 }  // namespace

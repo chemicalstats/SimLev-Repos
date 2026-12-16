@@ -3,8 +3,8 @@
 // Rechnung ohne R, Python und Julia.
 //
 // GEMEINSAME QUELLE FUER R, PYTHON UND JULIA: R ruft die Kerne ueber die
-// .Call-Huellen in r/src/b_iba.cpp und r/src/b_por.cpp auf (sie wandeln nur die R-Objekte um),
-// Python ueber das Erweiterungsmodul simlev._ext (python/src/_ext_iba.cpp und python/src/_ext_por.cpp).
+// .Call-Huellen in r/src/b_por.cpp und r/src/b_por_research.cpp auf (sie wandeln nur die
+// R-Objekte um), Python ueber das Erweiterungsmodul simlev._ext (python/src/_ext_por.cpp und python/src/_ext_por_research.cpp).
 // Kanonisch in core/; R und Python bauen aus
 // Byte-fuer-Byte-Kopien in r/src/ bzw. python/src/core/ (core/sync.py
 // --write/--check); Aenderungen nur in core/ vornehmen und danach kopieren.
@@ -32,8 +32,10 @@
 //   opt_weights, frontier  (seit 1.7.0) Gewichte eines Optimierungsschritts (.opt_core: alle Verfahren samt der Suche
 //                      entlang der Effizienzgrenze) und die Effizienzgrenze von portfolio_frontier
 //
-// Inhalt:     rv_pmin, rv_rho_linear, rv_p_adjust, rv_rank_tol, rv_nw_cov, boot_block_std, rv_svix_pretty, rv_op_12,
-//             rv_op_19, rv_op_20, rv_op_26, rv_op_28, rv_op_29, rv_op_30, rv_op_51, rv_op_52, rv_op_53, rv_op_41.
+// Inhalt:     rv_pmin, rv_rho_linear, rv_p_adjust, rv_rank_tol, boot_block_std (rv_nw_cov und rv_op_12 in
+//             slk_ind_research.h), rv_op_19, rv_op_20, rv_op_26, rv_op_28, rv_op_29,
+//             rv_op_30, rv_op_51, rv_op_52, rv_op_53, rv_op_41; Rechenarten rv_da_8,
+//             rv_optat_5 bis rv_optat_7, rv_bcsc_6, rv_bcsc_11.
 #ifndef SLK_POR_RESEARCH_H
 #define SLK_POR_RESEARCH_H
 
@@ -57,7 +59,7 @@
 #endif
 
 #include "slk_iho_core.h"
-#include "slc.h"
+#include "slc_gkx_ctx.h"
 #include "slc_gkx_internal.h"
 #include "slk_gnu_la.h"
 #include "slc_gel_rbase.h"
@@ -91,7 +93,6 @@
 #include "slk_kon_research.h"
 #include "slk_ind_research.h"
 #include "slk_sim_research.h"
-#include "slk_aus_research.h"
 #include "slk_boo_research.h"
 #include "slk_abh_research.h"
 #include "slk_reg_research.h"
@@ -126,14 +127,6 @@
 #define OPTW_NULL_TOL (1e-12)
 #define FRONTIER_QP_TOL (1e-12)
 #define BOOT_BLOCK_MIN 2.0
-#define DASH_TAGE_JAHR 365.25   /* Kalendertage je Jahr: Fenster und Annualisierung der rollierenden Renditen */
-#define DASH_MONATE_JAHR 12     /* Titel der rollierenden Renditen: ganze Jahre bzw. Monate */
-#define GOAL_PLOT_TEIL 20       /* Ausschnitt der Zielplanung: untere Grenze goal / 20 bzw. start_value / 20 */
-#define DEP_S_MIN (1e-12)
-#define TSP_FENSTER_FAKTOR 20
-#define SVIX_PRETTY_HOCH 1.5
-#define SVIX_PRETTY_U5 0.5
-#define SVIX_PRETTY_ZELLE_MAX 10
 namespace simlev {
 
 // Laengen der Felder der Kerne dieser Datei (Meldungen wie die Pruefhilfen des Kerns, slc_gkx_internal.h): ist == soll
@@ -1504,37 +1497,6 @@ static void rv_rank_tol(int64_t n, const double* v, int64_t j, double tol, doubl
   out[0] = ((double) lt + ((double) eq + 1) / 2 - 0.5) / (double) m;
 }
 
-// .hac_cov (Newey-West, Bartlett): Y T x k; lag NaN: floor(4 (T/100)^(2/9)). out k x k; *oob = 1, wenn trunc(lag) >= T
-// (R bricht dort mit "subscript out of bounds" ab; die Sprache meldet es)
-static void rv_nw_cov(int64_t T, int64_t k, const double* Y, double lag, double* out, int* oob) {
-  if (lag != lag) lag = std::floor(4 * sl_r_pow1((double) T / 100, 2.0 / 9.0));
-  const int64_t nl = lag >= 1 ? (int64_t) lag : 0;
-  *oob = nl >= T ? 1 : 0;
-  if (*oob) { for (int64_t i = 0; i < k * k; ++i) out[i] = SIMLEV_NA; return; }
-  std::vector<double> cm((size_t) k), Yc((size_t) (T * k)), A, B, G((size_t) (k * k));
-  slc_r_colsums(T, k, Y, 0, 1, cm.data());
-  for (int64_t j = 0; j < k; ++j)
-    for (int64_t i = 0; i < T; ++i) { const double x = Y[i + T * j]; Yc[(size_t) (i + T * j)] = x - cm[(size_t) j]; }
-  slc_crossprod(T, k, k, Yc.data(), Yc.data(), out);
-  const double dT = (double) T;
-  for (int64_t i = 0; i < k * k; ++i) out[i] = out[i] / dT;
-  for (int64_t l = 1; l <= nl; ++l) {
-    const int64_t m = T - l;
-    A.assign((size_t) (m * k), 0.0); B.assign((size_t) (m * k), 0.0);
-    for (int64_t j = 0; j < k; ++j)
-      for (int64_t i = 0; i < m; ++i) { A[(size_t) (i + m * j)] = Yc[(size_t) (l + i + T * j)]; B[(size_t) (i + m * j)] = Yc[(size_t) (i + T * j)]; }
-    slc_crossprod(m, k, k, A.data(), B.data(), G.data());
-    for (int64_t i = 0; i < k * k; ++i) G[(size_t) i] = G[(size_t) i] / dT;
-    const double w = 1 - (double) l / (lag + 1);
-    for (int64_t c = 0; c < k; ++c)
-      for (int64_t r = 0; r < k; ++r) {
-        const double g1 = G[(size_t) (r + k * c)], g2 = G[(size_t) (c + k * r)], s = g1 + g2;
-        const double t = w * s, o = out[r + k * c];
-        out[r + k * c] = o + t;
-      }
-  }
-}
-
 // Standard-Blocklaenge der Bootstraps von sharpe_test und overfit_reality_check: max(2, round(T^(1/3)))
 static inline double boot_block_std(int64_t T) {
   const double b = sl_r_fround(sl_r_pow1((double) T, 1.0 / 3.0), 0.0);
@@ -1542,7 +1504,7 @@ static inline double boot_block_std(int64_t T) {
 }
 
 // ---------------------------------------------------------------------------
-// Seit 1.7.0: Portfolio-Kennzahlen der Sprachen (research_vec ops 26–30 und 41; bis 1.6.6 rechnete jede Sprache sie
+// Seit 1.7.0: Portfolio-Kennzahlen der Sprachen (por_cvar_hist, por_cdar_hist, por_opt_summary, por_risk_contrib, por_cpcv_metrics, por_cpcv_summary; bis 1.6.6 rechnete jede Sprache sie
 // selbst: R por_optimize.R .cvar_hist, .cdar_hist, .opt_summary, portfolio_risk_contributions, portfolio_cpcv; Python und
 // Julia gleichnamig). Rechenfolge des R-Rumpfs von 1.6.6 mit denselben Bausteinen (sl_matmul, sl_r_sum, sl_r_mean,
 // sl_r_colsums, sl_r_quantile, sl_r_median, sl_r_order; CVaR/CDaR aus core/slc_gnu_num.h); Produkte und Differenzen
@@ -1745,117 +1707,30 @@ static bool rv_cpcv_summary(int64_t n, int64_t M, const double* meth, const doub
   return true;
 }
 
-// op 61: uebrige Rechnungen von overfitting, param_search und sensitivity, par[0] = Art (Beschreibung bei research_vec).
+// op 61: uebrige Rechnungen von overfitting, param_search und sensitivity, par[0] = Art (Belegung in core/README.md).
 // Bausteine wie in R: order() und sort() ueber sl_r_order, median() ueber sl_r_median, mean() logischer Werte ueber
 // sl_r_mean_int, sum() ueber sl_r_sum, Vergleich mit Toleranz ueber sl_near_eq3 (wie .near_eq), which.max wie op 59
 // Art 8 (erster Hoechstwert, NA/NaN uebergangen).
-static const double SL_LS_STUECK = 1e-9;          // Stueckzahl der Einmalanlage konstant: |u - u[1]| <= 1e-9 max(1, |u[1]|)
-static const double SL_LEV_MIN = 1e-8;            // Hebelreihe: Werte <= 0 als 1e-8 (Kurs muss positiv sein)
 
-// op 65: uebrige Rechnungen von svg (Achsenteilung r_pretty), indicators (Wochenendtage), cov2cor fuer regime_hmm und
-// Pruefung der Zahlungsreihen des Dashboards, par[0] = Art (Beschreibung bei research_vec). Achsenteilung wie die
-// bisherige Nachbildung von R_pretty in Python und Julia (Rechenfolge der Ausdruecke, log10 und pow aus libm); Status
-// fuer die Faelle, in denen eine Sprache bisher abbrach (Python: log10 von 0, Division durch die Einheit 0; Julia:
-// Int() einer nicht endlichen Zahl). Ist die Teilung unendlich (Spannweite hi - lo bzw. ihr Teil nicht darstellbar),
-// bricht der Kern mit einem Fehler ab, in allen Sprachen mit demselben Text (Schluessel m.r_pretty in
-// core/meldungen.tsv, die Tests vergleichen beide).
-static void rv_svix_pretty(double lo, double hi, double n, double min_n, int64_t cap, double* out) {
-  double* v = out + 3;
-  out[0] = 0; out[1] = 0; out[2] = 0;
-  if (!(std::isfinite(lo) && std::isfinite(hi))) {                // nicht endlich: eine Marke 0
-    out[2] = 1;
-    if (cap >= 1) v[0] = 0.0;
-    return;
-  }
-  if (hi < lo) std::swap(lo, hi);
-  const double h = 1.5, h5 = 0.5 + 1.5 * h, epsv = 1e-10;
-  const double dx = hi - lo;
-  double cell;
-  bool i_small;
-  if (dx == 0 && hi == 0) {
-    cell = 1.0; i_small = true;
-  } else {
-    cell = std::max(std::fabs(lo), std::fabs(hi));
-    double u = 1 + (h5 >= SVIX_PRETTY_HOCH * h + SVIX_PRETTY_U5 ? 1 / (1 + h) : SVIX_PRETTY_HOCH / (1 + h5));
-    u *= std::max(1.0, n) * std::numeric_limits<double>::epsilon();
-    i_small = dx < cell * u * 3;
-  }
-  if (i_small) {
-    if (cell > SVIX_PRETTY_ZELLE_MAX) cell = 9 + cell / SVIX_PRETTY_ZELLE_MAX;
-    cell *= 0.75;
-    if (min_n > 1) cell /= min_n;
-  } else {
-    cell = dx;
-    if (n > 1) cell /= n;
-  }
-  if (std::isinf(cell))
-    SIMLEV_FAIL("%s: Achsenteilung nicht möglich, die Spannweite der Werte ist nicht darstellbar (Überlauf).",
-                "r_pretty");
-  int st = cell == 0 ? 1 : 0;
-  const double base = sl_pow(10.0, std::floor(sl_log10(cell)));
-  double unit = base;
-  if (2 * base - cell < h * (cell - unit)) {
-    unit = 2 * base;
-    if (5 * base - cell < h5 * (cell - unit)) {
-      unit = 5 * base;
-      if (10 * base - cell < h * (cell - unit)) unit = 10 * base;
-    }
-  }
-  if (st == 0 && unit == 0) st = 3;
-  double ns = std::floor(lo / unit + epsv), nu = std::ceil(hi / unit - epsv);
-  out[0] = st;
-  if (st == 1 || st == 3) {                                       // Einheit 0: ohne Marken (Python und Julia brachen ab)
-    out[1] = std::floor(0.5 + nu - ns);
-    return;
-  }
-  while (ns * unit > lo + epsv * unit) ns -= 1;
-  while (nu * unit < hi - epsv * unit) nu += 1;
-  const double kv = std::floor(0.5 + nu - ns);
-  out[1] = kv;
-  int64_t k = (int64_t) kv;
-  if ((double) k < min_n) {
-    k = (int64_t) min_n - k;
-    if (ns >= 0) {
-      nu += (double) (k / 2); ns -= (double) (k / 2 + k % 2);
-    } else {
-      ns -= (double) (k / 2); nu += (double) (k / 2 + k % 2);
-    }
-  }
-  const int64_t m = (int64_t) (nu - ns) + 1;
-  out[2] = (double) m;
-  for (int64_t i = 0; i < m && i < cap; ++i) v[i] = (ns + (double) i) * unit;
-}
-
-// research_vec op 12
-static inline bool rv_op_12(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  const char* fn = "rv_op_12";
-  rv_len_(fn, "par", np, 3);
-  const int64_t T = rv_i64_(fn, par, 0, 1, RV_N_MAX), k = rv_i64_(fn, par, 1, 1, INT_MAX);
-  rv_len_(fn, "x", nx, rv_n(T) * k); rv_len_(fn, "out", nout, k * k + 1);
-  int oob = 0;
-  rv_nw_cov(T, k, x, par[2], out, &oob);
-  out[k * k] = oob;
-  return true;
-}
-
-// research_vec op 19
-static inline bool rv_op_19(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 19 (por_p_adjust; Belegung in core/README.md)
+static inline bool rv_op_19(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_19";
   rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, nx);
+  rv_par_(fn, par, 0, par[0] <= RV_TESTS_MAX, "(-Inf, 1e8]");             // Zahl der Tests: Laufzeit der harmonischen Summe
   rv_par_(fn, par, 1, par[1] == 1 || par[1] == 2 || par[1] == 3, "{1, 2, 3}");
   return rv_p_adjust(nx, x, par[0], (int) par[1], par[2] != 0, out);
 }
 
-// research_vec op 20
-static inline bool rv_op_20(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 20 (por_rank_tol; Belegung in core/README.md)
+static inline bool rv_op_20(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_20";
   rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 2);
   rv_rank_tol(nx, x, rv_i64_(fn, par, 0, -RV_N_MAX, RV_N_MAX), par[1], out);
   return true;
 }
 
-// research_vec op 26, 27
-static inline bool rv_op_26(int op, int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 26, 27 (por_cvar_hist, por_cdar_hist; Belegung in core/README.md)
+static inline bool rv_op_26(int op, int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_26";
   rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, 2);
   std::vector<double> w((size_t) (3 * nx + 2));
@@ -1865,8 +1740,8 @@ static inline bool rv_op_26(int op, int64_t nx, const double* x, int64_t np, con
   return true;
 }
 
-// research_vec op 28
-static inline bool rv_op_28(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 28 (por_opt_summary; Belegung in core/README.md)
+static inline bool rv_op_28(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_28";
   rv_len_(fn, "par", np, 6);
   const int64_t T = rv_i64_(fn, par, 0, 0, RV_N_MAX), N = rv_i64_(fn, par, 1, 1, INT_MAX);
@@ -1876,8 +1751,8 @@ static inline bool rv_op_28(int64_t nx, const double* x, int64_t np, const doubl
   return true;
 }
 
-// research_vec op 29
-static inline bool rv_op_29(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 29 (por_risk_contrib; Belegung in core/README.md)
+static inline bool rv_op_29(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_29";
   rv_len_(fn, "par", np, 4);
   const int64_t T = rv_i64_(fn, par, 0, 0, RV_N_MAX), N = rv_i64_(fn, par, 1, 1, INT_MAX);
@@ -1887,8 +1762,8 @@ static inline bool rv_op_29(int64_t nx, const double* x, int64_t np, const doubl
   return true;
 }
 
-// research_vec op 30
-static inline bool rv_op_30(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 30 (por_cpcv_metrics; Belegung in core/README.md)
+static inline bool rv_op_30(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_30";
   rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 4);
   rv_par_(fn, par, 1, par[1] == 0, "{0}");                         // regel: Stufe 1 nur 0
@@ -1896,8 +1771,8 @@ static inline bool rv_op_30(int64_t nx, const double* x, int64_t np, const doubl
   return true;
 }
 
-// research_vec op 51: .front_best, .front_flat
-static inline bool rv_op_51(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 51 (por_front_best; Belegung in core/README.md): .front_best, .front_flat
+static inline bool rv_op_51(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_51";
   rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, 2);
   const int64_t n = rv_i64_(fn, par, 0, 0, RV_N_MAX);
@@ -1917,8 +1792,8 @@ static inline bool rv_op_51(int64_t nx, const double* x, int64_t np, const doubl
   return true;
 }
 
-// research_vec op 52: .opt_flat
-static inline bool rv_op_52(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 52 (por_opt_flat; Belegung in core/README.md): .opt_flat
+static inline bool rv_op_52(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_52";
   rv_len_(fn, "par", np, 3);
   const int64_t N = rv_i64_(fn, par, 0, 1, RV_N_MAX);
@@ -1934,16 +1809,16 @@ static inline bool rv_op_52(int64_t nx, const double* x, int64_t np, const doubl
   return true;
 }
 
-// research_vec op 53: Standard-block von portfolio_optimize(resample)
-static inline bool rv_op_53(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 53 (por_block_std; Belegung in core/README.md): Standard-block von portfolio_optimize(resample)
+static inline bool rv_op_53(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_53";
   rv_len_(fn, "par", np, 1); rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 1);
   out[0] = boot_block_std(rv_i64_(fn, par, 0, 0, RV_N_MAX));
   return true;
 }
 
-// research_vec op 41
-static inline bool rv_op_41(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 41 (por_cpcv_summary; Belegung in core/README.md)
+static inline bool rv_op_41(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_41";
   rv_len_(fn, "par", np, 2);
   const int64_t n = rv_i64_(fn, par, 0, 0, RV_N_MAX), M = rv_i64_(fn, par, 1, 1, RV_N_MAX);
@@ -1954,12 +1829,113 @@ static inline bool rv_op_41(int64_t nx, const double* x, int64_t np, const doubl
       SIMLEV_FAIL("interner Fehler: %s: x[%lld] = %.17g außerhalb (-Inf, Inf)", fn, (long long) i, x[i]);
   return rv_cpcv_summary(n, M, x, x + n, x + 2 * n, x + 3 * n, x + 4 * n, out);
 }
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (Aufruf ueber die Bindungen je Rechenart): par[] in der
+// Belegung aus core/README.md, die Bindung legt es mit ihren benannten Argumenten an.
+// ---------------------------------------------------------------------------
+
+// op 59 Art 8 (rv_da; por_which_minmax): which.min bzw. which.max (1-basiert, 0 = keiner)
+static inline bool rv_da_8(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_da";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 10);
+  rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 1);
+  rv_par_(fn, par, 1, par[1] == 0 || par[1] == 1, "{0, 1}");
+  const bool mx = par[1] != 0;
+  int64_t w = -1;
+  for (int64_t i = 0; i < nx; ++i)
+    if (x[i] == x[i] && (w < 0 || (mx ? x[i] > x[w] : x[i] < x[w]))) w = i;
+  out[0] = (double) (w + 1);
+  return true;
+}
+
+// op 60 Art 5 (rv_optat; por_resample_mean): Resampling: colMeans(wb), w / sum(w)
+static inline bool rv_optat_5(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_optat";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 7);
+  rv_len_(fn, "par", np, 3);
+  const int64_t B = rv_i64_(fn, par, 1, 1, RV_N_MAX), N = rv_i64_(fn, par, 2, 1, RV_N_MAX);
+  rv_len_(fn, "x", nx, rv_n(B) * N); rv_len_(fn, "out", nout, N);
+  slc_r_colsums(B, N, x, 0, 1, out);
+  const double sm = sl_r_sum(N, out, 0);
+  for (int64_t j = 0; j < N; ++j) out[j] = out[j] / sm;
+  return true;
+}
+
+// op 60 Art 6 (rv_optat; por_rolling_dates): portfolio_rolling: Termine und Fensteranfang
+static inline bool rv_optat_6(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_optat";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 7);
+  rv_len_(fn, "par", np, 4);
+  const int64_t n = rv_i64_(fn, par, 1, 1, RV_N_MAX), m = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, n + m); rv_len_(fn, "out", nout, 1 + 2 * m);
+  const double* d = x; const double* rows = x + n;
+  for (int64_t q = 0; q < nout; ++q) out[q] = 0;
+  const double wd = sl_r_fround(par[3] * 365.25, 0);
+  const double first_ok = d[0] + wd;
+  std::vector<double> xs;
+  double* kept = out + 1; double* lo = out + 1 + m;
+  int64_t kk = 0;
+  for (int64_t i = 0; i < m; ++i) {
+    const int64_t r = (int64_t) rows[i];
+    if (r < 1 || r > n) return false;
+    if (d[r - 1] >= first_ok) { kept[kk++] = (double) r; xs.push_back(d[r - 1] - wd); }
+  }
+  if (kk > 0) sl_r_findinterval(n, d, kk, xs.data(), 0, 0, 0, lo);
+  for (int64_t i = 0; i < kk; ++i) lo[i] = lo[i] + 1;
+  out[0] = (double) kk;
+  return true;
+}
+
+// op 60 Art 7 (rv_optat; por_rolling_weights): portfolio_rolling: Gewichte je Termin, Umschlag
+static inline bool rv_optat_7(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_optat";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 7);
+  rv_len_(fn, "par", np, 3);
+  const int64_t m = rv_i64_(fn, par, 1, 1, RV_N_MAX), N = rv_i64_(fn, par, 2, 1, RV_N_MAX);
+  rv_len_(fn, "x", nx, rv_n(m) * N); rv_len_(fn, "out", nout, 1 + m * N + m);
+  const double eq = 1.0 / (double) N;
+  out[0] = eq;
+  double* M = out + 1;
+  for (int64_t i = 0; i < m; ++i) {
+    bool na = false;
+    for (int64_t j = 0; j < N; ++j) if (x[i + m * j] != x[i + m * j]) na = true;
+    for (int64_t j = 0; j < N; ++j) M[i + m * j] = na ? eq : x[i + m * j];
+  }
+  std::vector<double> A((size_t) (m * N));
+  for (int64_t i = 0; i < m; ++i)
+    for (int64_t j = 0; j < N; ++j) A[(size_t) (i + m * j)] = std::fabs(M[i + m * j] - (i == 0 ? eq : M[i - 1 + m * j]));
+  if (slc_r_rowsums(m, N, A.data(), 0, 0, out + 1 + m * N) != 0) return false;
+  return true;
+}
+
+// op 63 Art 6 (rv_bcsc; por_sq_dev): (x - mu) ^ 2
+static inline bool rv_bcsc_6(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_bcsc";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 13);
+  rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, nx);
+  const double mu = par[1];
+  for (int64_t i = 0; i < nx; ++i) { const double d = x[i] - mu; out[i] = d * d; }
+  return true;
+}
+
+// op 63 Art 11 (rv_bcsc; por_sqrt): sqrt(x) (NaN bleibt x)
+static inline bool rv_bcsc_11(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_bcsc";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 13);
+  rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx);
+  for (int64_t i = 0; i < nx; ++i) out[i] = std::isnan(x[i]) ? x[i] : std::sqrt(x[i]);
+  return true;
+}
 }  // namespace
 // Teile äußerer Bereiche (nach dem Hauptteil)
-#include "slk_ent_research.h"
 #include "slk_pla_research.h"
-#include "slk_sze_research.h"
 #include "slk_ueb_research.h"
-#include "slk_dsh_research.h"
 
 #endif

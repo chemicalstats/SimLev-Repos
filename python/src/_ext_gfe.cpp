@@ -60,7 +60,7 @@ PyObject* r_rmax(PyObject*, PyObject* args) {
 // ---------------------------------------------------------------------------
 // Seit 1.7.0: sharpe_test, overfit_reality_check und der Bootstrap von tail_regression. Zufallszustand als schreibbarer
 // Puffer von 32 Byte (wie _ext_boo.cpp): Rechnung auf einer Kopie, Rueckschreiben nur bei Erfolg. Mit GIL
-// (Abbruchpruefung je Wiederholung). Warnungen des Kontexts wie research_vec.
+// (Abbruchpruefung je Wiederholung). Warnungen des Kontexts nach der Rechnung (py_warn).
 // ---------------------------------------------------------------------------
 
 struct State {
@@ -78,7 +78,8 @@ struct State {
 #include <stdint.h>
 #include <string.h>
 
-#include "core/slc.h"
+#include "core/slc_gkx_ctx.h"
+#include "core/slc_gfe_boot.h"
 
 /* Methodentabelle mit C-Bindung (Deklaration in _ext_common.h) */
 extern "C" {

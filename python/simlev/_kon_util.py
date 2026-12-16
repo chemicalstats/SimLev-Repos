@@ -2,7 +2,7 @@
 
 Diese Datei enthält: _kal_add_months(), _kal_ppy(), _KAL_KALENDER, _KAL_FUELL_ALIGN, _KAL_TRANSFORM,
   _kal_kalender(), _kal_align_col(), _kal_macro(), _kal_splice(), _kal_umrechnen(), EPOCH, EPOCH_ORD, from_days(),
-  fmt_date(), _da_rv(), _unique().
+  fmt_date(), _unique().
 Hüllen im Modul simlev._ext: src/_ext_gka.cpp (slc_kal_add_months, slc_kal_kalender, slc_kal_ppy);
   src/_ext_kon.cpp (slc_kal_align_col, slc_kal_macro, slc_kal_splice, slc_kal_umrechnen); Rechnung in
   slc_gka_kal.cpp, slc_gka_kal.h, slc_kon_kal.cpp, slc_kon_kal.h (src/core/, Kopien von core/).
@@ -103,16 +103,6 @@ def from_days(z: int) -> _dt.date:
 
 def fmt_date(z: int) -> str:
     return from_days(z).isoformat()
-
-
-def _da_rv(art, x, par, nout):
-    """Rechnungen von deep_analysis, data_prep und den gemeinsamen Hilfen im Kern (seit 1.7.0; ``research_vec`` op 59,
-    Arten in ``core/slk_iba_verteiler.h``)."""
-    out = np.empty(int(nout))
-    _cext.research_vec(59, np.ascontiguousarray(np.asarray(x, dtype=np.float64).ravel()),
-                       np.ascontiguousarray(np.concatenate(([float(art)], np.asarray(par, dtype=np.float64).ravel()))),
-                       out)
-    return out
 
 
 def _unique(seq) -> list:

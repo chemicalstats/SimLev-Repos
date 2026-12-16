@@ -523,3 +523,14 @@ test_that("dependence_validate and regime_subset", {
   expect_error(regime_subset(h, "infl > 10"), "keine Episode")
 })
 })
+
+test_that("Obergrenzen der Rechenarten: Zahl der Tests, Achsenteilung", {
+  # Zahl der Tests der p-Wert-Korrektur hoechstens 1e8 (Laufzeit der harmonischen Summe); an der Grenze rechnet der Kern
+  sl <- asNamespace("SimLev")
+  p <- c(0.01, 0.02)
+  expect_equal(sl$.of_p_adjust(p, "bonferroni", 1e8), c(1, 1))
+  expect_error(sl$.of_p_adjust(p, "BY", 1e8 + 1),
+               "interner Fehler: rv_op_19: par[0] = 100000001 au\u00dferhalb (-Inf, 1e8]", fixed = TRUE)
+  expect_error(sl$.of_p_adjust(p, "BY", NaN), "interner Fehler: rv_op_19: par[0] = ", fixed = TRUE)
+})
+

@@ -33,7 +33,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
 #include "slc_gel_elem.h"
 
 #ifdef __cplusplus

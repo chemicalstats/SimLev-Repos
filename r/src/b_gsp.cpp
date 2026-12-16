@@ -54,7 +54,8 @@ SEXP C_sl_qt_mt(SEXP p, SEXP df, SEXP lower, SEXP nt) { return tdist_mt(sl_qt_mt
 #include <inttypes.h>
 #include <stdio.h>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
+#include "slc_gsp_special.h"
 
 /* .Call-Huellen mit C-Bindung (Registrierung in init.cpp) */
 extern "C" {

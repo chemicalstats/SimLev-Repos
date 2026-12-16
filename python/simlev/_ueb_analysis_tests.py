@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from . import _gzu_lib
+from . import _ext as _cext
 from ._r.rlist import RList
 from ._aus_deep_analysis import _da_deflate, _da_series
 from ._ind_deep_analysis import _message, _sp
@@ -30,7 +31,6 @@ from ._gnu_util import _dates
 from ._ind_util import _is_num_scalar
 from ._gnu_util import _days, _ext
 from ._ipr_pruefen import _match_arg
-from ._kon_util import _da_rv
 from ._ueb_util import _kal_period_last
 from ._ipr_pruefen import _e5_choice  # seit 1.6.4
 from ._ipr_pruefen import chk_int1, chk_max, chk_msg, chk_num1, chk_scalar, chk_stop  # seit 1.6.4
@@ -70,7 +70,9 @@ def _ret_from(x, frequency, inflation=None):
         e = _kal_period_last(s["date"], frequency) - 1                # seit 1.7.0 im Kern
         d = s["date"][e]
         v = s["value"][e]
-    return {"r": _da_rv(9, v, [], max(len(v) - 1, 0)), "date": _dates(d[1:]), "lvl": v, "ldate": _dates(d)}   # op 59 Art 9
+    r_m1 = np.empty(int(max(len(v) - 1, 0)))
+    _cext.ueb_ratio_m1(np.ascontiguousarray(np.asarray(v, dtype=np.float64).ravel()), r_m1)   # ueb_ratio_m1
+    return {"r": r_m1, "date": _dates(d[1:]), "lvl": v, "ldate": _dates(d)}
 
 
 def _bench_ok(b) -> bool:
@@ -285,8 +287,10 @@ def sharpe_test(x, y, *, frequency=("week", "day", "month"), method=("hac", "boo
             pb.setdefault(v, i)
         va = np.asarray(a["lvl"], dtype=np.float64)[[pa[c] for c in cl]]
         vb = np.asarray(b["lvl"], dtype=np.float64)[[pb[c] for c in cl]]
-        ra = _da_rv(9, va, [], max(len(cl) - 1, 0))                     # seit 1.7.0 im Kern (op 59 Art 9)
-        rb = _da_rv(9, vb, [], max(len(cl) - 1, 0))
+        ra = np.empty(int(max(len(cl) - 1, 0)))
+        _cext.ueb_ratio_m1(np.ascontiguousarray(va.ravel()), ra)   # seit 1.7.0 im Kern (ueb_ratio_m1)
+        rb = np.empty(int(max(len(cl) - 1, 0)))
+        _cext.ueb_ratio_m1(np.ascontiguousarray(vb.ravel()), rb)
         common = cl[1:]
         # seit 1.7.0: ppy aus den gemeinsamen Enddaten im Kern (sl_kal_ppy, Regel 0); ohne gemeinsame Enddaten die
         # Rohwarnungen von R's range() (bis 1.6.6 hier Abbruch „max() iterable argument is empty“)
@@ -600,15 +604,19 @@ def sharpe_min_track_record(x, *, target=0, prob=0.95, frequency=("week", "day",
         chk_stop("renditen_entartet", "sharpe_min_track_record")
     if ppy is None:
         if a["date"] is not None:
-            # (len(r) - 1) / Spanne der Daten in Jahren seit 1.7.0 im Kern (research_vec op 60 Art 2; Spanne 0 wie in
+            # (len(r) - 1) / Spanne der Daten in Jahren seit 1.7.0 im Kern (ueb_ppy_dates; Spanne 0 wie in
             # R: Inf, danach prüft der Kern)
-            ppy = _oa_rv(2, _days(a["date"]), [len(r)], 1)[0]
+            x_pd = np.asarray(_days(a["date"]), dtype=np.float64).ravel()
+            o_pd = np.empty(1)
+            _cext.ueb_ppy_dates(np.ascontiguousarray(np.asarray(x_pd, dtype=np.float64).ravel()), float(len(r)), o_pd)
+            ppy = o_pd[0]
         else:
             ppy = _ppy_default(frequency)
     ppy = float(ppy)
-    # seit 1.7.0 im Kern (research_vec op 15): Momente, Mindestlänge 1 + (1 - g3 sr + (g4 - 1)/4 sr^2) (z / (sr - sr0))^2
-    from ._gnu_signals_core import research_vec
-    o = research_vec(15, np.asarray(r, dtype=np.float64), [float(target), float(prob), ppy, 1.0], 7)   # Schwelle 1e-10
+    # seit 1.7.0 im Kern (ueb_sharpe_min_track): Momente, Mindestlänge 1 + (1 - g3 sr + (g4 - 1)/4 sr^2) (z / (sr - sr0))^2
+    x_mt = np.ascontiguousarray(np.asarray(r, dtype=np.float64).ravel())
+    o = np.empty(7)
+    _cext.ueb_sharpe_min_track(x_mt, float(target), float(prob), ppy, 1.0, o)   # Schwelle 1e-10
     if o[0] == 1:
         chk_stop("renditen_entartet", "sharpe_min_track_record")
     return pd.Series(o[1:], index=["sharpe", "periods", "needed_periods", "needed_years", "available_years", "sufficient"],
@@ -626,4 +634,3 @@ quiet_fp(globals(), [
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
 from ._gnu_analysis_tests import _NAN  # noqa: E402
 from ._ind_analysis_tests import _num_vec  # noqa: E402
-from ._ind_analysis_tests import _oa_rv  # noqa: E402

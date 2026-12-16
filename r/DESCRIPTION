@@ -1,7 +1,7 @@
 Package: SimLev
 Type: Package
 Title: Simulation and Backtesting with German Investment Taxation
-Version: 1.8.5
+Version: 1.8.6
 Authors@R: person("ChemicalStats", "von der Mauerstrasse",
                   role = c("aut", "cre", "cph"),
                   email = "chemicalstatsy@protonmail.com")
@@ -82,7 +82,6 @@ Collate:
     'por_dependence.R'
     'reg_dependence.R'
     'gnu_indicators.R'
-    'gnu_signals.R'
     'ind_indicators.R'
     'kon_indicators.R'
     'por_indicators.R'
@@ -128,8 +127,9 @@ Collate:
     'gzu_slc.R'
     'stu_slc.R'
     'abh_slc.R'
+    'gla_slc_linalg.R'
     'kon_slc_linalg.R'
-    'stu_slc_linalg.R'
+    'gmo_slc_linalg.R'
     'ind_slc_linalg.R'
     'boo_slc_models.R'
     'kon_slc_models.R'

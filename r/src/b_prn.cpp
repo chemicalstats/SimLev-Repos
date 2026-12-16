@@ -6,7 +6,8 @@
 
 #include <string.h>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
+#include "slc_gop_opt.h"
 
 /* .Call-Huellen mit C-Bindung (Registrierung in init.cpp) */
 extern "C" {

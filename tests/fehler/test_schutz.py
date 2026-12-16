@@ -21,6 +21,7 @@ Aufrufe, die bei einem Fehler im Schutzcode den Prozess beenden könnten, laufen
 import contextlib
 import ctypes
 import io
+import math
 import os
 import subprocess
 import sys
@@ -505,3 +506,24 @@ def test_eingang_r_dist1():
     assert f(3, 2, 6, _z(x), 1, 0, 1, 2.0, _ref(w), _ref(d)) == (0, None) and d.value == 5.0 and w.value == 0
     assert f(3, 2, 5, _z(x), 1, 0, 1, 2.0, _ref(w), _ref(d)) == \
         (SL_EARG, "interner Fehler: sl_r_dist1: x hat 5 statt 6 Werte")
+
+
+def test_obergrenzen_der_rechenarten():
+    # Zahl der Tests der p-Wert-Korrektur höchstens 1e8 (Laufzeit der harmonischen Summe), Markenzahl und Mindestzahl
+    # der Achsenteilung höchstens 2^31 - 1 (werden zu Ganzzahlen); an der Grenze rechnet der Kern
+    import re
+    from simlev import _pz_ueb as Z
+    from simlev._iau_svg import r_pretty
+    p = [0.01, 0.02]
+    np.testing.assert_allclose(Z._of_p_adjust(p, "bonferroni", 1e8), [1.0, 1.0])
+    for m in (1e8 + 1, math.nan):
+        with pytest.raises(ValueError, match=re.escape("interner Fehler: rv_op_19: par[0] = ")):
+            Z._of_p_adjust(p, "BY", m)
+    with pytest.raises(ValueError, match=re.escape("interner Fehler: rv_op_19: par[0] = 100000001 außerhalb (-Inf, 1e8]")):
+        Z._of_p_adjust(p, "BY", 1e8 + 1)
+    assert len(r_pretty(0.0, 1.0, 5, min_n=1)) == 6
+    with pytest.raises(ValueError, match=re.escape("interner Fehler: rv_svix: par[3] = 2147483648 außerhalb (-Inf, 2^31 - 1]")):
+        r_pretty(0.0, 1.0, 2 ** 31)
+    with pytest.raises(ValueError, match=re.escape("interner Fehler: rv_svix: par[4] = 2147483648 außerhalb (-Inf, 2^31 - 1]")):
+        r_pretty(0.0, 1.0, 5, min_n=2 ** 31)
+

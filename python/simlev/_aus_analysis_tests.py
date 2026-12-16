@@ -15,6 +15,7 @@ from . import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 import numpy as np
 import pandas as pd
 
+from . import _ext as _cext
 from ._r import fmt as _fmt
 from ._r.rlist import RList
 from ._aus_deep_analysis import _da_deflate, _da_series
@@ -91,12 +92,14 @@ def result_heatmap(x, *, inflation=None, max_years=30):
     s = _da_series(x, "x")
     if inflation is not None:
         s = _da_deflate(s, inflation)
-    # seit 1.7.0 im Kern (research_vec op 60 Art 3 und 4): Jahresenden (alle Zeilen am 1.1. -> Wert gilt als
+    # seit 1.7.0 im Kern (aus_heatmap_ends, aus_heatmap_matrix): Jahresenden (alle Zeilen am 1.1. -> Wert gilt als
     # Jahresende des Vorjahres; Rumpfjahr nach der größten Zeilenlücke; grobe Daten mit Dezemberwert) und Matrix
     d = np.asarray(s["date"], dtype=np.float64)
     m = len(d)
-    o = _oa_rv(3, np.concatenate([d, np.asarray(s["filled"], dtype=np.float64), np.asarray(s["value"], dtype=np.float64)]),
-               [m, max_years], 2 * m + 6)
+    o = np.empty(2 * m + 6)
+    _cext.aus_heatmap_ends(np.ascontiguousarray(np.concatenate([d, np.asarray(s["filled"], dtype=np.float64),
+                                                               np.asarray(s["value"], dtype=np.float64)]).ravel()),
+                          float(m), float(max_years), o)
     if o[0] == 1:                                                     # ohne Lücken: Warnung von max wie R (seit 1.7.0)
         _sw.warn("no non-missing arguments to max; returning -Inf")
     ny = int(o[1])
@@ -104,7 +107,9 @@ def result_heatmap(x, *, inflation=None, max_years=30):
         chk_stop("b2b.m_result_heatmap")
     H = int(o[2])
     k = int(o[3])
-    h = _oa_rv(4, np.concatenate([o[4:4 + k], o[5 + m:5 + m + k]]), [k, ny, H], ny * H + 5 * H + ny + 1)
+    h = np.empty(ny * H + 5 * H + ny + 1)
+    _cext.aus_heatmap_matrix(np.ascontiguousarray(np.concatenate([o[4:4 + k], o[5 + m:5 + m + k]]), dtype=np.float64),
+                            float(k), float(ny), float(H), h)
     for _ in range(int(h[-1])):                                       # Spalte ohne Wert: Warnungen von min und max wie R
         _sw.warn("no non-missing arguments to min; returning Inf")   # (seit 1.7.0; bis 1.6.6 Fehler von numpy)
     for _ in range(int(h[-1])):
@@ -193,4 +198,3 @@ quiet_fp(globals(), ["result_heatmap", "SimLevHeatmap"])
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
 from ._ind_analysis_tests import _pct  # noqa: E402
-from ._ind_analysis_tests import _oa_rv  # noqa: E402

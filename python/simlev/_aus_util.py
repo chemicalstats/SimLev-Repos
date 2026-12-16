@@ -2,7 +2,6 @@
 
 Diese Datei enthält:
   _fp_quiet()
-Hüllen im Modul simlev._ext: src/_ext_iba.cpp (research_vec).
 """
 from __future__ import annotations
 

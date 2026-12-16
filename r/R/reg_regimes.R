@@ -12,14 +12,14 @@
 # =============================================================================
 
 
-#' Korrelationsmatrix einer Kovarianzmatrix wie stats::cov2cor (seit 1.7.0 im Kern, research_vec op 65 Art 2 ueber
+#' Korrelationsmatrix einer Kovarianzmatrix wie stats::cov2cor (seit 1.7.0 im Kern, reg_cov2cor ueber
 #' sl_r_cov2cor wie Python und Julia; Attribute von V und die Warnung von cov2cor bei Diagonale <= 0 oder NA bleiben,
 #' Ort der Warnung wie im Aufruf ueber lapply)
 #' @keywords internal
 #' @noRd
 .reg_cov2cor <- function(V) {
   p <- nrow(V)
-  o <- .svx_rv(2, V, p, p * p + 1L)
+  o <- .Call(C_reg_cov2cor, as.double(V), p, p * p + 1L)
   if (o[p * p + 1L] == 1)
     warning(simpleWarning(.R_C2C_WARN(), quote(FUN(X[[i]], ...))))
   r <- V
@@ -61,14 +61,14 @@
 #' @noRd
 .hmm_init_cl <- function(X, cl, k, ridge) .hmm_init_kern(X, cl, k, 0L, ridge)
 
-# Startwert im Kern (core/slk_por_research.h, hmm_init, research_vec op 47; bis 1.6.6 hier): Mittelwert (leere
+# Startwert im Kern (core/slk_por_research.h, hmm_init, reg_hmm_init; bis 1.6.6 hier): Mittelwert (leere
 # Klasse NaN) und Kovarianz (unter zwei Zeilen NA) plus ridge je Klasse, Uebergangsmatrix; cl = NULL: Klassen aus
 # der Rangeinteilung von .hmm_init_rank. NULL, wenn die Einteilung scheitert (keine Volatilitaet, k < 2)
 .hmm_init_kern <- function(X, cl, k, win, ridge) {
   Tn <- nrow(X); d <- ncol(X); k <- as.integer(k)
   ridge <- rep_len(as.double(ridge), d * d)                                       # wie cov + ridge (Zahl oder Matrix)
-  o <- .research_vec(47L, c(X, if (!is.null(cl)) as.double(cl), ridge), c(Tn, d, k, win, if (is.null(cl)) 1 else 0),
-                     k * d + d * d * k + k * k + 1L)
+  o <- .Call(C_reg_hmm_init, as.numeric(c(X, if (!is.null(cl)) as.double(cl), ridge)), Tn, d, k, win,
+             if (is.null(cl)) 1 else 0, k * d + d * d * k + k * k + 1L)
   if (o[k * d + d * d * k + k * k + 1L] != 0) return(NULL)
   dn <- if (!is.null(colnames(X))) list(colnames(X), colnames(X))                  # wie .sl_cov
   list(mu = matrix(o[seq_len(k * d)], k, d),
@@ -84,11 +84,11 @@
 #' @noRd
 .hmm_init_rank <- function(X, k, win, ridge) {
   # ohne endliche Volatilitaet ranken alle Perioden in ihrer Reihenfolge (rank mit na.last); Klassen cut(seq_len(T), k)
-  # seit 1.7.0 im Kern (research_vec op 58 Art 11); scheitert cut (k < 2), kommt die Meldung von cut wie bisher
+  # seit 1.7.0 im Kern (ind_cut_seq); scheitert cut (k < 2), kommt die Meldung von cut wie bisher
   r <- .hmm_init_kern(X, NULL, k, win, ridge)
   if (!is.null(r)) return(r)
   Tn <- nrow(X)
-  cl <- .dep_rv(11, numeric(0), c(Tn, k), Tn + 1L)
+  cl <- .Call(C_ind_cut_seq, Tn, k, Tn + 1L)
   if (cl[Tn + 1L] != 0) cut(rank(rep(NA_real_, nrow(X))), k, labels = FALSE)
   .hmm_init_cl(X, cl[seq_len(Tn)], k, ridge)
 }
@@ -256,15 +256,15 @@ regime_hmm <- function(data, columns, k = 2L, frequency = c("week", "day", "mont
   rd <- .dep_returns(data, columns, NULL, frequency)
   X <- as.matrix(rd[, columns, drop = FALSE]); Tn <- nrow(X); d <- ncol(X)
   # seit 1.7.0 Mindestzahl k * max(50, 5 * Spalten) Perioden (bis 1.6.6 50 * k), Zahl der Parameter und Merker
-  # "weniger als 10 Datenwerte je Parameter" im Kern (hmm_mindest, research_vec op 44 Art 1)
-  mz <- .research_vec(44L, numeric(0), c(1, Tn, d, k), 3L)
+  # "weniger als 10 Datenwerte je Parameter" im Kern (hmm_mindest, reg_hmm_mindest)
+  mz <- .Call(C_reg_hmm_mindest, Tn, d, k, 3L)
   if (Tn < mz[1]) stop(chk_msg("m.regime_hmm", Tn, as.integer(mz[1])))
   .flach_stop(fn, X, columns)                    # seit 1.7.0 die eine Pruefung (Standardabweichung <= 1e-10)
   if (mz[3] == 1) warning(chk_msg("c.hmm_parameter", fn, as.integer(mz[2]), Tn, d), call. = FALSE)
   ppy <- .Call(C_sl_kal_ppy, as.double(rd$date), NULL, 0L)   # seit 1.7.0 im Kern: (Tn - 1) / Spanne in Jahren
-  # ridge diag(1e-10 + 1e-6 mittlere Varianz) und Fenster max(4, round(ppy / 12)) im Kern (hmm_prep, research_vec
-  # op 44; bis 1.6.6 hier); seit 1.7.0 dazu loglik und BIC des Modells mit einem Zustand (Vergleich ohne Regime)
-  pr <- .research_vec(44L, X, c(Tn, d, ppy), d * d + 3L)
+  # ridge diag(1e-10 + 1e-6 mittlere Varianz) und Fenster max(4, round(ppy / 12)) im Kern (hmm_prep, reg_hmm_prep;
+  # bis 1.6.6 hier); seit 1.7.0 dazu loglik und BIC des Modells mit einem Zustand (Vergleich ohne Regime)
+  pr <- .Call(C_reg_hmm_prep, as.numeric(X), Tn, d, ppy, d * d + 3L)
   ridge <- matrix(pr[seq_len(d * d)], d, d)
   rs <- if (isTRUE(n_start >= 2)) .sl_main_stream(seed, "regime_hmm") else NULL   # Hauptstrom, nur bei Zufallsstarts
   inits <- lapply(seq_len(n_start), function(s) {
@@ -275,17 +275,18 @@ regime_hmm <- function(data, columns, k = 2L, frequency = c("week", "day", "mont
   n_failed <- sum(vapply(fits, is.null, TRUE))                    # seit 1.6.5
   fits <- Filter(Negate(is.null), fits)
   if (!length(fits)) stop(chk_msg("c.m_regime_hmm_3"))
-  j <- .dep_rv(10, vapply(fits, `[[`, 0, "ll"), numeric(0), 1L)   # bester Start (which.max) im Kern seit 1.7.0
+  # bester Start (which.max) im Kern seit 1.7.0
+  j <- .Call(C_reg_which_max, as.double(vapply(fits, `[[`, 0, "ll")), 1L)
   f <- fits[[if (j > 0) j else integer(0)]]
   converged <- f$abbruch == 1L                    # seit 1.7.0 aus dem Abbruchmerker (bis 1.6.6 iter < max_iter)
   if (!converged) warning(chk_msg("c.hmm_grenze", fn, max_iter), call. = FALSE)
-  # Ordnung nach Volatilitaet (stabil) und Kennzahlen im Kern (hmm_order, research_vec op 45; bis 1.6.6 hier)
-  ho <- .research_vec(45L, c(f$mu, unlist(f$S), f$A, f$p0, f$smoothed), c(Tn, d, k, ppy, f$ll),
-                      k + k * k + 2 * k * d + 3 * k + 1L)
+  # Ordnung nach Volatilitaet (stabil) und Kennzahlen im Kern (hmm_order, reg_hmm_order; bis 1.6.6 hier)
+  ho <- .Call(C_reg_hmm_order, as.numeric(c(f$mu, unlist(f$S), f$A, f$p0, f$smoothed)), Tn, d, k, ppy, f$ll,
+              k + k * k + 2 * k * d + 3 * k + 1L)
   o <- as.integer(ho[seq_len(k)]); zn <- paste0("Z", seq_len(k)); h <- k + k * k
   A <- matrix(ho[k + seq_len(k * k)], k, k)
-  # Viterbi-Pfad aus lB, log(A) und log(p0) im Kern (seit 1.7.0, op 58 Art 9; NA/NaN: rs.viterbi_na)
-  vo <- .dep_rv(9, c(f$lB[, o, drop = FALSE], A, f$p0[o]), c(Tn, k), Tn + 1L)
+  # Viterbi-Pfad aus lB, log(A) und log(p0) im Kern (seit 1.7.0, reg_viterbi; NA/NaN: rs.viterbi_na)
+  vo <- .Call(C_reg_viterbi, as.double(c(f$lB[, o, drop = FALSE], A, f$p0[o])), Tn, k, Tn + 1L)
   if (vo[Tn + 1L] != 0) stop(chk_msg("rs.viterbi_na", fn))
   path <- as.integer(vo[seq_len(Tn)])
   dimnames(A) <- list(zn, zn)
@@ -399,13 +400,13 @@ regime_states <- function(x, dates, type = c("filtered", "smoothed", "viterbi"),
   d <- .to_date(dv, "regime_states: dates")
   P <- switch(type, filtered = x$filtered, smoothed = x$smoothed, viterbi = NULL)
   if (output == "probability" && is.null(P)) stop(chk_msg("c.m_regime_states_2"))
-  # Auswahl im Kern (regime_pick, research_vec op 43; bis 1.6.6 hier): Wert der letzten Periode mit Ende + lag <= Tag
+  # Auswahl im Kern (regime_pick, reg_regime_pick; bis 1.6.6 hier): Wert der letzten Periode mit Ende + lag <= Tag
   # (findInterval), Zustand als erstes Maximum der Zeile (max.col "first"); NA davor und bei fehlendem Datum
   M <- if (is.null(P)) as.double(x$viterbi) else P
   Tn <- length(x$dates); nd <- length(d)
   art <- if (output == "state" && !is.null(P)) 1 else 0
-  r <- .research_vec(43L, c(M, as.numeric(x$dates), as.numeric(d)),
-                     c(Tn, length(M) / max(Tn, 1L), nd, art, if (output == "probability") state_prob else 1, lag), nd + 1L)
+  r <- .Call(C_reg_regime_pick, as.numeric(c(M, as.numeric(x$dates), as.numeric(d))), Tn, length(M) / max(Tn, 1L), nd,
+             art, if (output == "probability") state_prob else 1, lag, nd + 1L)
   if (r[nd + 1L] == 0) return(rep(NA, nd))                         # wie ifelse ohne Treffer: logisch
   v <- r[seq_len(nd)]
   if (output == "state" && (!is.null(P) || is.integer(x$viterbi))) as.integer(v) else v

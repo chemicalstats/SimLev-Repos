@@ -3,8 +3,8 @@
 // Rechnung ohne R, Python und Julia.
 //
 // GEMEINSAME QUELLE FUER R, PYTHON UND JULIA: R ruft die Kerne ueber die
-// .Call-Huellen in r/src/b_iba.cpp und r/src/b_pla.cpp auf (sie wandeln nur die R-Objekte um),
-// Python ueber das Erweiterungsmodul simlev._ext (python/src/_ext_iba.cpp und python/src/_ext_pla.cpp).
+// .Call-Huellen in r/src/b_pla.cpp und r/src/b_pla_research.cpp auf (sie wandeln nur die
+// R-Objekte um), Python ueber das Erweiterungsmodul simlev._ext (python/src/_ext_pla.cpp und python/src/_ext_pla_research.cpp).
 // Kanonisch in core/; R und Python bauen aus
 // Byte-fuer-Byte-Kopien in r/src/ bzw. python/src/core/ (core/sync.py
 // --write/--check); Aenderungen nur in core/ vornehmen und danach kopieren.
@@ -22,7 +22,8 @@
 //
 //   goal_dp             Rueckwaertsrekursion von planning_goal() (seit 1.5.0)
 //
-// Inhalt:     rv_op_46.
+// Inhalt:     rv_op_46; Rechenarten rv_dash_13, rv_ofps_9, rv_ofps_10, rv_ofps_12,
+//             rv_ofps_13 mit SL_LS_STUECK und GOAL_PLOT_TEIL.
 #ifndef SLK_PLA_RESEARCH_H
 #define SLK_PLA_RESEARCH_H
 
@@ -32,6 +33,7 @@
 // und Julia (julia/deps/build.jl) uebersetzen damit und setzen SIMLEV_FP_CONTRACT_BY_FLAG.
 
 #include "slk_iho_core.h"
+#include "slc_gsp_special.h"
 #include "slc_gkx_internal.h"
 #include "slk_gnu_la.h"
 #include "slc_gel_rbase.h"
@@ -65,6 +67,7 @@
 #define GOAL_DOPPEL_REL (1e-12)
 #define GOAL_R_MIN (1e-300)
 #define GOAL_ZEILEN_MIN 100
+#define GOAL_PLOT_TEIL 20       /* Ausschnitt der Zielplanung: untere Grenze goal / 20 bzw. start_value / 20 */
 namespace simlev {
 
 // Laengen und Bereiche der Kerne dieser Datei (Meldungen wie die Pruefhilfen, slc_gkx_internal.h): ist == soll
@@ -248,7 +251,7 @@ static int64_t goal_dp(int64_t S, int K, int64_t n_R, const double* R, int ng, c
 }
 
 // ---------------------------------------------------------------------------
-// Seit 1.7.0: Zielplanung und Regimemodell der Sprachen (research_vec ops 43 bis 47 und goal_forward; bis 1.6.6
+// Seit 1.7.0: Zielplanung und Regimemodell der Sprachen (reg_regime_pick, reg_hmm_prep, reg_hmm_mindest, reg_hmm_order, pla_goal_grid, reg_hmm_init und goal_forward; bis 1.6.6
 // rechnete jede Sprache Raster, Vorwaertssimulation, Startwerte, Ordnung der Zustaende und regime_states selbst)
 // ---------------------------------------------------------------------------
 
@@ -384,8 +387,8 @@ static bool goal_forward(int64_t S, int64_t K, int64_t n_R, const double* R, int
   return true;
 }
 
-// research_vec op 46
-static inline bool rv_op_46(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 46 (pla_goal_grid; Belegung in core/README.md)
+static inline bool rv_op_46(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_46";
   if (np != 7) rv_len_(fn, "par", np, 6);
   const int64_t S = rv_i64_(fn, par, 0, 1, RV_N_MAX), K = rv_i64_(fn, par, 1, 1, RV_N_MAX);
@@ -394,6 +397,148 @@ static inline bool rv_op_46(int64_t nx, const double* x, int64_t np, const doubl
   const int64_t h = np == 7 ? rv_i64_(fn, par, 6, 0, RV_N_MAX) : 0;
   rv_len_(fn, "x", nx, rv_n(S) * K + h); rv_len_(fn, "out", nout, 3 + ng + 2 + K + (np == 7 ? 1 : 0));
   return goal_grid(S, K, x, par[2], par[3], ng, regel, out, h, x + S * K);
+}
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (Aufruf ueber die Bindungen je Rechenart): par[] in der
+// Belegung aus core/README.md, die Bindung legt es mit ihren benannten Argumenten an.
+// ---------------------------------------------------------------------------
+
+static const double SL_LS_STUECK = 1e-9;          // Stueckzahl der Einmalanlage konstant: |u - u[1]| <= 1e-9 max(1, |u[1]|)
+
+// op 55 Art 13 (rv_dash; pla_goal_keep): Ausschnitt der Zielplanung (plot von planning_goal)
+static inline bool rv_dash_13(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_dash";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 14);
+  // seit 1.7.0: Gitterwerte von min(goal / 20, sv / 2) bis max(3 goal, 2 sv), bei goal <= 0 von sv / 20 bis 3 sv;
+  // nur Werte > 0 (log10); liegt keiner im Ausschnitt, alle Werte > 0. out n: 1 gezeichnet, 0 nicht
+  rv_len_(fn, "par", np, 4);
+  const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, n); rv_len_(fn, "out", nout, n);
+  const double goal = par[2], sv = par[3];
+  const double lo = goal > 0 ? std::min(goal / GOAL_PLOT_TEIL, sv / 2) : sv / GOAL_PLOT_TEIL;
+  const double hi = goal > 0 ? std::max(3 * goal, 2 * sv) : 3 * sv;
+  int64_t nk = 0;
+  for (int64_t i = 0; i < n; ++i) { const bool k = x[i] >= lo && x[i] <= hi && x[i] > 0; out[i] = k ? 1 : 0; nk += k; }
+  if (nk == 0) for (int64_t i = 0; i < n; ++i) out[i] = x[i] > 0 ? 1 : 0;
+  return true;
+}
+
+// op 61 Art 9 (rv_ofps; pla_ls_dca_end): planning_lumpsum_vs_dca: Stueckzahl konstant, DCA-Ende
+static inline bool rv_ofps_9(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_ofps";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 13);
+  if (np != 4) rv_len_(fn, "par", np, 3);
+  rv_len_(fn, "out", nout, 2);
+  const int64_t A = rv_i64_(fn, par, 1, 0, RV_N_MAX), m = rv_i64_(fn, par, 2, 1, RV_N_MAX);
+  rv_len_(fn, "x", nx, rv_n(2) * A * m + 4 * A + 3);
+  // seit 1.7.0 par[3] = 1: Naeherung erzwingen (Liquidation mit Kosten am Horizont, die die Stueckzahlen der
+  // Einmalanlage nicht zeigen)
+  bool cst = !(np == 4 && par[3] == 1);
+  std::vector<double> u((size_t) m);
+  for (int64_t a = 0; a < A; ++a) {
+    const double* w = x + 2 * m * a; const double* p = w + m;
+    bool ok = true;
+    for (int64_t i = 0; i < m; ++i) { u[i] = w[i] / p[i]; if (!std::isfinite(u[i])) ok = false; }
+    if (ok) {
+      const double t = SL_LS_STUECK * (std::fabs(u[0]) > 1 ? std::fabs(u[0]) : 1.0);
+      for (int64_t i = 0; i < m && ok; ++i) ok = std::fabs(u[i] - u[0]) <= t;
+    }
+    if (!ok) cst = false;
+  }
+  const double* s = x + 2 * m * A; const double* e = s + 4 * A;
+  out[0] = cst ? 1.0 : 0.0;
+  if (cst) {
+    std::vector<double> v((size_t) (A > 0 ? A : 1));
+    for (int64_t a = 0; a < A; ++a) v[a] = s[4 * a] / s[4 * a + 1] * s[4 * a + 2] + s[4 * a + 3];
+    out[1] = sl_r_sum(A, v.data(), 0);
+  } else {
+    out[1] = e[0] * e[1] / e[2];
+  }
+  return true;
+}
+
+// op 61 Art 10 (rv_ofps; pla_ratio): a / b bzw. a / b - 1
+static inline bool rv_ofps_10(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_ofps";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 13);
+  rv_len_(fn, "par", np, 2); rv_len_(fn, "x", nx, nx / 2 * 2); rv_len_(fn, "out", nout, nx / 2);
+  const int64_t n = nx / 2;
+  for (int64_t i = 0; i < n; ++i) out[i] = par[1] != 0 ? x[i] / x[n + i] - 1 : x[i] / x[n + i];
+  return true;
+}
+
+// op 61 Art 13 (rv_ofps; pla_ls_start_dates): planning_lumpsum_vs_dca: Starttermine
+static inline bool rv_ofps_13(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_ofps";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 13);
+  // seit 1.7.0: jeder Monatserste des Kalenders ab dem ersten Datentag bis last_ok ist ein Start, wenn im selben
+  // Monat ab dem Ersten eine Zeile mit mindestens einem Kurs (nicht NA/NaN) liegt; out: Zahl m, m Monatserste,
+  // m erste Handelstage (Tageszahlen)
+  rv_len_(fn, "par", np, 4);
+  const int64_t n = rv_i64_(fn, par, 1, 1, RV_N_MAX), A = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, rv_n(n) * (1 + A)); rv_len_(fn, "out", nout, 1 + 2 * n);
+  const double last_ok = par[3];
+  const double* dy = x;
+  std::vector<double> th;
+  for (int64_t i = 0; i < n; ++i) {
+    bool h = A == 0;
+    for (int64_t a = 0; a < A && !h; ++a) { const double v = x[n + a * n + i]; h = v == v; }
+    if (h) th.push_back(dy[i]);
+  }
+  int64_t y; int mo, dd;
+  sl_r_civil_from_days((int64_t) std::floor(dy[0]), &y, &mo, &dd);
+  int64_t f = sl_r_days_from_civil(y, mo, 1);
+  if ((double) f < dy[0]) { if (++mo > 12) { mo = 1; ++y; } f = sl_r_days_from_civil(y, mo, 1); }
+  int64_t m = 0;
+  std::size_t j = 0;
+  while ((double) f <= last_ok && (double) f <= dy[n - 1] && m < n) {
+    int64_t y2 = y; int mo2 = mo + 1;
+    if (mo2 > 12) { mo2 = 1; ++y2; }
+    const int64_t nf = sl_r_days_from_civil(y2, mo2, 1);
+    while (j < th.size() && th[j] < (double) f) ++j;
+    if (j < th.size() && th[j] < (double) nf) {
+      out[1 + m] = (double) f;
+      out[1 + n + m] = th[j];
+      ++m;
+    }
+    y = y2; mo = mo2; f = nf;
+  }
+  out[0] = (double) m;
+  for (int64_t i = m; i < n; ++i) { out[1 + i] = 0.0; out[1 + n + i] = 0.0; }
+  return true;
+}
+
+// op 61 Art 12 (rv_ofps; pla_ls_open_interest): planning_lumpsum_vs_dca: Zinsen der offenen Raten
+static inline bool rv_ofps_12(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_ofps";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 13);
+  // seit 1.7.0: der noch nicht gezahlte Betrag (amount - gezahlte Raten) liegt mit dem Zins cash_rate als Geld und
+  // waechst je Kalendertag mit (1 + cash_rate / 100)^(1 / 365,25) wie das Geld in simulation(); Raten an den Tagen,
+  // an denen invested steigt (und am ersten Tag); Rest nach der letzten Rate = Zinsen (mit der letzten Rate angelegt)
+  rv_len_(fn, "par", np, 4); rv_len_(fn, "out", nout, 1);
+  const int64_t n = rv_i64_(fn, par, 1, 1, RV_N_MAX), M = rv_i64_(fn, par, 3, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, 2 + 2 * n);
+  const double amount = x[0], rate = x[1], cr = par[2] != par[2] ? 0.0 : par[2];
+  const double* inv = x + 2; const double* dy = inv + n;
+  double g = 1.0;
+  if (cr != 0) { const double b = 1 + cr / 100; sl_r_pow(1, &b, 1 / 365.25, &g); }
+  double bal = amount - rate, last = dy[0];
+  int64_t paid = 1;
+  for (int64_t i = 1; i < n && paid < M; ++i) {
+    if (!(inv[i] > inv[i - 1])) continue;
+    for (int64_t d = (int64_t) last; d < (int64_t) dy[i]; ++d) bal = bal * g;
+    last = dy[i];
+    bal = bal - rate;
+    ++paid;
+  }
+  out[0] = bal;
+  return true;
 }
 }  // namespace
 

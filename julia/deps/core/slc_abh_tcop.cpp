@@ -29,6 +29,8 @@
  * Prüforakel: R 1.5.2 (Gleichlauf: copula_fuzz.R).
  */
 #include "slc_gkx_internal.h"
+#include "slc_gsp_special.h"
+#include "slc_gla_linalg.h"
 #include "slc_gnu_num.h"
 #include "slc_gop_opt.h"
 #include "slc_gpa_prep.h"

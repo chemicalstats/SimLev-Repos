@@ -24,7 +24,6 @@
 
 "Spalten-/Elementzugriff auf data.frame-artige Eingaben."
 const _df_names = SimLev.DataPrep._names   # gleiche vier Methoden (seit 1.6.4 eine Fassung)
-const _tsp_rv = SimLev.Signals._tsp_rv      # seit 1.7.0: übrige Rechnungen im Kern (research_vec op 62)
 
 _has(x, k) = String(k) in _df_names(x)
 

@@ -10,9 +10,8 @@
 #   .SA_TEST
 #   .SA_TEST_TEXT
 #   .sa_lrv()
-#   .oa_rv()
-# .Call-Huellen: src/b_gka.cpp (C_gka_mask); src/b_ind.cpp (C_sl_ana_bins, C_sl_ana_forward, C_sl_ana_group_mean),
-#   registriert in src/init.cpp; Rechnung in slc_ind_ana.cpp, slc_ind_ana.h, slk_gka_handel.h (Kopien von core/).
+# .Call-Huellen: src/b_gka.cpp (C_gka_mask); src/b_ind.cpp (C_ind_cut_seq, C_ind_cutb, C_ind_sa_lrv, C_sl_ana_bins,
+#   C_sl_ana_forward, C_sl_ana_group_mean), registriert in src/init.cpp; Rechnung in slc_ind_ana.cpp, slc_ind_ana.h, slk_gka_handel.h (Kopien von core/).
 # =============================================================================
 
 
@@ -262,11 +261,11 @@ signal_analysis <- function(data, signal, target, horizon = 21L, step = NULL, bi
   if (nrow(df) < 20) stop(chk_msg("m.int1_2", nrow(df)))
   if (length(unique(df$signal)) < 2L)
     stop(chk_msg("b2b.m_int1_4"))
-  # seit 1.7.0 im Kern (research_vec op 60 Art 1): Grenzen (wenige Werte, z. B. 0/1: ein Bereich je Wert, sonst
+  # seit 1.7.0 im Kern (ind_cutb): Grenzen (wenige Werte, z. B. 0/1: ein Bereich je Wert, sonst
   # Quantile; erste -Inf, letzte Inf) und Bereiche wie cut(include.lowest = TRUE, right = FALSE); Beschriftungen wie cut
   cutb <- function(v, k, br) {
     n <- length(v); nb <- length(br)
-    o <- .oa_rv(1, c(v, br), c(n, k, nb), 3 + 2 * n + nb)
+    o <- .Call(C_ind_cutb, as.double(c(v, br)), n, k, nb, 3 + 2 * n + nb)
     b <- o[2L + seq_len(o[2L])]
     if (o[1L] == 1) cut(v, b, include.lowest = TRUE, right = FALSE)              # Fehler von cut wie bisher
     factor(o[3L + n + nb + seq_len(n)], seq_len(length(b) - 1L), levels(cut(numeric(0), b, include.lowest = TRUE, right = FALSE)))
@@ -301,7 +300,7 @@ signal_analysis <- function(data, signal, target, horizon = 21L, step = NULL, bi
   }
   spl <- NULL
   if (splits > 1) {
-    seg <- .dep_rv(11, numeric(0), c(nrow(df), splits), nrow(df) + 1)   # seit 1.7.0 im Kern (op 58 Art 11)
+    seg <- .Call(C_ind_cut_seq, nrow(df), splits, nrow(df) + 1)   # seit 1.7.0 im Kern (ind_cut_seq)
     if (seg[nrow(df) + 1] != 0) cut(seq_len(nrow(df)), splits, labels = FALSE)   # Fehler von cut wie bisher
     seg <- seg[seq_len(nrow(df))]
     spl <- .Call(C_sl_ana_group_mean, as.double(df$forward), as.integer(df$bin), length(lv), as.integer(seg),
@@ -369,13 +368,9 @@ plot.SimLevSignalAnalysis <- function(x, ...) {
                       hansen_hodrick = "t nach Hansen-Hodrick")
 
 # Langfristige Kovarianz zweier Reihen mit Bartlett-Gewichten (seit 1.6.5):
-# sum(a * b) + sum_l (1 - l / (L + 1)) * (sum(a_t b_{t-l}) + sum(b_t a_{t-l})); seit 1.7.0 im Kern (research_vec
-# op 11, sl_num_lrv in core/slc_gnu_num.h), seq_len(L) prueft L wie bisher
+# sum(a * b) + sum_l (1 - l / (L + 1)) * (sum(a_t b_{t-l}) + sum(b_t a_{t-l})); seit 1.7.0 im Kern (ind_sa_lrv,
+# sl_num_lrv in core/slc_gnu_num.h), seq_len(L) prueft L wie bisher
 .sa_lrv <- function(a, b, L) {
   invisible(seq_len(L))
-  .research_vec(11L, c(a, b), c(length(a), L), 1L)
+  .Call(C_ind_sa_lrv, as.numeric(c(a, b)), length(a), L, 1L)
 }
-
-# uebrige Rechnungen von analysis_tests und optimize im Kern (seit 1.7.0, research_vec op 60; Arten in
-# core/slk_iba_verteiler.h)
-.oa_rv <- function(art, x, par, nout) .research_vec(60L, as.double(x), c(art, par), nout)

@@ -59,13 +59,6 @@ def _sp(fmt: str, *args) -> str:
     return r_sprintf(fmt, *args)
 
 
-def _eng_rv(art: int, x, par, nout: int) -> np.ndarray:
-    """Übrige Rechnungen der Engine-Schicht im Kern (seit 1.7.0, research_vec op 64; Arten in
-    ``core/slk_iba_verteiler.h``): 0 Zahlen des Steuerberichts, 1 ``summary``, 2 offene Lots."""
-    from ._gnu_signals_core import research_vec
-    return research_vec(64, np.asarray(x, dtype=np.float64).ravel(), [float(art)] + [float(p) for p in par], int(nout))
-
-
 def _is_true(x: Any) -> bool:
     """R ``isTRUE()``: nur ein echtes logisches TRUE zählt."""
     return isinstance(x, (bool, np.bool_)) and bool(x)
@@ -466,12 +459,11 @@ def _xirr_rate(t: np.ndarray, amount: np.ndarray, end_value: float, horizon: flo
 
 
 def _skew_kurt(x: np.ndarray, na_rm: bool, excess: bool) -> np.ndarray:
-    """Schiefe und Kurtosis im Kern (seit 1.7.0: research_vec op 38, ``sl_num_moments`` in core/slc_gnu_num.h, dieselbe
+    """Schiefe und Kurtosis im Kern (seit 1.7.0: gnu_moments, ``sl_num_moments`` in core/slc_gnu_num.h, dieselbe
     Rechnung wie die Auswertung von simulation() und result_analysis(), seit 1.7.0 auch deren Rauschschwelle: eine
     Streuung im Rundungsrauschen gilt als 0); out: Schiefe, Kurtosis, je 1 = NA."""
     out = np.empty(4)
-    _ext.research_vec(38, np.ascontiguousarray(x, dtype=np.float64),
-                      np.array([1.0 if na_rm else 0.0, 1.0 if excess else 0.0, 1.0]), out)
+    _ext.gnu_moments(np.ascontiguousarray(x, dtype=np.float64), 1.0 if na_rm else 0.0, 1.0 if excess else 0.0, 1.0, out)
     return out
 
 

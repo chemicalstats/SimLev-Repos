@@ -12,7 +12,7 @@
  *             Koeffizienten aus R, Netlib, ACM- oder RSS-Algorithmen oder Paketen.
  * Prüforakel: R 4.3.3, stinepack 1.5 (nur Plausibilität).
  *
- * Eingebunden von slc.h (eine Zeile); nicht direkt einbinden.
+ * Eingebunden von slc.h und von jeder Datei, die diese Erklärungen benutzt; bindet slc_gkx_ctx.h selbst ein.
  *
  * Felder: double spaltenweise, führende Dimension = Zeilenzahl. Indizes in Ergebnissen 1-basiert.
  * Matrix- und Modellfunktionen: nicht endliche Eingaben ergeben SL_ENONFINITE (mit Funktionsnamen),
@@ -25,6 +25,8 @@
 #define SLC_GLA_LINALG_H
 
 #include <stdint.h>
+
+#include "slc_gkx_ctx.h"
 
 /* C++ (seit 1.6.0): Die Funktionen von slc werfen nie (C-Regeln, kein longjmp). SL_NOTHROW sagt das dem
  * Übersetzer; ohne die Angabe legt g++ an jedem Aufruf über Dateigrenzen Ausnahmepfade an und ordnet heiße

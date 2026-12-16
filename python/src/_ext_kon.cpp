@@ -1,5 +1,160 @@
 /* python/src/_ext_kon.cpp -- Hüllen des Bereichs KON im Modul simlev._ext (Methodentabelle simlev_ext_kon_methods am Ende, zusammengeführt in _ext.cpp). */
 
+#include "_ext_common.h"
+/* slk_kon_research.h nur fuer die Rechenarten des Bereichs: die uebrigen statischen Kerne bleiben hier ungenutzt (ohne
+ * Warnung) */
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#include "core/slk_kon_research.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_kon_research.h), je Rechenart bzw.
+// Unterform eine Funktion mit benannten Argumenten (Rahmen ext::rv_call in _ext_common.h; Python-Seite in
+// _pla_sensitivity.py, _kon_planning.py, _abh_dependence.py, _kon_data_prep.py, _kon_backcast.py und
+// _por_scenarios.py)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// kon_ls_summary(x, n, tol, out): Zusammenfassung von planning_lumpsum_vs_dca (op 40, .ls_summary): x = adv (n Werte),
+// tol -> out 6
+PyObject* py_kon_ls_summary(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n, tol;
+    if (!PyArg_ParseTuple(args, "OddO:kon_ls_summary", &ox, &n, &tol, &oout)) return nullptr;
+    const double par[2] = {n, tol};
+    return ext::rv_call("kon_ls_summary", 40, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_40(nx, x, 2, par, nout, out, nullptr);
+    });
+}
+
+// kon_order_stable(x, out): order(x) (stabil, fehlende zuletzt; op 58 Art 12) -> out nx (1-basiert)
+PyObject* py_kon_order_stable(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    if (!PyArg_ParseTuple(args, "OO:kon_order_stable", &ox, &oout)) return nullptr;
+    const double par[1] = {12};
+    return ext::rv_call("kon_order_stable", 58, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_dep_12(nx, x, 1, par, nout, out);
+    });
+}
+
+// kon_align_period(x, k, ns, ne, common, mit_start, mit_end, out): Zeitraum von series_align (op 59 Art 5): x =
+// (Anfaenge (k), Enden (k), start (ns), end (ne)), common 0/1, mit_start 0/1, mit_end 0/1 -> out 2 (von, bis)
+PyObject* py_kon_align_period(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double k, ns, ne, common, mit_start, mit_end;
+    if (!PyArg_ParseTuple(args, "OddddddO:kon_align_period", &ox, &k, &ns, &ne, &common, &mit_start, &mit_end, &oout)) return nullptr;
+    const double par[7] = {5, k, ns, ne, common, mit_start, mit_end};
+    return ext::rv_call("kon_align_period", 59, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_da_5(nx, x, 7, par, nout, out);
+    });
+}
+
+// kon_deflate_ref(x, n, nb, out): Bezugszeile von series_deflate (op 59 Art 6): x = (Werte (n), Tage (n), Bezugstag
+// (nb, 0 oder 1)) -> out 2 (erste Zeile mit Wert, Bezugszeile; 1-basiert)
+PyObject* py_kon_deflate_ref(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n, nb;
+    if (!PyArg_ParseTuple(args, "OddO:kon_deflate_ref", &ox, &n, &nb, &oout)) return nullptr;
+    const double par[3] = {6, n, nb};
+    return ext::rv_call("kon_deflate_ref", 59, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_da_6(nx, x, 3, par, nout, out);
+    });
+}
+
+// kon_index_before(x, n, m, out): Preisindex vor seinem ersten Datum NA (op 59 Art 7): x = (Werte (n), Tage (n), Tage
+// des Index (m)) -> out n + 2 (Werte, erster und letzter Tag des Index)
+PyObject* py_kon_index_before(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n, m;
+    if (!PyArg_ParseTuple(args, "OddO:kon_index_before", &ox, &n, &m, &oout)) return nullptr;
+    const double par[3] = {7, n, m};
+    return ext::rv_call("kon_index_before", 59, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_da_7(nx, x, 3, par, nout, out);
+    });
+}
+
+// kon_share_true(x, schwelle, out): length(b) > 0 && mean(b) >= schwelle (op 59 Art 10): x = b (0/1) -> out 1 (1/0)
+PyObject* py_kon_share_true(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double schwelle;
+    if (!PyArg_ParseTuple(args, "OdO:kon_share_true", &ox, &schwelle, &oout)) return nullptr;
+    const double par[2] = {10, schwelle};
+    return ext::rv_call("kon_share_true", 59, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_da_10(nx, x, 2, par, nout, out);
+    });
+}
+
+// kon_mul(x, n, out): a * b (op 63 Art 0): x = (a (n), b (n oder 1)) -> out n
+PyObject* py_kon_mul(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n;
+    if (!PyArg_ParseTuple(args, "OdO:kon_mul", &ox, &n, &oout)) return nullptr;
+    const double par[2] = {0, n};
+    return ext::rv_call("kon_mul", 63, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_bcsc_0(nx, x, 2, par, nout, out);
+    });
+}
+
+// kon_nonpos_na(x, out): Werte <= 0 als NA, NA/NaN bleiben (op 63 Art 1) -> out nx
+PyObject* py_kon_nonpos_na(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    if (!PyArg_ParseTuple(args, "OO:kon_nonpos_na", &ox, &oout)) return nullptr;
+    const double par[1] = {1};
+    return ext::rv_call("kon_nonpos_na", 63, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_bcsc_1(nx, x, 1, par, nout, out);
+    });
+}
+
+// kon_r_squared(x, m, out): r_squared (op 63 Art 2): x = (Korrelation c), m -> out 1 (c * c bei m - 1 > 2, sonst NA)
+PyObject* py_kon_r_squared(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double m;
+    if (!PyArg_ParseTuple(args, "OdO:kon_r_squared", &ox, &m, &oout)) return nullptr;
+    const double par[2] = {2, m};
+    return ext::rv_call("kon_r_squared", 63, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_bcsc_2(nx, x, 2, par, nout, out);
+    });
+}
+
+// kon_drag_day(x, out): drag_per_day (op 63 Art 3): x = (drag) -> out 1 (drag / 100 / 365 * 100)
+PyObject* py_kon_drag_day(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    if (!PyArg_ParseTuple(args, "OO:kon_drag_day", &ox, &oout)) return nullptr;
+    const double par[1] = {3};
+    return ext::rv_call("kon_drag_day", 63, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_bcsc_3(nx, x, 1, par, nout, out);
+    });
+}
+
+// kon_first_valid(x, out): erste Stelle mit Wert (op 63 Art 4) -> out 1 (1-basiert, 0 = keine)
+PyObject* py_kon_first_valid(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    if (!PyArg_ParseTuple(args, "OO:kon_first_valid", &ox, &oout)) return nullptr;
+    const double par[1] = {4};
+    return ext::rv_call("kon_first_valid", 63, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_bcsc_4(nx, x, 1, par, nout, out);
+    });
+}
+
+}  // namespace
+
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 
@@ -279,7 +434,8 @@ static PyObject *slc_kal_umrechnen(PyObject *self, PyObject *args)
 
 #define PY_SSIZE_T_CLEAN
 
-#include "core/slc.h"
+#include "core/slc_gkx_ctx.h"
+#include "core/slc_models.h"
 
 /* Methodentabelle mit C-Bindung (Deklaration in _ext_common.h) */
 extern "C" {
@@ -870,6 +1026,17 @@ PyMethodDef simlev_ext_kon_methods[] = {
     {"slc_backcast_k0", slc_backcast_k0, METH_VARARGS, "Verkettungszeile"},
     {"slc_backcast_chain", slc_backcast_chain, METH_VARARGS, "Verkettung der Rückrechnung"},
     {"slc_backcast_resid", slc_backcast_resid, METH_VARARGS, "Reststreuung der Rückrechnung"},
+    {"kon_ls_summary", py_kon_ls_summary, METH_VARARGS, "kon_ls_summary(x, n, tol, out): op 40"},
+    {"kon_order_stable", py_kon_order_stable, METH_VARARGS, "kon_order_stable(x, out): op 58 Art 12"},
+    {"kon_align_period", py_kon_align_period, METH_VARARGS, "kon_align_period(x, k, ns, ne, common, mit_start, mit_end, out): op 59 Art 5"},
+    {"kon_deflate_ref", py_kon_deflate_ref, METH_VARARGS, "kon_deflate_ref(x, n, nb, out): op 59 Art 6"},
+    {"kon_index_before", py_kon_index_before, METH_VARARGS, "kon_index_before(x, n, m, out): op 59 Art 7"},
+    {"kon_share_true", py_kon_share_true, METH_VARARGS, "kon_share_true(x, schwelle, out): op 59 Art 10"},
+    {"kon_mul", py_kon_mul, METH_VARARGS, "kon_mul(x, n, out): op 63 Art 0"},
+    {"kon_nonpos_na", py_kon_nonpos_na, METH_VARARGS, "kon_nonpos_na(x, out): op 63 Art 1"},
+    {"kon_r_squared", py_kon_r_squared, METH_VARARGS, "kon_r_squared(x, m, out): op 63 Art 2"},
+    {"kon_drag_day", py_kon_drag_day, METH_VARARGS, "kon_drag_day(x, out): op 63 Art 3"},
+    {"kon_first_valid", py_kon_first_valid, METH_VARARGS, "kon_first_valid(x, out): op 63 Art 4"},
     {NULL, NULL, 0, NULL}
 };
 

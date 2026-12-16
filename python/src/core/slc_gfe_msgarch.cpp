@@ -1,11 +1,12 @@
 /* core/slc_gfe_msgarch.cpp – gleitender Mittelwert sl_roll_mean (SimLev core)
- * Inhalt:     sl_roll_mean (Schnittstelle slc_models.h): gleitender Mittelwert über w Werte mit laufender Summe nach
+ * Inhalt:     sl_roll_mean (Schnittstelle slc_gfe_boot.h): gleitender Mittelwert über w Werte mit laufender Summe nach
  *             der Summenregel des Kerns (slk_gnu_la.h, nur endliche Werte), Neuaufbau der Summe in festen Abständen;
  *             auch für roll_mean_core (slk_gfe_research.h).
  * Quellen:    Neumaier, A. (1974). ZAMM 54(1), 39–51 (kompensierte Summe, über slk_gnu_la.h).
  * Reinraum:   eigener SimLev-Code; kein Code aus R oder Paketen.
  */
 #include "slc_gkx_internal.h"
+#include "slc_gfe_boot.h"
 #include "slk_gnu_la.h"
 
 static constexpr auto ROLLMEAN_NEUAUFBAU = 4096;
@@ -13,7 +14,7 @@ static constexpr auto ROLLMEAN_NEUAUFBAU_REST = 4095;
 
 /* ── univariates Gauß-HMM (wie .hmm_em, .hmm_init_rank, .hmm_viterbi) ───── */
 
-/* gleitender Mittelwert (slc_models.h; seit 1.6.3 auch für roll_mean_core in slk_por_research.h) */
+/* gleitender Mittelwert (slc_gfe_boot.h; seit 1.6.3 auch für roll_mean_core in slk_por_research.h) */
 void sl_roll_mean(int64_t m, const double *x, int w, double gap, double *out)
 {
     slc_acc acc;                          /* laufende Summe nach der Summenregel (nur endliche Werte) */

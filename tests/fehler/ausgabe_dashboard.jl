@@ -15,13 +15,18 @@
     # Fenster in Jahren: Wert 100 * 1.1^(t / 365.25), Rendite über D Tage annualisiert genau 10 %
     n = 1200; t = Float64.(0:n-1); v = 100 .* 1.1 .^ (t ./ 365.25)
     r = v[2:end] ./ v[1:end-1] .- 1
+    function rollierend(x, n, w, nout)
+        xv = collect(Float64, x); o = Vector{Float64}(undef, nout)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_dsh_rolling(xv, length(xv), Float64(n), Float64(w), o, length(o)))
+        return o
+    end
     for (w, D) in ((1, 365), (0.5, 183), (2, 730))
-        o = SimLev._dash_rv(5, [r; t], Float64[n, w], n + 5)
+        o = rollierend([r; t], n, w, n + 5)
         @test o[1:3] == [D, D + 1, n - D]
         @test all(isapprox.(o[6:5+n-D], 10; rtol = 1e-10))
     end
-    @test SimLev._dash_rv(5, [r; t], Float64[n, 0.3], n + 5)[4:5] == [110, 0]
-    @test SimLev._dash_rv(5, [r[1:99]; t[1:100]], Float64[100, 1], 105)[3] == 0
+    @test rollierend([r; t], n, 0.3, n + 5)[4:5] == [110, 0]
+    @test rollierend([r[1:99]; t[1:100]], 100, 1, 105)[3] == 0
     d = RFrame("date" => tage(n), "A" => v)
     res = still(() -> simulation(d, create_strategy("A" => asset_config(; share = 1.0))))
     rr = SimLev._rolling_returns(res)

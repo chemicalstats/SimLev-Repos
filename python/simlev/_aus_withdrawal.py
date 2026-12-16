@@ -14,7 +14,7 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 
-from ._gnu_signals_core import research_vec as _rvec
+from . import _ext as _cext
 from ._r import fmt as _fmt
 from ._gnu_util import _quiet
 from ._gnu_bootstrap import _get
@@ -86,10 +86,12 @@ def result_index(x, *, base=100):
                                                                           else rep)]
     twr = _rget(x, "twr_index")
     tw = np.asarray(twr, dtype=np.float64).ravel() if twr is not None and len(np.asarray(twr).ravel()) == n else np.zeros(0)
-    # seit 1.7.0 im Kern (research_vec op 37): Summe der Zahlungen je Tag (long double wie R), Index der Engine bzw. bei
+    # seit 1.7.0 im Kern (aus_twr): Summe der Zahlungen je Tag (long double wie R), Index der Engine bzw. bei
     # älteren Ergebnissen ohne twr_index Zahlung zum Tagesende, base * Index
     F = np.concatenate(fls) if fls else np.zeros(0)
-    o = _rvec(37, np.concatenate([w, F, tw]), [n, len(fls), len(tw), 0, float(base)], 2 * n)
+    o = np.empty(2 * n)
+    _cext.aus_twr(np.ascontiguousarray(np.concatenate([w, F, tw]), dtype=np.float64), float(n), float(len(fls)),
+                 float(len(tw)), 0.0, float(base), o)
     idx, fl = o[:n], o[n:]
     dates = np.asarray(_rget(x, "dates"))
     if dates.dtype.kind in "iuf":

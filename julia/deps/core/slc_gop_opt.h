@@ -58,7 +58,7 @@
 #ifndef SLC_GOP_OPT_H
 #define SLC_GOP_OPT_H
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
 
 #ifdef __cplusplus
 extern "C" {

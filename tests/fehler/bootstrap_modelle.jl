@@ -69,6 +69,14 @@
                            seed = 1, cores = 1, progress = false))
     pk = bk["paths"][1]
     @test isapprox(pk isa RFrame ? pk["a"] : pk.data[:, 1], 100 .* cumprod(vcat(1.0, fill(1.0003, 120))); rtol = 1e-13)
+    # Drift wählbar (Sollwert wie in test-bootstrap-modelle.R): garch_drift = "sample" setzt mu auf das Stichprobenmittel
+    ed = 3e-4 .+ 0.01 .* sin.(0.7 .* (1:600)) .* (1 .+ 0.5 .* cos.(0.05 .* (1:600)))
+    rd = reshape(1 .+ ed, :, 1); cfd = bootstrap_config(Dict("a" => "a"))
+    PI = SimLev.Bootstrap._prepare_method_info
+    im = q(() -> PI(rd, cfd, "garch", SimLev.RList()))
+    isd = q(() -> PI(rd, cfd, "garch", SimLev.RList("garch_drift" => "sample")))
+    @test isapprox(isd["garch"]["mu"], sum(ed) / length(ed); atol = 1e-14)
+    @test im["garch"]["mu"] != isd["garch"]["mu"]
 
     # reset: jeder Pfadtag ist v_t oder 2 mu - v_t (mu = 1,00125); mit p_break = 1 beginnt jeden Tag ein Segment mit
     # eigenem Münzwurf: in 400 Pfaden kommen je Zeile genau diese beiden Werte vor
@@ -133,10 +141,11 @@
     @test [SLm.bst_richtung(x; regel = 1) for x in ("sd", "lpm", "taxes", "max_drawdown", "cagr", "sharpe", "skewness",
                                                     "eigene")] == [1, 1, 1, 1, 0, 0, 2, 2]
     @test [SLm.bst_richtung(x) for x in ("sd", "max_drawdown", "skewness")] == [0, 1, 0]
-    rv = SimLev.SignalsCore.research_vec
-    w0 = rv(33, vcat(zeros(1000), ones(1000)), Float64[0, 1000, 1000, 0, 1], 8)
+    x0 = Vector{Float64}(vcat(zeros(1000), ones(1000))); w0 = Vector{Float64}(undef, 8)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_wprob(x0, length(x0), 1000.0, 1000.0, 0.0, 1.0, w0, length(w0)))
     @test w0[7] == 0.0 && isapprox(w0[8], 3.841458820694124 / 1003.841458820694; rtol = 1e-12)
-    w5 = rv(33, vcat([1.0, 1, 0, 0], ones(4)), Float64[0, 4, 4, 0, 1], 8)
+    x5 = Vector{Float64}(vcat([1.0, 1, 0, 0], ones(4))); w5 = Vector{Float64}(undef, 8)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_wprob(x5, length(x5), 4.0, 4.0, 0.0, 1.0, w5, length(w5)))
     @test isapprox(w5[7:8], [0.5 - 0.3499610108478506, 0.5 + 0.3499610108478506]; rtol = 1e-12)
 
     # Geprüfte Eingänge des Kerns ohne Bindung (ccall auf libslc; die Aufrufer im Kern rufen die inneren

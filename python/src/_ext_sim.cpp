@@ -530,7 +530,7 @@ namespace {
 // ---------------------------------------------------------------------------
 // Seit 1.7.0: sharpe_test, overfit_reality_check und der Bootstrap von tail_regression. Zufallszustand als schreibbarer
 // Puffer von 32 Byte (wie _ext_boo.cpp): Rechnung auf einer Kopie, Rueckschreiben nur bei Erfolg. Mit GIL
-// (Abbruchpruefung je Wiederholung). Warnungen des Kontexts wie research_vec.
+// (Abbruchpruefung je Wiederholung). Warnungen des Kontexts nach der Rechnung (py_warn).
 // ---------------------------------------------------------------------------
 
 struct State {

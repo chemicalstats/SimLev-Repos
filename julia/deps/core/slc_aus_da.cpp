@@ -8,7 +8,7 @@
 
 #include <algorithm>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
 #include "slc_aus_da.h"
 #include "slc_gkx_internal.h"
 #include "slc_gka_kal.h"

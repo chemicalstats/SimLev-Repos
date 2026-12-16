@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/dep_fuzz.R – Fuzz der Kennzahlen von Abhängigkeit und Szenarien, deren Rechnungen seit
-# 1.7.0 im Kern liegen (core/slc_abh_dep.cpp, core/slc_por_scen.cpp, core/slc_sze_scen.cpp, research_vec; bis 1.6.6 rechneten die Sprachen sie je für
+# 1.7.0 im Kern liegen (core/slc_abh_dep.cpp, core/slc_por_scen.cpp, core/slc_sze_scen.cpp und die Rechenarten in den Research-Köpfen; bis 1.6.6 rechneten die Sprachen sie je für
 # sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/dep_fuzz.R <n> <seed>

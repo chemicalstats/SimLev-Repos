@@ -17,7 +17,6 @@ sys.dont_write_bytecode = True
 GRUND = ["IHO", "GKX", "GEL", "GPA", "GNU", "GFE", "GSP", "GLA", "GOP", "GKA", "GRE", "GZU", "GFM", "GMO", "GRX"]
 STUFE = {**{b: 0 for b in GRUND}, "IHO": -1, "GKX": -1, "GMO": 0.5, "GRX": 0.5, "KON": 1, "IDX": 1, "IND": 1, "SIM": 2, "AUS": 3}
 INFRA = {"IPR", "IAU", "ILS", "IGE", "IBA", "IRN", "PRN"}
-VERTEILER = {"simlev::research_vec"}
 JLX = {}
 
 
@@ -89,12 +88,6 @@ def main():
     by_key = {key(z): z for z in rumpf}
     nach_dn = collections.defaultdict(list)
     for z in rumpf: nach_dn[(z["datei"], z["name"])].append(key(z))
-    # Unterverteiler: Rümpfe mit „const int art = (int) par[0]“ und „switch (art)“ (wie research_vec)
-    verteiler = set(VERTEILER)
-    for z in rumpf:
-        if z["datei"].startswith("core/"):
-            tx = "\n".join(open(os.path.join(os.path.dirname(os.path.abspath(R)), z["datei"]), encoding="utf-8", errors="replace").read().split("\n")[int(z["anfang"]) - 1:int(z["ende"])])
-            if re.search(r"const\s+int\s+art\s*=\s*\(int\)\s*par\[0\]", tx) and re.search(r"switch\s*\(\s*art\s*\)", tx): verteiler.add(z["name"])
 
     KONFLIKT = {"bereich": "", "grund": "Natur-Konflikt", "entscheidung": ""}
     def regel(tab, z):
@@ -192,13 +185,6 @@ def main():
     for z in rumpf:
         k = key(z); r = regel(nutzer, z)
         if r: erg[k] = (r["bereich"], "N", f"Entscheidung {r['entscheidung']}"); continue
-        if z["name"] in verteiler:
-            erg[k] = ("", "V", "Verteiler: wird in Marken-Funktionen aufgelöst, Bereich je Zweig"); continue
-        if z["schicht"] == "K":   # Zweig des Verteilers, der nur an einen Unterverteiler weiterreicht
-            tx = "\n".join(text(z["datei"])[int(z["anfang"]) - 1:int(z["ende"])])
-            m = re.fullmatch(r"[^{]*\{\s*return\s+(\w+)\s*\([^;]*\);\s*\}\s*", tx, re.S)
-            if m and any(v.split("::")[-1] == m.group(1) for v in verteiler):
-                erg[k] = ("", "V", "Weiterleiter des Verteilers an " + m.group(1)); continue
         b = export_bereich(z, exporte)
         if b:
             erg[k] = (b, "N", "Exporttabelle (Vorschlag, Abnahme durch den Nutzer)"); continue
@@ -229,7 +215,7 @@ def main():
         if (len(vs) != 1 or len(ns) != 1) and not (julia and vs and ns): continue   # C++/Python-Überladungen ohne Signatur: kein Beleg
         for v in vs:                                    # Julia: Methoden einer generischen Funktion bilden eine Menge
             for n in ns:
-                if v != n and kz["von_name"] not in verteiler:
+                if v != n:
                     if kz["art"] in ("c", "call", "ext", "ccall"): ziel_kern[v].add(n)
                     if kz["kandidaten"] != "1": continue
                     rufer[n].add(v); ziel[v].add(n)
@@ -246,7 +232,7 @@ def main():
         if len(vs) != 1 or len({(x["datei"], x["name"]) for x in n_alle}) != 1: continue
         if len(nach_dn[(vs[0][0], vs[0][1])]) == 1 and len(n_alle) == 1: continue      # ohne Überladung schon über kanten.tsv
         nz = nach_sig.get((kz["ruft_name"], ns(kz["ruft_signatur"])), [])
-        if len(nz) != 1 or nz[0] == vs[0] or kz["name"] in verteiler: continue
+        if len(nz) != 1 or nz[0] == vs[0]: continue
         rufer[nz[0]].add(vs[0]); ziel[vs[0]].add(nz[0]); ziel_kern[vs[0]].add(nz[0])
     # Rang B gegen bereits feste Kernrufer (N, A, B): Ruferbereich außerhalb der Laufmenge -> offen
     for z in rumpf:
@@ -335,8 +321,6 @@ def main():
                 for k in ks:
                     if beweglich(k) and k in erg and erg[k][0]: erg[k] = ("", "E", "offen: Gegenstücke " + ",".join(sorted(U)))
     for runde in range(5):
-        for k in [k for k in erg if erg[k][2] == "Aufrufhülle"]:     # Aufrufhülle zurücknehmen, sobald ein Ziel Verteiler ist
-            if any(n in erg and erg[n][1] == "V" for n in ziel[k] | ziel_kern[k]): del erg[k]
         berechne_S()
         # Kern: Menge der Rufer
         for z in rumpf:
@@ -374,11 +358,7 @@ def main():
             fach = kz - {"IHO", "GKX"}; ueber_b = not fach
             if not fach:                                   # gerufene Bindungen mit Bereich (Hilfsrümpfe, Julia ccall -> C-ABI; transitiv über die Runden)
                 fach = {erg[n][0] for n in ziel[k] | ziel_kern[k] if by_key[n]["schicht"] == "B" and n in erg and erg[n][0]} - {"IHO", "GKX"}
-            vziele = [n for n in ziel_kern[k] | ziel[k] if n[1] in verteiler or (n in erg and erg[n][1] == "V")]
-            if vziele and not (kz - {"IHO", "GKX"}) and all(n[1] in verteiler or (n in erg and (erg[n][1] == "V" or erg[n][0] in ("IHO", "GKX")))
-                                                          for n in kn + [n for n in ziel[k] if by_key[n]["schicht"] == "B"]):
-                erg[k] = ("", "V", "Verteilerbindung: ruft nur den Verteiler " + vziele[0][1]); continue
-            unbekannt = sorted(n for n in kn if n not in erg or not erg[n][0] or n[1] in verteiler)
+            unbekannt = sorted(n for n in kn if n not in erg or not erg[n][0])
             if unbekannt:
                 if runde == 4 and k not in erg: erg[k] = ("", "E", "offen: Bindung mit Kernziel ohne Bereich " + unbekannt[0][1])
                 continue
@@ -399,17 +379,6 @@ def main():
             if k in erg or z["schicht"] != "H": continue
             zs = {n for n in ziel[k] | ziel_kern[k] if by_key[n]["schicht"] in ("B", "K")
                   or (n in erg and erg[n][2] == "Aufrufhülle")}   # reine Aufrufhüllen zählen wie Bindungen (Sprachen mit Zwischenschicht)
-            zv = [n for n in ziel[k] | ziel_kern[k] if n in erg and erg[n][1] == "V"]
-            if zv:
-                rest = [n for n in zs if n not in zv and not (n in erg and erg[n][0] in ("IHO", "GKX"))]
-                hz = [n for n in ziel[k] if by_key[n]["schicht"] == "H" and n not in zv and not (n in erg and erg[n][0] in set(GRUND) | INFRA)]
-                tx = "\n".join(text(z["datei"])[int(z["anfang"]) - 1:int(z["ende"])])
-                kn_ = {re.split(r"::|\.", n[1])[-1] if not n[0].endswith(".R") else n[1] for n in zv} | {"research_vec"}
-                literal = any(re.search(r"(?<!\w)" + re.escape(x) + r"\s*\(\s*\(?\s*(?:int\s*\(|Int\(|as\.integer\()?\s*\d", tx) for x in kn_) \
-                          or bool(re.search(r"(?:research_vec|rvec|rv)\s*\(\s*\d|C_research_vec\s*,\s*\d", tx))   # feste Auswahl (op als Zahl)
-                if not rest and not hz and not literal:      # reiner Weiterleiter: Auswahl (op/art) kommt vom Aufrufer
-                    erg[k] = ("", "V", "Verteilerhülle: reicht die Auswahl an den Verteiler weiter"); continue
-                zs = set()                                     # Verteiler unter den Zielen: keine Aufrufhülle, die Rufer entscheiden
             if zs and all(n in erg and erg[n][0] for n in zs):   # Aufrufhülle: alle Ziele mit Bereich, genau ein Fachbereich
                 bs = ({erg[n][0] for n in zs} | {erg[n][0] for n in ziel[k] if by_key[n]["schicht"] == "H" and n in erg and erg[n][1] == "N"}) \
                      - set(GRUND) - INFRA                         # genau ein Fachbereich, Grundlagen und Infrastruktur zählen nicht
@@ -434,7 +403,6 @@ def main():
     # Regel nach Rufern für offene Kern-Rümpfe: der Bereich mit den meisten rufenden Einheiten; bei Gleichstand die innere
     # Stufe (Folge FOLGE; Studien, Wrapper, Dashboard außen), bei Fachbereichen gleicher Stufe GNU; ohne rufende Einheit
     # der häufigste Bereich der Datei, in Dateien ohne Bereich die Bereiche, die sie erreichen.
-    # Zweige des Verteilers (rv_op_*): Hüllen- und Bindungsstellen, die ihre Nummer nennen, zählen als Rufer.
     def waehle(c):
         best = max(c.values()); kand = [b for b in c if c[b] == best]
         if len(kand) == 1: return kand[0]
@@ -445,25 +413,10 @@ def main():
     datei_mehr = collections.defaultdict(collections.Counter)
     for z in rumpf:
         if erg[key(z)][0]: datei_mehr[z["datei"]][erg[key(z)][0]] += 1
-    nummern = {}
-    for z in rumpf:
-        if z["schicht"] == "K" and re.fullmatch(r"rv_op_\d+", kurz(z["name"])):
-            vor = text(z["datei"])[int(z["anfang"]) - 2] if int(z["anfang"]) > 1 else ""
-            m = re.match(r"// research_vec op ([\d, ]+)", vor)
-            if m: nummern[key(z)] = {int(x) for x in m.group(1).replace(" ", "").split(",") if x}
-    stellen = collections.defaultdict(collections.Counter)   # Nummer -> Bereiche der Hüllen und Bindungen, die sie nennen
-    if nummern:
-        rx = re.compile(r"(?<![A-Za-z0-9])(?:_?research_vec|_rv|rvec)\s*\(\s*(\d+)|C_research_vec\s*,\s*(\d+)")
-        for z in rumpf:
-            b = erg[key(z)][0]
-            if z["schicht"] == "K" or not b: continue
-            for m in rx.finditer("\n".join(text(z["datei"])[int(z["anfang"]) - 1:int(z["ende"])])):
-                stellen[int(m.group(1) or m.group(2))][b] += 1
     for z in rumpf:
         k = key(z)
         if z["schicht"] != "K" or erg[k][1] != "E": continue
         c = collections.Counter(erg[v][0] for v in rufer[k] if v in erg and erg[v][0])
-        for n in nummern.get(k, ()): c.update(stellen.get(n, {}))
         if c:
             b = waehle(c); erg[k] = (b, "R", "Regel nach Rufern: " + ", ".join(f"{x} {c[x]}" for x in sorted(c, key=folge_nr)))
         elif datei_mehr[z["datei"]]:

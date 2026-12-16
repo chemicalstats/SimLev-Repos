@@ -687,7 +687,7 @@ param_plateau(x; metric = nothing, radius = 1, k = 5, weighted = false) =
     _ps_plateau(x; metric = metric, radius = radius, k = k, weighted = weighted)[1]
 
 """Plateau mit der Reihenfolge der Punkte nach `plateau_mean` (`ord`) und der Zahl `nok` der Plateaus mit Wert für
-`summary()` und `param_bootstrap(by = "plateau")` (seit 1.7.0 im gemeinsamen Kern, research_vec op 35)."""
+`summary()` und `param_bootstrap(by = "plateau")` (seit 1.7.0 im gemeinsamen Kern, ueb_param_plateau)."""
 function _ps_plateau(x; metric = nothing, radius = 1, k = 5, weighted = false)
     (x isa SL.RList && SL.inherits(x, "SimLevParamSearch")) || SimLev.chk_stop("klasse", "param_plateau", "x", "param_search()")
     metric === nothing && (metric = x["objective"])
@@ -714,9 +714,10 @@ function _ps_plateau(x; metric = nothing, radius = 1, k = 5, weighted = false)
         ix[Int(ptr[i]) + t] = q
     end
     # seit 1.7.0 Regel 1 (Gleichstand des Plateaus nach dem eigenen Wert) und Art 1 (gewichtetes Plateau)
-    r = SL.SignalsCore.research_vec(35, vcat(Float64.(v), ptr, ix),
-                                    Float64[n, ptr[n + 1], lower_better ? 1 : 0, isint ? 1 : 0, weighted ? 1 : 0, 1],
-                                    4 * n + 1)
+    x_pl = Vector{Float64}(vcat(Float64.(v), ptr, ix)); r = Vector{Float64}(undef, 4 * n + 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ueb_param_plateau(x_pl, length(x_pl), Float64(n), Float64(ptr[n + 1]),
+                                                             Float64(lower_better ? 1 : 0), Float64(isint ? 1 : 0),
+                                                             Float64(weighted ? 1 : 0), 1.0, r, length(r)))
     tab_ = SL.RFrame("id" => tab["id"], "value" => v, "plateau_mean" => r[1:n], "plateau_min" => r[n+1:2n],
                      "neighbours" => Int[length(j) for j in nb], "valid" => Int[Int(t) for t in r[2n+1:3n]])
     return tab_, Int[Int(t) for t in r[3n+1:4n]], Int(r[4n+1])
@@ -734,7 +735,7 @@ function _summary_ps(object; top = 10, kw...)
     pl, ordp, _ = _ps_plateau(object)
     tab["plateau"] = pl["plateau_mean"]
     mx = get(object, "maximize", nothing) === true
-    ord = OF._of_order(OF._tofloat(tab[obj]); decreasing = mx)   # seit 1.7.0 im Kern (op 61 Art 6)
+    ord = OF._of_order(OF._tofloat(tab[obj]); decreasing = mx)   # seit 1.7.0 im Kern (ueb_order)
     # seit 1.7.0: ordp, die Reihenfolge nach dem Plateau, aus dem Kern (wie order(plateau, decreasing, na.last = TRUE))
     std = ["cagr", "max_drawdown", "sharpe", "ulcer_index", "trades"]
     params = OF._strs(object["params"])

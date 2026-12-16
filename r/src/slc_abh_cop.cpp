@@ -64,6 +64,7 @@
  *             gegen R 1.6.6).
  */
 #include "slc_gkx_internal.h"
+#include "slc_gsp_special.h"
 #include "slk_gnu_la.h"
 #include "slc_gnu_num.h"
 #include "slc_abh_cop.h"

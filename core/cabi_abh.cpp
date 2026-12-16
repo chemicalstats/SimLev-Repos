@@ -53,3 +53,139 @@ SIMLEV_C_EXPORT int simlev_c_tail_covar_boot(sl_rng* rs, const double* ys, const
 SIMLEV_C_EXPORT int simlev_c_kendall_tau_core(const double* x, int64_t n, const double* y, int64_t ny, double* out) {
     return cabi::run([&] { *out = simlev::kendall_tau_core(cabi::vec(x, n), cabi::vec(y, ny)); });
 }
+
+/* Rechenarten des Bereichs, je Rechenart bzw. Unterform eine Funktion mit
+ * benannten Argumenten (Kern in core/slk_abh_research.h, par[] in der Belegung aus core/README.md). Laengen hinter dem
+ * Feld: n_x, cap_out (Laenge von out); die Abmessungen prueft der Kern (interner Fehler, Code 1). */
+
+/* .qr_scale (op 23): x = X (n x p, spaltenweise), intercept 0/1 -> out n p + 2 p (Z, m, s; qr_scale_p) */
+SIMLEV_C_EXPORT int simlev_c_abh_qr_scale(const double* x, int64_t n_x, double n, double p, double intercept,
+                                          double* out, int64_t cap_out) {
+    const double par[3] = {n, p, intercept};
+    return cabi::rv_run("abh_qr_scale", 23, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_op_23(n_x, x, 3, par, cap_out, out, nullptr); });
+}
+
+/* .qr_unscale (op 24): x = (g, m, s) je p, intercept 0/1 -> out p (qr_unscale_p) */
+SIMLEV_C_EXPORT int simlev_c_abh_qr_unscale(const double* x, int64_t n_x, double p, double intercept, double* out,
+                                            int64_t cap_out) {
+    const double par[2] = {p, intercept};
+    return cabi::rv_run("abh_qr_unscale", 24, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_op_24(n_x, x, 2, par, cap_out, out, nullptr); });
+}
+
+/* Rollierende Korrelation von dependence_analysis (op 48): x = X (n x d), Fenster w, regel 0/1 -> out n d (d - 1) / 2 +
+ * 1 (je Paar die Reihe, zuletzt die Zahl der Fenster ohne Schwankung; rv_dep_rollcor) */
+SIMLEV_C_EXPORT int simlev_c_abh_dep_rollcor(const double* x, int64_t n_x, double n, double d, double w,
+                                             double regel, double* out, int64_t cap_out) {
+    const double par[4] = {n, d, w, regel};
+    return cabi::rv_run("abh_dep_rollcor", 48, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_op_48(n_x, x, 4, par, cap_out, out, nullptr); });
+}
+
+/* Pruefung auf Schwankung und Blocklaenge von dependence_analysis (op 49): x = X (n x d), regel 0 -> out d + 1 (Merker
+ * je Spalte, Blocklaenge; rv_dep_block) */
+SIMLEV_C_EXPORT int simlev_c_abh_dep_block(const double* x, int64_t n_x, double n, double d, double regel,
+                                           double* out, int64_t cap_out) {
+    const double par[3] = {n, d, regel};
+    return cabi::rv_run("abh_dep_block", 49, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_op_49(n_x, x, 3, par, cap_out, out, nullptr); });
+}
+
+/* tail_covar (op 50): x = (ys (n), Xa (n x na), M (n x m)), Quantil q, B 0 -> out na (8 + 3 n) (rv_tail_covar) */
+SIMLEV_C_EXPORT int simlev_c_abh_tail_covar(const double* x, int64_t n_x, double n, double na, double m, double q,
+                                            double B, double* out, int64_t cap_out) {
+    const double par[5] = {n, na, m, q, B};
+    return cabi::rv_run("abh_tail_covar", 50, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_op_50(n_x, x, 5, par, cap_out, out, nullptr); });
+}
+
+/* .pobs (op 58 Art 0): rank(x, "average") / (n + 1), NA zuletzt -> out nx */
+SIMLEV_C_EXPORT int simlev_c_abh_pobs(const double* x, int64_t n_x, double* out, int64_t cap_out) {
+    const double par[1] = {0};
+    return cabi::rv_run("abh_pobs", 58, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_dep_0(n_x, x, 1, par, cap_out, out); });
+}
+
+/* Vergleich mit einer Schwelle (op 58 Art 1): s, below 0 (x >= s) / 1 (x < s) -> out nx (1, 0, NA) */
+SIMLEV_C_EXPORT int simlev_c_abh_threshold(const double* x, int64_t n_x, double s, double below, double* out,
+                                           int64_t cap_out) {
+    const double par[3] = {1, s, below};
+    return cabi::rv_run("abh_threshold", 58, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_dep_1(n_x, x, 3, par, cap_out, out); });
+}
+
+/* cut(x, breaks) als Code (op 58 Art 2): x = (Werte (n), Grenzen (nb)), right 0/1, include_lowest 0/1 -> out n (Code 0
+ * = NA) */
+SIMLEV_C_EXPORT int simlev_c_abh_cut_code(const double* x, int64_t n_x, double n, double nb, double right,
+                                          double include_lowest, double* out, int64_t cap_out) {
+    const double par[5] = {2, n, nb, right, include_lowest};
+    return cabi::rv_run("abh_cut_code", 58, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_dep_2(n_x, x, 5, par, cap_out, out); });
+}
+
+/* Zeilen je Klasse 1..nl (op 58 Art 3, Code 0 = NA zaehlt nicht) -> out nl */
+SIMLEV_C_EXPORT int simlev_c_abh_class_rows(const double* x, int64_t n_x, double nl, double* out, int64_t cap_out) {
+    const double par[2] = {3, nl};
+    return cabi::rv_run("abh_class_rows", 58, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_dep_3(n_x, x, 2, par, cap_out, out); });
+}
+
+/* max(sd(y), 1e-12) wie R (op 58 Art 4) -> out 1 */
+SIMLEV_C_EXPORT int simlev_c_abh_qr_sd(const double* x, int64_t n_x, double* out, int64_t cap_out) {
+    const double par[1] = {4};
+    return cabi::rv_run("abh_qr_sd", 58, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_dep_4(n_x, x, 1, par, cap_out, out); });
+}
+
+/* min(max(2, Blocklaenge von |y - mean(y)|), n / 10) (op 58 Art 5) -> out 1 */
+SIMLEV_C_EXPORT int simlev_c_abh_tail_block(const double* x, int64_t n_x, double* out, int64_t cap_out) {
+    const double par[1] = {5};
+    return cabi::rv_run("abh_tail_block", 58, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_dep_5(n_x, x, 1, par, cap_out, out); });
+}
+
+/* log(M) bzw. diff(log(M)) je Spalte (op 58 Art 6): x = M (nr x nc), diff 0/1 -> out nr nc bzw. (nr - 1) nc */
+SIMLEV_C_EXPORT int simlev_c_abh_log_diff(const double* x, int64_t n_x, double nr, double nc, double diff,
+                                          double* out, int64_t cap_out) {
+    const double par[4] = {6, nr, nc, diff};
+    return cabi::rv_run("abh_log_diff", 58, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_dep_6(n_x, x, 4, par, cap_out, out); });
+}
+
+/* Vine (op 58 Art 8): x = (loglik (ne), Parameterzahl (ne)), n Beobachtungen -> out 4 (loglik, Parameter, AIC, BIC) */
+SIMLEV_C_EXPORT int simlev_c_abh_vine_ic(const double* x, int64_t n_x, double ne, double n, double* out,
+                                         int64_t cap_out) {
+    const double par[3] = {8, ne, n};
+    return cabi::rv_run("abh_vine_ic", 58, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_dep_8(n_x, x, 3, par, cap_out, out); });
+}
+
+/* copula_fit criterion bic_aic (op 58 Art 14): x = (AIC (m), BIC (m)) -> out m + 1 (1 Unabhaengigkeit, dann order(AIC))
+ * */
+SIMLEV_C_EXPORT int simlev_c_abh_bic_aic_order(const double* x, int64_t n_x, double m, double* out, int64_t cap_out) {
+    const double par[2] = {14, m};
+    return cabi::rv_run("abh_bic_aic_order", 58, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_dep_14(n_x, x, 2, par, cap_out, out); });
+}
+
+/* Renditen in Prozent 100 * expm1(x) (op 63 Art 5) -> out nx */
+SIMLEV_C_EXPORT int simlev_c_abh_pct_returns(const double* x, int64_t n_x, double* out, int64_t cap_out) {
+    const double par[1] = {5};
+    return cabi::rv_run("abh_pct_returns", 63, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_bcsc_5(n_x, x, 1, par, cap_out, out); });
+}
+
+/* gleiche Gewichte 1 / n (op 63 Art 7) -> out 1 */
+SIMLEV_C_EXPORT int simlev_c_abh_equal_w(double n, double* out, int64_t cap_out) {
+    const double par[2] = {7, n};
+    return cabi::rv_run("abh_equal_w", 63, false, nullptr, 0, out, cap_out,
+                        [&] { return simlev::rv_bcsc_7(0, nullptr, 2, par, cap_out, out); });
+}
+
+/* Korrelation aus Kendalls tau sin(pi x / 2) (op 63 Art 8) -> out nx */
+SIMLEV_C_EXPORT int simlev_c_abh_tau_cor(const double* x, int64_t n_x, double* out, int64_t cap_out) {
+    const double par[1] = {8};
+    return cabi::rv_run("abh_tau_cor", 63, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_bcsc_8(n_x, x, 1, par, cap_out, out); });
+}

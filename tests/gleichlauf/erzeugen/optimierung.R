@@ -196,7 +196,7 @@ result = O.portfolio_rolling(d2, ['a', 'b', 'c'], method='max_sharpe', window=2,
     r"(portfolio_cpcv(d, methods = 'min_variance', frequency = 'day', n_groups = 4, test_groups = 1, purge = 5, embargo = 0))",
     r"(result = O.portfolio_cpcv(d, methods='min_variance', frequency='day', n_groups=4, test_groups=1, purge=5, embargo=0))",
     r"(result = O.portfolio_cpcv(d; methods = "min_variance", frequency = "day", n_groups = 4, test_groups = 1, purge = 5, embargo = 0))", druck = TRUE, inp = ein("optimize/cp_df_day", c("d")))))
-# seit 1.7.0 im Kern (research_vec op 60, frontier; Erwartung mit dem Stand vor dem Umzug der Rechnungen erzeugt):
+# seit 1.7.0 im Kern (por_resample_mean, por_rolling_dates, por_rolling_weights, frontier; Erwartung mit dem Stand vor dem Umzug der Rechnungen erzeugt):
 # Mittel des Resamplings mit block, Effizienzgrenze mit Ledoit-Wolf, Grenzen und risk_free, rollierend jährlich mit
 # min_cvar und Umschlag
 SZ("resampling_und_fenster", "portfolio_optimize max_sharpe mit Resampling und block, portfolio_frontier mit Ledoit-Wolf, Grenzen und risk_free, portfolio_rolling jährlich (min_cvar) mit Umschlag", vor = VOR, teile = list(

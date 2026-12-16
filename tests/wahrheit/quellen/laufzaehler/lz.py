@@ -43,29 +43,6 @@ for f in sorted(set(k[0] for k in weit)):
     rng = defaultdict(list)
     for name, z, b0, b1 in KK.c_functions(t):
         rng[name].append((z, Ls.line(b1)))
-        if name == "research_vec":   # Operationen des Verteilers: Zeilen je case der obersten switch-Ebene
-            import re
-            body = t[b0:b1]
-            depth, sw, labs = 0, None, []
-            for m in re.finditer(r"[{}]|\bcase\s+(\d+)\s*:|\bdefault\s*:", body):
-                tok = m.group(0)
-                if tok == "{":
-                    depth += 1
-                    sw = depth if sw is None else sw
-                elif tok == "}":
-                    if depth == sw:
-                        labs.append((None, m.start()))
-                        break
-                    depth -= 1
-                elif depth == sw:
-                    labs.append((int(m.group(1)) if m.group(1) else None, m.start()))
-            for i, (op, s) in enumerate(labs[:-1]):
-                if op is None:
-                    continue
-                j = i + 1
-                while j < len(labs) - 1 and not body[labs[j - 1][1]:labs[j][1]].split(":", 1)[-1].strip():
-                    j += 1   # leerer Abschnitt fällt in den nächsten durch
-                rng[f"research_vec#{op}"].append((Ls.line(b0 + s), Ls.line(b0 + labs[j][1]) - 1))
     b = os.path.basename(f)
     for name, rs in rng.items():
         k = (f, name)

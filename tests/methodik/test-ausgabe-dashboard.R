@@ -7,7 +7,7 @@
 # den Code.
 testthat::local_edition(3)
 
-rv55 <- function(x, par, nout) SimLev:::.research_vec(55L, x, par, nout)
+rollierend <- function(x, n, w, nout) .Call(SimLev:::C_dsh_rolling, as.numeric(x), n, w, nout)
 
 test_that("rollierende Renditen: Fenster in Jahren, Standard ein Jahr", {
   # Geschlossene Loesung: Wert 100 * 1.1^(t / 365.25) an t = 0, ..., n - 1 Kalendertagen. Das Fenster umfasst
@@ -18,23 +18,23 @@ test_that("rollierende Renditen: Fenster in Jahren, Standard ein Jahr", {
   r <- v[-1] / v[-n] - 1
   for (w in c(1, 0.5, 2)) {
     D <- c("1" = 365, "0.5" = 183, "2" = 730)[[as.character(w)]]
-    o <- rv55(c(r, t), c(5, n, w), n + 5)
+    o <- rollierend(c(r, t), n, w, n + 5)
     expect_identical(o[1:3], c(D, D + 1, n - D))
     expect_equal(o[5 + seq_len(n - D)], rep(10, n - D), tolerance = 1e-10)
   }
   # Titel: 1 Jahr, 6 Monate (0.5 Jahre), 110 Tage (0.3 Jahre = 3.6 Monate, round(109.575) = 110)
-  expect_identical(rv55(c(r, t), c(5, n, 1), n + 5)[4:5], c(1, 2))
-  expect_identical(rv55(c(r, t), c(5, n, 0.5), n + 5)[4:5], c(6, 1))
-  expect_identical(rv55(c(r, t), c(5, n, 0.3), n + 5)[4:5], c(110, 0))
+  expect_identical(rollierend(c(r, t), n, 1, n + 5)[4:5], c(1, 2))
+  expect_identical(rollierend(c(r, t), n, 0.5, n + 5)[4:5], c(6, 1))
+  expect_identical(rollierend(c(r, t), n, 0.3, n + 5)[4:5], c(110, 0))
   expect_identical(SimLev:::.dash_roll_titel(6, 1), "Rollierende 6-Monats-Renditen (annualisiert)")
   # zu kurzer Zeitraum: keine Werte (Feld "Zu wenige Daten")
-  expect_identical(rv55(c(r[1:99], t[1:100]), c(5, 100, 1), 105)[3], 0)
+  expect_identical(rollierend(c(r[1:99], t[1:100]), 100, 1, 105)[3], 0)
 })
 
 test_that("Linien je Vorzeichen mit Punkt auf der Nulllinie", {
   # Handrechnung: x = 0, 1, 2 mit Werten 2, -2, 1. Nulldurchgaenge linear: 0 + 1 * 2 / (2 + 2) = 0.5 und
   # 1 + 1 * (-2) / (-2 - 1) = 5/3. Linie >= 0: 2, 0, NaN, 0, 1; Linie < 0: NaN, 0, -2, 0, NaN.
-  o <- rv55(c(0, 1, 2, 2, -2, 1), c(12, 3), 1 + 3 * 5)
+  o <- .Call(SimLev:::C_dsh_sign_lines, as.numeric(c(0, 1, 2, 2, -2, 1)), 3, 1 + 3 * 5)
   expect_identical(o[1], 5)
   expect_equal(o[2:6], c(0, 0.5, 1, 5 / 3, 2), tolerance = 1e-15)
   expect_identical(is.na(o[7:16]), c(FALSE, FALSE, TRUE, FALSE, FALSE, TRUE, FALSE, FALSE, FALSE, TRUE))
@@ -43,7 +43,7 @@ test_that("Linien je Vorzeichen mit Punkt auf der Nulllinie", {
 
 test_that("Dashboard: Endwert fehlend oder unendlich wird gezeichnet", {
   # Antwort (einheitlich zeichnen): fehlend "NA", unendlich "Inf Mio." bzw. "-Inf Mio." statt Abbruch
-  o <- rv55(c(NA, Inf, -Inf), c(10, 1), 12)
+  o <- .Call(SimLev:::C_dsh_amount, as.numeric(c(NA, Inf, -Inf)), 1, 12)
   expect_identical(o[10:12], c(1, 2, 2))
   set.seed(3); n <- 400
   d <- data.frame(date = seq.Date(as.Date("2020-01-01"), by = "day", length.out = n), A = 100 * cumprod(1 + rnorm(n, 0, 0.01)))

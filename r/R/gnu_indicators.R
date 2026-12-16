@@ -7,7 +7,6 @@
 #   .ind_spalte_maske()
 #   .ind_hinweis_werktage()
 #   .ind_filled()
-#   .svx_rv()
 # .Call-Huellen: src/b_gka.cpp (C_gka_mask, C_sl_kal_spalte), registriert in src/init.cpp; Rechnung in
 #   slc_gka_kal.cpp, slk_gka_handel.h (Kopien von core/).
 # =============================================================================
@@ -48,8 +47,8 @@
 # Hinweis zu Werktagen mit unveraendertem Kurs (Stufe 3); k Zahl dieser Werktage. Den Hinweis auf eine ruhige Reihe
 # (seit 1.7.0 mit series_roles()) gibt es nur fuer eine Spalte ohne Rolle (ruhig = TRUE)
 .ind_hinweis_werktage <- function(fn, col, k, day, ruhig = TRUE) {
-  # seit 1.7.0 Werktage und Bedingung im Kern (research_vec op 62 Art 1 wie in signals)
-  h <- .tsp_rv(1, day, c(0, k, 0, 0), 3L)
+  # seit 1.7.0 Werktage und Bedingung im Kern (gnu_werktage wie in signals)
+  h <- .Call(C_gnu_werktage, as.double(day), 0, k, 0, 0, 3L)
   if (ruhig && h[1L] == 1) message(chk_msg("bs.hinweis_ruhig", fn, col, k, as.integer(h[2L])))
   else message(chk_msg("i1a.hinweis_wiederholt", fn, col, k))
 }
@@ -63,15 +62,11 @@
   if (is.null(f) || !is.matrix(f) || !is.logical(f) || nrow(f) != nrow(data)) return(NULL)
   if (!(col %in% colnames(f))) {
     if (is.null(day) || length(day) != nrow(data) || !nrow(data)) return(NULL)
-    # Wochentag (floor(day) + 4) %% 7 (0 Sonntag ... 6 Samstag) seit 1.7.0 im Kern (research_vec op 65 Art 1)
-    v <- as.logical(.svx_rv(1, day, NULL, length(day)))
+    # Wochentag (floor(day) + 4) %% 7 (0 Sonntag ... 6 Samstag) seit 1.7.0 im Kern (gnu_weekend)
+    v <- as.logical(.Call(C_gnu_weekend, as.double(day), length(day)))
     return(structure(v, ergaenzt = TRUE))
   }
   v <- f[, col]
   if (anyNA(v)) return(NULL)
   unname(v)
 }
-
-# Kernrechnungen von indicators, svg und regime_hmm (seit 1.7.0, research_vec op 65; Arten in
-# core/slk_iba_verteiler.h bei research_vec)
-.svx_rv <- function(art, x, par, nout) .research_vec(65L, as.double(x), c(art, par), nout)

@@ -41,7 +41,7 @@
 extern "C" {
 #endif
 
-/* ── fehlender Wert der rbase-Dateien (sl_na, slc.h; im Inneren zählt nur x != x; bis 1.6.6 hier R's ISNA, NA_real_
+/* ── fehlender Wert der rbase-Dateien (sl_na, slc_gkx_ctx.h; im Inneren zählt nur x != x; bis 1.6.6 hier R's ISNA, NA_real_
  * und R_NaN als eigene Bitmuster) ── */
 #define SLR_NA  sl_na()
 #define SLR_NAN sl_na()

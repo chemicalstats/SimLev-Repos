@@ -31,7 +31,9 @@ _rsum(x) = SimLev.r_sum(x)
 function _weighted_mean(x, w; na_rm = false)
     x = _dvec(x); w = _dvec(w)
     length(w) != length(x) && _stop("'x' and 'w' must have the same length")
-    return _rv(34, vcat(x, w), [length(x), na_rm ? 1 : 0], 1)[1]   # seit 1.7.0 im Kern (research_vec op 34)
+    x_w = Vector{Float64}(vcat(x, w)); o = Vector{Float64}(undef, 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_wmean(x_w, length(x_w), Float64(length(x)), na_rm ? 1.0 : 0.0, o, length(o)))
+    return o[1]   # seit 1.7.0 im Kern (ent_wmean)
 end
 
 "`suppressWarnings(f())`."
@@ -61,12 +63,14 @@ function _deparse(v)
     return string(v)
 end
 
-"Gewichtete Quantile (gewichteter Typ 7, Akinshin 2023), R: `.wquantile`; seit 1.7.0 im Kern (research_vec op 32, mit
+"Gewichtete Quantile (gewichteter Typ 7, Akinshin 2023), R: `.wquantile`; seit 1.7.0 im Kern (ent_wquantile, mit
 R's Regeln für Gewichte anderer Länge)."
 function _wquantile(x, w, probs)
     x = _dvec(x); w = _dvec(w); probs = _dvec(probs)
     np_ = length(probs)
-    r = _rv(32, vcat(x, w, probs), [length(x), length(w), np_], np_ + 2)
+    x_q = Vector{Float64}(vcat(x, w, probs)); r = Vector{Float64}(undef, np_ + 2)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_wquantile(x_q, length(x_q), Float64(length(x)), Float64(length(w)), Float64(np_),
+                                                         r, length(r)))
     _wq_meldung(r[np_ + 1], r[np_ + 2])
     return r[1:np_]
 end

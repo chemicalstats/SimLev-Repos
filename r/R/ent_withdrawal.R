@@ -334,7 +334,7 @@ withdrawal_rule <- function(type = names(.wd_rules), rate = 4,
   ceiling <- ceiling %||% dflt$ceiling
   floor <- floor %||% dflt$floor
   smoothing <- smoothing %||% (if (type == "hebeler") 75 else 70)
-  exp_return <- exp_return %||% .wd_rv(0, numeric(0), stock_share, 1L)   # seit 1.7.0 im Kern (op 57 Art 0)
+  exp_return <- exp_return %||% .Call(C_ent_exp_return_std, stock_share, 1L)   # seit 1.7.0 im Kern (ent_exp_return_std)
   structure(list(type = type, rate = rate, ceiling = ceiling, floor = floor, cut = cut, raise = raise,
                  cpr_years = cpr_years, inflation_cap = inflation_cap, skip_inflation = skip_inflation,
                  smoothing = smoothing, exp_return = exp_return, age = age, max_age = max_age,
@@ -908,7 +908,7 @@ withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
 .annual_real <- function(wp) {
   ppy <- .wd_ppy(wp$frequency)
   R <- wp$returns; I <- wp$inflation
-  # seit 1.7.0 im Kern (op 57 Art 14): Quotienten je Periode und Produkt je Jahr. Renditen und
+  # seit 1.7.0 im Kern (ent_real_returns): Quotienten je Periode und Produkt je Jahr. Renditen und
   # Inflation gleicher Form (Zeilen und Spalten wie NROW/NCOL; bis 1.6.6 rechnete R mit Wiederverwendung der
   # kuerzeren, Python und Julia mit Ausdehnung der Achsen). Randformen seit 1.7.0 in allen Sprachen gleich: ein Vektor
   # ist ein Pfad (bis 1.6.6 mit Perioden ein Rohfehler), Tabellen wie Matrizen (as.matrix; bis 1.6.6 bei einem Jahr ein
@@ -925,7 +925,7 @@ withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
   }
   nr <- nrow(Rm); nc <- ncol(Rm)
   ny <- if (ppy == 1L) nr else nr %/% ppy
-  A <- .wd_rv(14, c(Rm, Im), c(nr, nc, ppy), ny * nc)
+  A <- .Call(C_ent_real_returns, as.double(c(Rm, Im)), nr, nc, ppy, ny * nc)
   dim(A) <- c(ny, nc)
   dn0 <- dimnames(Rm) %||% dimnames(Im)
   if (ppy == 1L) {
@@ -1563,12 +1563,12 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
         # exakt: Anschaffungskosten der offenen Lots (Briefkurs inkl. Ordergebuehr, wie in der
         # FIFO-Rechnung der Engine) plus bereits versteuerte, nach § 19 InvStG anzurechnende
         # Vorabpauschalen plus Cash (Basis = Betrag), bezogen auf den Endwert
-        # seit 1.7.0 im Kern (op 57 Art 1): je Anlage sum(units * price) + sum(vp) + cash, Summe, 100 Basis / sv
-        cost_basis <- .wd_rv(1, c(unlist(lapply(ol, function(a) a$lots$units), use.names = FALSE),
-                                  unlist(lapply(ol, function(a) a$lots$price), use.names = FALSE),
-                                  unlist(lapply(ol, function(a) a$lots$vp), use.names = FALSE),
-                                  vapply(ol, function(a) as.double(a$cash), 0)),
-                             c(length(ol), sv, vapply(ol, function(a) nrow(a$lots), 0)), 2L)[2L]
+        # seit 1.7.0 im Kern (ent_cost_lots): je Anlage sum(units * price) + sum(vp) + cash, Summe, 100 Basis / sv
+        cost_basis <- .Call(C_ent_cost_lots, as.double(c(unlist(lapply(ol, function(a) a$lots$units), use.names = FALSE),
+                                                       unlist(lapply(ol, function(a) a$lots$price), use.names = FALSE),
+                                                       unlist(lapply(ol, function(a) a$lots$vp), use.names = FALSE),
+                                                       vapply(ol, function(a) as.double(a$cash), 0))),
+                            length(ol), sv, as.double(vapply(ol, function(a) nrow(a$lots), 0)), 2L)[2L]
         # FIFO: die Lots selbst gehen in die Entnahmephase (nur mit Steuern wirksam)
         if (tax_mode == "person") lots <- .wd_lots(ol, start_value$report, sv)
       } else {
@@ -1578,7 +1578,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
         # plus Einzahlungen, bezogen auf den Endwert (realisierte, versteuerte Gewinne und Cash
         # werden dabei nicht abgezogen)
         start_gross <- if (length(start_value$invested)) start_value$invested[1] else acc$worth[1]
-        cost_basis <- .wd_rv(2, acc$flows[-1], c(start_gross, sv), 2L)[2L]   # seit 1.7.0 im Kern (op 57 Art 2)
+        cost_basis <- .Call(C_ent_cost_flows, as.double(acc$flows[-1]), start_gross, sv, 2L)[2L]   # seit 1.7.0 im Kern (ent_cost_flows)
       }
     }
     # Die Entnahmephase kennt nur einen Bestand mit einer Teilfreistellung (partial_exemption) und
@@ -1596,8 +1596,8 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
         warning(chk_msg("m.frac_3", paste(names(hold)[reg == "private_sale"], collapse = ", "), partial_exemption))
       fs <- reg != "private_sale"
       tfs <- ifelse(reg == "investment_fund", vapply(hold, function(a) as.numeric(a$partial_exemption %||% 0), 0), 0)[fs]
-      # gleiche Teilfreistellung aller gehaltenen Fonds (seit 1.7.0 im Kern, op 57 Art 3: 1, 0 oder NA wie all())
-      if (missing(partial_exemption) && !mixed && length(tfs) && all(fs) && .wd_rv(3, tfs, 1e-9, 2L)[1L] == 1) {
+      # gleiche Teilfreistellung aller gehaltenen Fonds (seit 1.7.0 im Kern, ent_all_equal: 1, 0 oder NA wie all())
+      if (missing(partial_exemption) && !mixed && length(tfs) && all(fs) && .Call(C_ent_all_equal, as.double(tfs), 1e-9, 2L)[1L] == 1) {
         partial_exemption <- unname(tfs[1]); adopted$partial_exemption <- partial_exemption
       } else if (!mixed && length(tfs) && any(abs(tfs - partial_exemption) > 1e-9))
         warning(chk_msg("m.frac_4", partial_exemption, paste(sprintf("%s %g %%", names(hold)[fs], tfs), collapse = ", ")))
@@ -1615,7 +1615,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
       # Verkaufskosten = halber Spread, wenn alle gehaltenen Assets denselben Spread haben (Feld spread)
       spr <- vapply(hold, function(a) if (is.numeric(a$spread) && length(a$spread) == 1L) a$spread else NA_real_, 0)
       if (missing(sale_cost) && length(spr) && !anyNA(spr)) {
-        eq <- .wd_rv(3, spr, 1e-12, 2L)                       # seit 1.7.0 im Kern (op 57 Art 3): gleich, halber Spread
+        eq <- .Call(C_ent_all_equal, as.double(spr), 1e-12, 2L)   # seit 1.7.0 im Kern (ent_all_equal): gleich, halber Spread
         if (eq[1L] == 1) { sale_cost <- eq[2L]; adopted$sale_cost <- sale_cost }
         else warning(chk_msg("m.num1_3", paste(sprintf("%s %g %%", names(hold), spr), collapse = ", ")))
       }
@@ -1623,7 +1623,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
       if (any(fee_set))
         warning(chk_msg("m.num1_4", paste(names(hold)[fee_set], collapse = ", ")))
     }
-    if (.wd_rv(4, numeric(0), c(0, spb_used1), 2L)[2L] == 1) adopted$sparer_pauschbetrag_used_year1 <- spb_used1
+    if (.Call(C_ent_saver_allowance, 0, spb_used1, 2L)[2L] == 1) adopted$sparer_pauschbetrag_used_year1 <- spb_used1
     if (!is.null(lots)) adopted$lots <- length(lots$n)
     else if (!cb_given && tax_mode == "person") adopted$cost_basis <- cost_basis
     if (length(adopted))
@@ -1668,8 +1668,8 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
       chk_stop("rs.infl_dim", "withdrawal_simulation", nrow(R), ncol(R), nrow(inflation), ncol(inflation))
     if (if (is.matrix(inflation)) !is.numeric(inflation) else (!is.numeric(inflation) || length(inflation) != 1L || !is.finite(inflation)))
       chk_stop("ut2.wd_inflation", "withdrawal_simulation")
-    # Inflation p. a. als Faktor je Periode (seit 1.7.0 im Kern, op 57 Art 5)
-    I <- if (is.matrix(inflation)) inflation else matrix(.wd_rv(5, numeric(0), c(inflation, .wd_ppy(frequency)), 1L), nrow(R), ncol(R))
+    # Inflation p. a. als Faktor je Periode (seit 1.7.0 im Kern, ent_infl_period)
+    I <- if (is.matrix(inflation)) inflation else matrix(.Call(C_ent_infl_period, inflation, .wd_ppy(frequency), 1L), nrow(R), ncol(R))
     x <- structure(list(returns = R, inflation = I, cape = NULL, base_rate = NULL, frequency = frequency,
                         historical = FALSE, start_dates = NULL, weights = NULL, source = "matrix"),
                    class = "withdrawal_paths")
@@ -1721,8 +1721,8 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
       stop(chk_msg("b1.m_num1_2"))
     is_ <- c(is_, s0); ie <- c(ie, e0); ia <- c(ia, e$amount)
   }
-  # Einkommen je Planjahr (seit 1.7.0 im Kern, op 57 Art 6): von start bis end, nach dem Pfadende wirkt es nicht
-  inc <- .wd_rv(6, c(is_, ie, ia), c(ny, length(is_)), ny)
+  # Einkommen je Planjahr (seit 1.7.0 im Kern, ent_income_year): von start bis end, nach dem Pfadende wirkt es nicht
+  inc <- .Call(C_ent_income_year, as.double(c(is_, ie, ia)), ny, length(is_), ny)
   rp <- .wd_param_vector(rule)
   kp <- min(kp, ncol(R))
   # Tarifweg: zvE je Planjahr (nominal wie angegeben; income zaehlt nicht dazu) und Tarif wie in simulation()
@@ -1730,7 +1730,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
   if (tariff_on) {
     zve <- .wd_zve(tax$income$taxable_income, ny, year1)
     tt <- tax$income$tariff %||% tax_tariff()
-    ck <- .wd_rv(12, numeric(0), tax$church_tax %||% NaN, 1L)   # Kirchensteuer als Anteil (seit 1.7.0 im Kern)
+    ck <- .Call(C_ent_church_share, tax$church_tax %||% NaN, 1L)   # Kirchensteuer als Anteil (seit 1.7.0 im Kern)
     tariff_par <- .wd_tariff_par(tt, ck, tax$guenstigerpruefung)
   }
   t0 <- Sys.time()
@@ -1739,7 +1739,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
                        sparer_pauschbetrag, isTRUE(vorabpauschale), sale_cost / 100, cost_basis / 100,
                        loss_carryforward, kp > 0 || !is.null(horizon),
                        lots$n %||% numeric(0), lots$basis %||% numeric(0), lots$vp %||% numeric(0), lots$group %||% integer(0),
-                       .wd_rv(4, numeric(0), c(sparer_pauschbetrag, spb_used1), 2L)[1L], !is.null(horizon),
+                       .Call(C_ent_saver_allowance, sparer_pauschbetrag, spb_used1, 2L)[1L], !is.null(horizon),
                        tariff_par, zve)
   # seit 1.6.5: withdrawal_max_rate braucht ab dem zweiten Suchschritt nur die Erfolge je Pfad und die Gewichte;
   # Kennzahlen und PWR (bis 1.6.4 in jedem Schritt, rund die Haelfte der Zeit) entfallen dort
@@ -1748,7 +1748,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
     if (!is.null(horizon)) {
       H <- .draw_horizon(horizon, ncol(R)); H <- pmin(H, ny)
       m <- length(H)
-      succ <- .wd_rv(7, c(core$depletion_period, H), c(ppy, m, 1), 4L * m)[m + seq_len(m)] == 1   # op 57 Art 7
+      succ <- .Call(C_ent_exhaust_year, as.double(c(core$depletion_period, H)), ppy, m, 1, 4L * m)[m + seq_len(m)] == 1   # ent_exhaust_year
     }
     return(list(paths = data.frame(success = succ), weights = x$weights %||% rep(1, ncol(R))))
   }
@@ -1764,8 +1764,9 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
     list(mean_spending = na_, min_spending = na_, spending_drawdown = na_, ce_spending = na_, total_spending = na_)
   }
   pwr <- if (ppy == 1L || nrow(R) >= ppy) withdrawal_perfect_rate(.annual_real(list(returns = R, inflation = I, frequency = x$frequency))) else NA
-  # Erschoepfungsjahr je Pfad (seit 1.7.0 im Kern, op 57 Art 7)
-  dy <- .wd_rv(7, core$depletion_period, c(ppy, length(core$depletion_period), 0), length(core$depletion_period))
+  # Erschoepfungsjahr je Pfad (seit 1.7.0 im Kern, ent_exhaust_year)
+  dy <- .Call(C_ent_exhaust_year, as.double(core$depletion_period), ppy, length(core$depletion_period), 0,
+              length(core$depletion_period))
   paths <- data.frame(
     success = core$failed == 0,
     depletion_year = dy,
@@ -1787,7 +1788,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
       H <- pmin(H, ny)
     }
     m <- length(H)
-    dh <- .wd_rv(7, c(core$depletion_period, H), c(ppy, m, 1), 4L * m)    # op 57 Art 7: Erfolg bis H, Jahr <= H
+    dh <- .Call(C_ent_exhaust_year, as.double(c(core$depletion_period, H)), ppy, m, 1, 4L * m)    # ent_exhaust_year: Erfolg bis H, Jahr <= H
     paths$success_full <- paths$success
     paths$horizon <- H
     paths$success <- dh[m + seq_len(m)] == 1
@@ -1922,7 +1923,7 @@ withdrawal_max_rate <- function(x, rule = withdrawal_rule("constant"), success =
       s2
     }
     first <<- FALSE
-    .wmean(s$paths$success, s$weights)   # seit 1.7.0 im Kern (research_vec op 34)
+    .wmean(s$paths$success, s$weights)   # seit 1.7.0 im Kern (ent_wmean)
   }
   # seit 1.7.0: Erfolgsquote, die die Zielquote bis auf die Rundung (relativ 1e-12, Regel .near_eq) trifft, gilt als
   # erreicht (bis 1.6.6 verfehlten gleiche Gewichte eine Quote k / n knapp; Ergebnis anders als ohne Gewichte)
@@ -1938,7 +1939,7 @@ withdrawal_max_rate <- function(x, rule = withdrawal_rule("constant"), success =
     return(structure(upper, success = s_up))
   }
   repeat {
-    b <- .wd_rv(8, c(lower, upper), tol, 2L)                # seit 1.7.0 im Kern (op 57 Art 8): weiter, Mitte
+    b <- .Call(C_ent_bisect_step, as.double(c(lower, upper)), tol, 2L)   # seit 1.7.0 im Kern (ent_bisect_step): weiter, Mitte
     if (b[1L] == 0) break
     mid <- b[2L]
     # seit 1.6.4: Ende, wenn die Mitte keine neue Zahl mehr ist (tol unter dem Abstand benachbarter Zahlen,
@@ -2007,9 +2008,9 @@ withdrawal_max_rate <- function(x, rule = withdrawal_rule("constant"), success =
 #' @keywords internal
 NULL
 
-# min(v, na.rm = TRUE) im Kern (seit 1.7.0, op 57 Art 10); ohne Werte Inf mit der Warnung von min() wie bisher
+# min(v, na.rm = TRUE) im Kern (seit 1.7.0, ent_min_narm); ohne Werte Inf mit der Warnung von min() wie bisher
 .wd_min_narm <- function(v) {
-  o <- .wd_rv(10, v, numeric(0), 2L)
+  o <- .Call(C_ent_min_narm, as.double(v), 2L)
   if (o[2L] == 1) warning(simpleWarning("no non-missing arguments to min; returning Inf", quote(min(p$pwr, na.rm = TRUE))))
   o[1L]
 }
@@ -2020,18 +2021,18 @@ summary.SimLevWithdrawal <- function(object, probs = c(0.05, 0.25, 0.5, 0.75, 0.
   probs <- .check_probs(probs, "summary")                 # seit 1.7.0 (bis 1.6.6 Rohfehler bzw. Python/Julia ungeprueft)
   p <- object$paths; w <- object$weights
   wq <- function(v) .wquantile(v, w, probs)
-  wm <- function(v) .wmean(v, w, na.rm = TRUE)   # seit 1.7.0 im Kern (research_vec op 34)
+  wm <- function(v) .wmean(v, w, na.rm = TRUE)   # seit 1.7.0 im Kern (ent_wmean)
   yrs <- object$years
   H <- p$horizon; nfy <- object$full_years %||% yrs
   pick <- function(y) {                                   # nur Pfade, deren Horizont Jahr y enthaelt; nur volle Jahre
-    j <- if (is.null(H)) seq_len(ncol(object$spending)) else which(.wd_rv(9, H, y, length(H)) == 1)   # op 57 Art 9
+    j <- if (is.null(H)) seq_len(ncol(object$spending)) else which(.Call(C_ent_horizon_from, as.double(H), y, length(H)) == 1)   # ent_horizon_from
     if (y > nfy || !length(j)) rep(NA_real_, length(probs)) else .wquantile(object$spending[y, j], w[j], probs)
   }
-  # seit 1.7.0: Laufzeiten je Pfad (kleinste, groesste; op 57 Art 11) und Konsumzeilen Jahr 1, 10, 20, ... bis zum
+  # seit 1.7.0: Laufzeiten je Pfad (kleinste, groesste; ent_draw_stats) und Konsumzeilen Jahr 1, 10, 20, ... bis zum
   # letzten Jahr (bis 1.6.6 stets Jahr 1, 10, 20, 30)
-  hr <- if (is.null(H)) NULL else .wd_rv(11, H, numeric(0), 5L)[4:5]
+  hr <- if (is.null(H)) NULL else .Call(C_ent_draw_stats, as.double(H), 5L)[4:5]
   last <- if (is.null(hr)) yrs else hr[2L]
-  jz <- .wd_rv(15, numeric(0), last, 13L)                 # op 57 Art 15: Zahl, Jahre 1, 10, 20, ..., letztes
+  jz <- .Call(C_ent_consumption_rows, last, 13L)          # ent_consumption_rows: Zahl, Jahre 1, 10, 20, ..., letztes
   jahre <- jz[-1L][seq_len(jz[1L])]
   sby <- do.call(rbind, lapply(jahre, pick)); rownames(sby) <- paste("Jahr", jahre)
   # seit 1.7.0: ohne PWR (horizon mit Quartals- oder Monatsperioden, weniger als ein volles Jahr) swr NA ohne Warnung
@@ -2268,7 +2269,7 @@ print.SimLevHorizon <- function(x, ...) {
     on.exit(.sl_state$rng <- old, add = TRUE)
   }
   d <- .draw_horizon(x, 20000)
-  k <- .wd_rv(11, d, numeric(0), 5L)      # seit 1.7.0 im Kern (op 57 Art 11): Mittel, Median, 0,9-Quantil, Bereich
+  k <- .Call(C_ent_draw_stats, as.double(d), 5L)   # seit 1.7.0 im Kern (ent_draw_stats): Mittel, Median, 0,9-Quantil, Bereich
   cat(sprintf("Laufzeit der Entnahmephase (%s): Mittel %.1f Jahre, Median %g, 90 %%-Quantil %g, Bereich %g bis %g\n",
               x$type, k[1L], k[2L], k[3L], k[4L], k[5L]))
   invisible(x)

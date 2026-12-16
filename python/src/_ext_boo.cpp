@@ -183,7 +183,9 @@ static PyObject *slc_bst_ms_info(PyObject *self, PyObject *args)
 
 #define PY_SSIZE_T_CLEAN
 
-#include "core/slc.h"
+#include "core/slc_gkx_ctx.h"
+#include "core/slc_gzu_rng.h"
+#include "core/slc_models.h"
 
 /* Methodentabelle mit C-Bindung (Deklaration in _ext_common.h) */
 extern "C" {

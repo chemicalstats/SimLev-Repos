@@ -52,7 +52,7 @@ extern "C" SEXP C_goal_dp(SEXP s_R, SEXP s_grid, SEXP s_cf, SEXP s_goal, SEXP s_
 // ---------------------------------------------------------------------------
 // Seit 1.7.0: sharpe_test, overfit_reality_check und der Bootstrap von tail_regression (slk_por_research.h).
 // Zufallszustand raw(32) wie die slc-Huellen (huelle_r.h): Rechnung auf einer Kopie, Rueckgabe list(Ergebnis, Zustand)
-// nur bei Erfolg (R-Seite .sl_draw). Warnungen des Kontexts nach der Rechnung wie C_research_vec.
+// nur bei Erfolg (R-Seite .sl_draw). Warnungen des Kontexts nach der Rechnung (Rf_warningcall).
 // ---------------------------------------------------------------------------
 
 static void rng_get(SEXP s, sl_rng* r) {

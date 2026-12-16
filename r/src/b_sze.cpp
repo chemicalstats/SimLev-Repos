@@ -1,5 +1,23 @@
 /* r/src/b_sze.cpp -- .Call-Hüllen des Bereichs SZE (Registrierung in init.cpp). */
 
+#include "simlev_capi.h"
+#include "slk_sze_research.h"
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_sze_research.h), je Rechenart eine .Call-Huelle
+// mit benannten Argumenten (Rahmen sl::rv_call in simlev_capi.h; registriert in init.cpp; R-Seite in
+// R/sze_scenarios.R)
+// ---------------------------------------------------------------------------
+
+// Risikokennzahlen von scenario_risk (op 25): x = (r, q) je n, Quantile mit Toleranz, CVaR nach Rockafellar und Uryasev
+// -> out 8 (rv_scen_risk)
+extern "C" SEXP C_sze_scenario_risk(SEXP s_x, SEXP s_n, SEXP s_alpha, SEXP s_nout) {
+  return sl::rv_call("sze_scenario_risk", 25, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[2] = {sl::as_double(s_n), sl::as_double(s_alpha)};
+    return simlev::rv_op_25(nx, x, 2, par, nout, out, nullptr);
+  });
+}
+
 #include <R.h>
 #include <Rinternals.h>
 

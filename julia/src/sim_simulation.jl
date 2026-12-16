@@ -271,11 +271,6 @@ function xirr_rate(t::Union{Real,AbstractVector}, amount::Union{Real,AbstractVec
     return v[]
 end
 
-"""Übrige Rechnungen der Engine-Schicht im Kern (seit 1.7.0, research_vec op 64; Arten in `core/slk_iba_verteiler.h`):
-0 Zahlen des Steuerberichts, 1 `summary`, 2 offene Lots."""
-_eng_rv(art, x, par, nout) = SimLev.SignalsCore.research_vec(64, Float64[Float64(v) for v in x],
-                                                             Float64[art; Float64[Float64(p) for p in par]], nout)
-
 "`calculate_dates_flags()`: logischer Vektor der Termine (Sparplan, Rebalancing) zu `dates`."
 function calculate_dates_flags(mode, span, unit, days, dates; value = nothing, anchor = ("start", "end"),
                                start_date = nothing, skip_start = false, liquidate = false)

@@ -12,8 +12,8 @@
 #   .view_value()
 #   view_cor()
 #   view_rank()
-# .Call-Huellen: src/b_por.cpp (C_sl_scen_ep_prep, C_sl_scen_ep_solve, C_sl_scen_wstats), registriert in
-#   src/init.cpp; Rechnung in slc_por_scen.cpp, slc_por_scen.h (Kopien von core/).
+# .Call-Huellen: src/b_kon.cpp (C_kon_mul); src/b_por.cpp (C_sl_scen_ep_prep, C_sl_scen_ep_solve, C_sl_scen_wstats),
+#   registriert in src/init.cpp; Rechnung in slc_por_scen.cpp, slc_por_scen.h, slk_kon_research.h (Kopien von core/).
 # =============================================================================
 
 #' Annahmen fuer Entropy Pooling
@@ -283,7 +283,7 @@ scenario_entropy_pooling <- function(x, assets, views, states = NULL, frequency 
             else { mu <- if (is.na(mean_view[v$var])) m0[v$var] else mean_view[v$var]; sv <- S[[v$var]]
                    # seit 1.7.0: Spalte ohne Zahlen in allen Sprachen mit derselben Meldung abgelehnt
                    if (!(is.numeric(sv) || is.logical(sv)) || is.factor(sv)) stop(chk_msg("c.m_sd_of", v$var))
-                   list(art = 0L, f = .bcs_rv(6, sv, mu)) },
+                   list(art = 0L, f = .Call(C_por_sq_dev, as.numeric(sv), mu, length(sv))) },
       stop(chk_msg("m.sd_of")))
     f <- r$f
     if (is.null(f) || (length(f) != Tn && !(r$art %in% 3:4))) stop(chk_msg("c.m_sd_of", v$var %||% (if (is.function(v$expr)) "<Funktion>" else v$expr)))
@@ -292,7 +292,7 @@ scenario_entropy_pooling <- function(x, assets, views, states = NULL, frequency 
     ff <- if (sg == -1) -f else f                                 # Vorzeichen dreht der Kern; hier nur die Prüfung von op
     if (r$art == 0L) { fz[[length(fz) + 1L]] <<- f; r$j1 <- length(fz) }
     list(art = r$art, j1 = r$j1, j2 = r$j2 %||% 0L, c1 = r$c1 %||% 0, c2 = r$c2 %||% 0,
-         b = if (r$art == 0L && v$type == "vol") .bcs_rv(0, c(v$value, v$value), 1L, 1L) else v$value,
+         b = if (r$art == 0L && v$type == "vol") .Call(C_kon_mul, as.numeric(c(v$value, v$value)), 1L, 1L) else v$value,
          s1 = if (v$type == "cor") sd_of(v$var[1]) else 0, s2 = if (v$type == "cor") sd_of(v$var[2]) else 0, sg = sg)
   })
   b <- vapply(rows, `[[`, 0, "b")

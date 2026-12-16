@@ -194,11 +194,13 @@ function bootstrap_pooled(datasets, columns; weights = nothing, inflation = noth
             Gall[:, ci[k]] = SimLev.SLib.ret_target(Gall[:, ci[k]], t, ppy, lens, cwv)
         end
     end
-    # seit 1.7.0 im Kern (research_vec op 62 Art 4): L (Standard 10 ppy), Pfadlänge, Ländergewichte / Summe
+    # seit 1.7.0 im Kern (boo_pooled_setup): L (Standard 10 ppy), Pfadlänge, Ländergewichte / Summe
     nc = length(G)
-    lp = SimLev.Signals._tsp_rv(4, country_weights === nothing ? Float64[] : DA._f64(country_weights),
-                                Float64[nc, years, ppy, periods === nothing ? NaN : Float64(SimLev.chk_scalar(periods)),
-                                        L === nothing ? NaN : Float64(L)], nc + 2)
+    x_pl = Float64[Float64(v) for v in (country_weights === nothing ? Float64[] : DA._f64(country_weights))]
+    lp = Vector{Float64}(undef, nc + 2)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_pooled_setup(
+        x_pl, length(x_pl), Float64(nc), Float64(years), Float64(ppy),
+        periods === nothing ? NaN : Float64(SimLev.chk_scalar(periods)), L === nothing ? NaN : Float64(L), lp, length(lp)))
     Lf = lp[1]
     nper = Int(lp[2])
     cw = lp[3:end]

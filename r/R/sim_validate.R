@@ -7,8 +7,8 @@
 # Diese Datei enthaelt: .SIM_PHASES, .SL_ANTEIL_TOL, .sim_restore_call(), .sim_study_env, .sim_memo_get(),
 #   .sim_memo_set(), .sim_memo_val(), .sim_memo_quiet(), .sim_days(), .frac_warn_col(), .tax_rates(),
 #   .sim_check_asset_fields(), .sim_nohandel(), .sim_nohandel_raster().
-# .Call-Huellen: src/b_gka.cpp (C_gka_mask, C_sl_kal_termin), registriert in src/init.cpp; Rechnung in
-#   slc_gka_kal.cpp, slc_gka_kal.h, slk_gka_handel.h (Kopien von core/).
+# .Call-Huellen: src/b_gka.cpp (C_gka_mask, C_sl_kal_termin), src/b_sim_research.cpp (C_sim_tax_rates), registriert in
+#   src/init.cpp; Rechnung in slc_gka_kal.cpp, slc_gka_kal.h, slk_gka_handel.h, slk_sim_research.h (Kopien von core/).
 
 # Namen der Phasenfunktionen: Bedingungen, die direkt in einer Phase entstehen (stop()/warning() ohne
 # call. = FALSE, R-Fehler im Phasencode), tragen den Aufruf von simulation() (.sim_restore_call)
@@ -121,14 +121,13 @@
 #' @noRd
 .tax_rates <- function(rate, church_tax, guenstigerpruefung, marginal_rate, include_soli, soli_rate, who,
                        details = FALSE, tariff_on = FALSE) {
-  # seit 1.7.0 im Kern (research_vec op 36): Kirchensteuer (§ 32d Abs. 1 EStG: ESt = 25 % / (1 + 0,25 k), dazu Soli
+  # seit 1.7.0 im Kern (sim_tax_rates): Kirchensteuer (§ 32d Abs. 1 EStG: ESt = 25 % / (1 + 0,25 k), dazu Soli
   # 5,5 % und KiSt k; die KiSt auf die ESt mit church_tax Prozent, ihr Sonderausgabenabzug wird bei der ESt nicht
   # abgebildet), Prozent-Konvention (Prozent -> Anteil) und Guenstigerpruefung (§ 32d Abs. 6 EStG: persoenlicher Satz
   # einschliesslich Soli und KiSt gegen den Abgeltungsteuersatz; im Tarifweg erst im Jahresabschluss). Fall: 0 keine
   # Pruefung, 1 ohne Grenzsteuersatz, 2 persoenlicher Satz guenstiger, 3 Abgeltungsteuer bleibt.
-  o <- .research_vec(36L, numeric(0), c(rate, if (is.null(church_tax)) NaN else church_tax, isTRUE(guenstigerpruefung),
-                                        if (is.null(marginal_rate)) NaN else marginal_rate, isTRUE(include_soli), soli_rate,
-                                        isTRUE(tariff_on)), 8L)
+  o <- .Call(C_sim_tax_rates, rate, if (is.null(church_tax)) NaN else church_tax, isTRUE(guenstigerpruefung),
+             if (is.null(marginal_rate)) NaN else marginal_rate, isTRUE(include_soli), soli_rate, isTRUE(tariff_on), 8L)
   tax_rate <- o[1]; effective_tax_rate <- o[4]
   if (o[8] == 1) {
     warning(chk_msg("m.tax_rates_2", who, round(tax_rate * 100, 2)), call. = FALSE)

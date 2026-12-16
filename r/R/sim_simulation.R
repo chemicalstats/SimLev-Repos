@@ -435,7 +435,7 @@ summary.SimLevResult <- function(object, ...) {
   n_days <- length(object$worth)
   s <- object$statistics
   ext <- isTRUE(object$external_flows)   # Sparplan: Gesamtrendite zeitgewichtet, CAGR geldgewichtet
-  # Kennzahlen im Kern (seit 1.7.0, research_vec op 64 Art 1): Jahre, Startkapital (eingezahlt am Starttag ohne die
+  # Kennzahlen im Kern (seit 1.7.0, sim_summary): Jahre, Startkapital (eingezahlt am Starttag ohne die
   # Sparraten des Starttags), Gesamtrendite (seit 1.6.5 (M4) Bezug start_value plus Rate des Starttags: Kaufkosten am
   # Starttag zaehlen) und Rendite auf das Eingezahlte; ohne Endwert wie bisher leer
   inv <- !is.null(object$invested)
@@ -443,8 +443,8 @@ summary.SimLevResult <- function(object, ...) {
   we <- tail(object$worth, 1); tw <- tail(object$twr_index, 1)
   iv <- if (inv) tail(object$invested, 1) else object$worth[1]
   v1 <- function(v) if (length(v)) v[1L] else NA_real_   # erster Wert, leer bzw. NULL als NA (wie v[1])
-  z <- .eng_rv(1, c(fl1, v1(object$worth), v1(we), v1(tw), if (inv) v1(object$invested) else NA_real_, v1(iv)),
-               c(length(fl1), n_days, ext, inv), 4L)
+  z <- .Call(C_sim_summary, as.double(c(fl1, v1(object$worth), v1(we), v1(tw), if (inv) v1(object$invested) else NA_real_,
+                                         v1(iv))), length(fl1), n_days, ext, inv, 4L)
 
   summary_list <- list(
     n_days = n_days,

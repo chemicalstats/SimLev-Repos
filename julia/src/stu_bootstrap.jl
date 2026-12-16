@@ -131,9 +131,11 @@ println(bootstrap_study_metrics(res))
 function bootstrap_study_metrics(res)
     _is_result(res) || chk_stop("klasse", "bootstrap_study_metrics", "res", "simulation()")   # seit 1.6.4
     s = _get(res, "statistics", RList())
-    # seit 1.7.0 im Kern (research_vec op 56 Art 3): Quantile der Drawdowns, Käufe plus Verkäufe
+    # seit 1.7.0 im Kern (stu_study_dq): Quantile der Drawdowns, Käufe plus Verkäufe
     dd = _dvec(_get(res, "drawdowns")); b = _flach(_get(res, "buys")); sl = _flach(_get(res, "sells"))
-    dq = _rv(56, vcat(dd, b, sl), [3, length(dd), length(b), length(sl)], 4)
+    x_dq = Vector{Float64}(vcat(dd, b, sl)); dq = Vector{Float64}(undef, 4)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_stu_study_dq(x_dq, length(x_dq), Float64(length(dd)), Float64(length(b)),
+                                                        Float64(length(sl)), dq, length(dq)))
     dq[4] != 0 && _quantile7(dd, [0.5, 0.9])   # NA/NaN: Fehler von quantile wie bisher
     worth = _dvec(_get(res, "worth"))
     tr = _get(res, "tax_report")
@@ -798,9 +800,12 @@ SimLev.@study function bootstrap_study(data, config, method_pos = nothing, n_pos
     rate_aux = _uniq(String[a for a in something(keep_aux, String[]) if a in rate_set])
     day_sim = Float64[_days(d) for d in dsim]
     function aux_level_of(P, a)
-        if a in rate_aux   # seit 1.7.0 im Kern (research_vec op 56 Art 4)
+        if a in rate_aux   # seit 1.7.0 im Kern (stu_rate_level)
             v = Float64.(P[:, a][sim_rows[2:end]])
-            return _rv(56, vcat(v, day_sim), [4, length(v)], length(v) + 1)
+            x_rl = Vector{Float64}(vcat(v, day_sim)); o_rl = Vector{Float64}(undef, length(v) + 1)
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_stu_rate_level(x_rl, length(x_rl), Float64(length(v)), o_rl,
+                                                                  length(o_rl)))
+            return o_rl
         end
         _aux_type_of(at, a) == "level" && return P[:, a][sim_rows]
         return P.attrs["aux_level"][:, a][sim_rows]
@@ -1138,7 +1143,7 @@ function _summary_study(obj; metrics = ["cagr", "ttwror", "max_drawdown", "sharp
             # merge(d, b, by = "path"): innerer Join, nach path sortiert
             pairs_ = _study_pairs(dpath, bpath, dsel, bsel)
             for m in metrics
-                # seit 1.7.0 im Kern (research_vec op 33, art 1; Richtung je Kennzahl aus dem Kern)
+                # seit 1.7.0 im Kern (boo_wprob_paired; Richtung je Kennzahl aus dem Kern)
                 col = mc(m)
                 a = Float64[col[i] for (i, _) in pairs_]
                 ab = Float64[col[j] for (_, j) in pairs_]
@@ -1146,7 +1151,10 @@ function _summary_study(obj; metrics = ["cagr", "ttwror", "max_drawdown", "sharp
                 w = Float64[wc[i] for (i, _) in pairs_]
                 # seit 1.7.0 mit Wilson-Intervall (intervall 1) und Richtung 2 (neutral: Anteil größer)
                 ri = _SL().bst_richtung(m; regel = 1)
-                r = _rv(33, vcat(a, ab, w), [1, length(a), length(a), ri, 1], 12)
+                x_wp = Vector{Float64}(vcat(a, ab, w)); r = Vector{Float64}(undef, 12)
+                SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_wprob_paired(x_wp, length(x_wp), Float64(length(a)),
+                                                                        Float64(length(a)), Float64(ri), 1.0, r,
+                                                                        length(r)))
                 _wq_meldung(r[10])
                 r[5] != 0 && _warn("NaNs produced")
                 push!(prow, RFrame("strategy" => [s], "metric" => [m], "direction" => [("higher", "lower", "neutral")[ri + 1]],

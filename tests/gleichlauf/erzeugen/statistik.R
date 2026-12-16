@@ -174,7 +174,7 @@ SZ("heatmap", "result_heatmap auf Wochen und aus einer Simulation (Grafikdaten)"
 result = AT.result_heatmap(rr, inflation=1.5))",
     r"(rr = SL.simulation(SL.RFrame("date" => tdd.date, "A" => tdd.value), SL.create_strategy("A" => SL.asset_config("etf", "bnh", spread = 0.1)); dca = SL.dca_plan(; value = 50, span = 1))
 result = AT.result_heatmap(rr; inflation = 1.5))", druck = TRUE, inp = ein("analysis_tests/hm_sim", c("tdd")))))
-# seit 1.7.0 im Kern (research_vec op 60; Erwartung mit dem Stand vor dem Umzug der Rechnungen erzeugt): Jahresenden
+# seit 1.7.0 im Kern (aus_heatmap_ends, aus_heatmap_matrix, ind_cutb; Erwartung mit dem Stand vor dem Umzug der Rechnungen erzeugt): Jahresenden
 # und Matrix von result_heatmap mit Monatsdaten (grob, Dezemberwert), Monatsdaten mit Lücke über ein Jahresende und
 # Inflation, Jahresdaten zum 1.1. (max_years unter der Zahl der Jahre) und zum 31.12.; Bereiche von signal_analysis
 # mit unendlichen Signalwerten (Quantile mit Inf und NaN) und als zweites Signal. Daten ohne Zufallszahlen.
@@ -437,7 +437,7 @@ SZ("tiefenanalyse_luecken", "result_analysis mit NaN und später NA in der Reihe
     r"(result = DA.result_analysis(dn, rolling_years=1))",
     r"(result = DA.result_analysis(dn; rolling_years = 1))", druck = TRUE, inp = list(dn = dn))))
 # Deflation mit Preisindex als Tabelle für Ergebnisse mit Zahlungen, MWRR mit Zahlungen, Inflation 0 (seit 1.7.0 im
-# Kern, research_vec op 59 Art 0 bis 3)
+# Kern, aus_da_deflate, aus_da_mwrr, aus_da_trades, aus_season_means)
 SZ("tiefenanalyse_restrechnungen", "result_analysis mit Preisindex als Tabelle für Simulationen mit Sparplan (Wert, Depotwert und Zahlungen real, MWRR mit Zahlungen, Saisonalität) und mit Inflation 0", vor = VOR, gemein = teil(
     r"(a <- simulation(d, create_strategy(A = asset_config('etf', 'bnh', spread = 0)))
 b <- simulation(d, create_strategy(A = asset_config('etf', 'bnh', 0.6, spread = 0.1), B = asset_config('etf', 'bnh', 0.4, spread = 0.1)), dca = dca_plan(value = 300, span = 1), rebalance = rebalance_plan(span = 1, unit = 'year')))",

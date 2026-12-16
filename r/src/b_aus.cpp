@@ -1,5 +1,84 @@
 /* r/src/b_aus.cpp -- .Call-Hüllen des Bereichs AUS (Registrierung in init.cpp). */
 
+#include "simlev_capi.h"
+#include "slk_aus_research.h"
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_aus_research.h), je Rechenart eine .Call-Huelle
+// mit benannten Argumenten (Rahmen sl::rv_call in simlev_capi.h; registriert in init.cpp; R-Seite in
+// R/aus_withdrawal.R, R/dsh_plot_dashboard.R, R/aus_deep_analysis.R und R/aus_analysis_tests.R)
+// ---------------------------------------------------------------------------
+
+// Index und Tagesrenditen aus Depotwert und Zahlungen (op 37, result_index und .dashboard_returns): x = (w (n), F (n x
+// a), t (nt, 0 oder n)), art 0 result_index / 1 .dashboard_returns, base -> out 2 n bzw. (n - 1) + 2 n
+extern "C" SEXP C_aus_twr(SEXP s_x, SEXP s_n, SEXP s_a, SEXP s_nt, SEXP s_art, SEXP s_base, SEXP s_nout) {
+  return sl::rv_call("aus_twr", 37, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[5] = {sl::as_double(s_n), sl::as_double(s_a), sl::as_double(s_nt), sl::as_double(s_art), sl::as_double(s_base)};
+    return simlev::rv_op_37(nx, x, 5, par, nout, out, nullptr);
+  });
+}
+
+// .da_deflate (op 59 Art 0): x = (Tage (n), Preisindex (nc, 0 oder n), Werte (n), Depotwert (nw), Zahlungen (nf)),
+// inflation (bei nc = 0) -> out 2 + 2 n + nw + nf (Merker NA, erste Zeile mit Wert, Faktor, reale Reihen)
+extern "C" SEXP C_aus_da_deflate(SEXP s_x, SEXP s_n, SEXP s_nc, SEXP s_nw, SEXP s_nf, SEXP s_inflation, SEXP s_nout) {
+  return sl::rv_call("aus_da_deflate", 59, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[6] = {0, sl::as_double(s_n), sl::as_double(s_nc), sl::as_double(s_nw), sl::as_double(s_nf), sl::as_double(s_inflation)};
+    return simlev::rv_da_0(nx, x, 6, par, nout, out);
+  });
+}
+
+// .da_mwrr (op 59 Art 1): x = (Tage (n), Depotwert (n), Zahlungen (nf)), start -> out 5 + 2 n (Code, CAGR, Horizont,
+// Endwert, Zahl der Zahlungen, Zeiten, Betraege von .xirr_rate)
+extern "C" SEXP C_aus_da_mwrr(SEXP s_x, SEXP s_n, SEXP s_nf, SEXP s_start, SEXP s_nout) {
+  return sl::rv_call("aus_da_mwrr", 59, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[4] = {1, sl::as_double(s_n), sl::as_double(s_nf), sl::as_double(s_start)};
+    return simlev::rv_da_1(nx, x, 4, par, nout, out);
+  });
+}
+
+// sum(buys) + sum(sells) (op 59 Art 2): x = (buys (nb), sells) -> out 1
+extern "C" SEXP C_aus_da_trades(SEXP s_x, SEXP s_nb, SEXP s_nout) {
+  return sl::rv_call("aus_da_trades", 59, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[2] = {2, sl::as_double(s_nb)};
+    return simlev::rv_da_2(nx, x, 2, par, nout, out);
+  });
+}
+
+// colMeans(M[, 1:12], na.rm = TRUE) (op 59 Art 3): x = M (nr x 12, spaltenweise) -> out 12
+extern "C" SEXP C_aus_season_means(SEXP s_x, SEXP s_nr, SEXP s_nout) {
+  return sl::rv_call("aus_season_means", 59, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[2] = {3, sl::as_double(s_nr)};
+    return simlev::rv_da_3(nx, x, 2, par, nout, out);
+  });
+}
+
+// v / cummax(v) - 1 (op 59 Art 4) -> out nx
+extern "C" SEXP C_aus_dd_line(SEXP s_x, SEXP s_nout) {
+  return sl::rv_call("aus_dd_line", 59, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[1] = {4};
+    return simlev::rv_da_4(nx, x, 1, par, nout, out);
+  });
+}
+
+// Jahresenden von result_heatmap (op 60 Art 3): x = (Tage (m), filled (m), Werte (m)), max_years -> out 2 m + 6 (ohne
+// Luecken, Jahre, Haltedauer, Zahl k, Jahresenden, Werte)
+extern "C" SEXP C_aus_heatmap_ends(SEXP s_x, SEXP s_m, SEXP s_max_years, SEXP s_nout) {
+  return sl::rv_call("aus_heatmap_ends", 60, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[3] = {3, sl::as_double(s_m), sl::as_double(s_max_years)};
+    return simlev::rv_optat_3(nx, x, 3, par, nout, out);
+  });
+}
+
+// Matrix und Zusammenfassung von result_heatmap (op 60 Art 4): x = (Jahresenden (k), Werte (k)), ny Jahre, H
+// Haltedauern -> out ny H + 5 H + ny + 1
+extern "C" SEXP C_aus_heatmap_matrix(SEXP s_x, SEXP s_k, SEXP s_ny, SEXP s_H, SEXP s_nout) {
+  return sl::rv_call("aus_heatmap_matrix", 60, s_x, s_nout,
+                     [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[4] = {4, sl::as_double(s_k), sl::as_double(s_ny), sl::as_double(s_H)};
+    return simlev::rv_optat_4(nx, x, 4, par, nout, out);
+  });
+}
+
 #include <R.h>
 #include <Rinternals.h>
 

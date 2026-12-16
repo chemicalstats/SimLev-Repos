@@ -26,7 +26,6 @@ from . import _ext
 from . import _gnu_dependence as _dep_gnu, _abh_dependence as _dep_abh
 from ._r import fmt as _fmt
 from ._ipr_pruefen import env_from_caller
-from ._gla_lib_linalg import bcs_rv as _bcs_rv
 from ._r.rnum import r_sum
 from ._ind_util import _is_num_scalar
 from ._ipr_pruefen import _match_arg
@@ -442,7 +441,9 @@ def scenario_entropy_pooling(x, assets, views, *, states=None, frequency=("week"
                     # seit 1.7.0: Spalte ohne Zahlen in allen Sprachen mit derselben Meldung abgelehnt
                     if isinstance(sv.dtype, pd.CategoricalDtype) or sv.dtype.kind not in "biuf":
                         chk_stop("c.m_sd_of", v["var"])
-                    f = _bcs_rv(6, sv.to_numpy(dtype=np.float64), [float(mu)])
+                    x_sv = np.ascontiguousarray(np.asarray(sv.to_numpy(dtype=np.float64), dtype=np.float64).ravel())
+                    f = np.empty(int(x_sv.size))
+                    _ext.por_sq_dev(x_sv, float(mu), f)
             else:
                 f = np.zeros(0)
         else:
@@ -452,8 +453,12 @@ def scenario_entropy_pooling(x, assets, views, *, states=None, frequency=("week"
                                                                           "<Funktion>" if callable(v.get("expr")) else v.get("expr"))
         if t == "vol" and not (_is_num_scalar(v["value"]) and v["value"] >= 0):
             chk_stop("c.m_sd_of_2")
-        val = (float(_bcs_rv(0, [float(v["value"]), float(v["value"])], [1], 1)[0]) if t == "vol" and r["art"] == 0
-               else float(v["value"]))
+        if t == "vol" and r["art"] == 0:
+            vv = np.empty(1)
+            _ext.kon_mul(np.array([float(v["value"]), float(v["value"])], dtype=np.float64), 1.0, vv)
+            val = float(vv[0])
+        else:
+            val = float(v["value"])
         s1, s2 = (sd_of(v["var"][0]), sd_of(v["var"][1])) if t == "cor" else (0.0, 0.0)
         sg = {"=": 0, "<=": 1, ">=": -1}[v["op"]]
         if r["art"] == 0:

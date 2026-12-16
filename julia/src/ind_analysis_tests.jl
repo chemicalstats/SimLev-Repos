@@ -17,14 +17,15 @@ function _as_int(x)
     Union{Nothing,Int}[(e isa Real && !(e isa Float64 && isnan(e))) ? Int(trunc(Float64(e))) : nothing for e in a]
 end
 
-"""Bereiche wie `cutb()` in `signal_analysis` (seit 1.7.0 im Kern, research_vec op 60 Art 1: Grenzen aus wenigen Werten
+"""Bereiche wie `cutb()` in `signal_analysis` (seit 1.7.0 im Kern, ind_cutb: Grenzen aus wenigen Werten
 bzw. Quantilen, erste -Inf, letzte Inf, Bereiche wie `cut(include.lowest = TRUE, right = FALSE)`) → (Codes 1-basiert,
 0 = NA; Level wie `cut`)."""
 function _cut_bins(v, k, br)
     vv = Float64[Float64(e) for e in v]
     bb = br === nothing ? Float64[] : Float64[Float64(e) for e in br]
     n = length(vv); nb = length(bb)
-    o = _oa_rv(1, vcat(vv, bb), Float64[n, k, nb], 3 + 2 * n + nb)
+    xv = vcat(vv, bb); o = Vector{Float64}(undef, 3 + 2 * n + nb)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ind_cutb(xv, length(xv), Float64(n), Float64(k), Float64(nb), o, length(o)))
     bk = o[3:(2 + Int(o[2]))]
     o[1] == 1 && SimLev.RStats.cut(vv, bk; include_lowest = true, right = false)   # Fehler von cut wie bisher
     _, lv = _factor_codes(SimLev.RStats.cut(Float64[], bk; include_lowest = true, right = false))   # Beschriftungen
@@ -432,8 +433,3 @@ function _plot_signal(x)
                         "scatter" => sc)
     return (_ana_svg_done(s), data)
 end
-
-"""Übrige Rechnungen von analysis_tests und optimize im Kern (seit 1.7.0, research_vec op 60; Arten in
-core/slk_iba_verteiler.h)."""
-_oa_rv(art, x, par, nout) = SimLev.SignalsCore.research_vec(60, Float64[Float64(v) for v in x],
-                                                            Float64[art; Float64[Float64(p) for p in par]], nout)

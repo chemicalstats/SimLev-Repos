@@ -55,7 +55,7 @@ Diagonale, Rest gleich verteilt.
 """
 _hmm_init_cl(X, cl, k, ridge) = _hmm_init_kern(X, Float64.(collect(cl)), k, 0, ridge)
 
-"""Startwert im Kern (`core/slk_por_research.h`, `hmm_init`, research_vec op 47; bis 1.6.6 hier): Mittelwert
+"""Startwert im Kern (`core/slk_por_research.h`, `hmm_init`, reg_hmm_init; bis 1.6.6 hier): Mittelwert
 (leere Klasse NaN) und Kovarianz (unter zwei Zeilen NA) plus `ridge` je Klasse, Übergangsmatrix; `cl = nothing`:
 Klassen aus der Rangeinteilung von `_hmm_init_rank`. `nothing`, wenn die Einteilung scheitert."""
 function _hmm_init_kern(X, cl, k, win, ridge)
@@ -64,7 +64,9 @@ function _hmm_init_kern(X, cl, k, win, ridge)
     k = Int(k)
     rid = zeros(d, d) .+ (ridge isa Number ? Float64(ridge) : _fmat(ridge))   # wie cov .+ ridge (Zahl oder Matrix)
     x = vcat(vec(X), cl === nothing ? Float64[] : cl, vec(rid))
-    o = SimLev.SignalsCore.research_vec(47, x, Float64[Tn, d, k, win, cl === nothing ? 1 : 0], k * d + d * d * k + k * k + 1)
+    xi = Vector{Float64}(x); o = Vector{Float64}(undef, k * d + d * d * k + k * k + 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_reg_hmm_init(xi, length(xi), Float64(Tn), Float64(d), Float64(k),
+                                                        Float64(win), Float64(cl === nothing ? 1 : 0), o, length(o)))
     o[k * d + d * d * k + k * k + 1] != 0 && return nothing
     mu = reshape(o[1:k * d], k, d)
     S = [reshape(o[k * d + (j - 1) * d * d .+ (1:d * d)], d, d) for j in 1:k]
@@ -82,9 +84,10 @@ function _hmm_init_rank(X, k, win, ridge)
     r = _hmm_init_kern(X, nothing, k, win, ridge)
     r === nothing || return r
     # ohne endliche Volatilität ranken alle Perioden in ihrer Reihenfolge (R rank mit na.last); Klassen cut(1:n, k) seit
-    # 1.7.0 im Kern (research_vec op 58 Art 11); scheitert cut (k < 2), kommt die Meldung von cut wie bisher
+    # 1.7.0 im Kern (ind_cut_seq); scheitert cut (k < 2), kommt die Meldung von cut wie bisher
     n = size(_fmat(X), 1)
-    cl = _D()._dep_rv(11, Float64[], [n, k], n + 1)
+    cl = Vector{Float64}(undef, n + 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ind_cut_seq(Float64(n), Float64(k), cl, length(cl)))
     cl[n + 1] != 0 && _D()._cut_n(collect(1.0:n), Int(k))
     _hmm_init_cl(X, Int[Int(v) for v in cl[1:n]], k, ridge)
 end
@@ -262,16 +265,19 @@ function regime_hmm(data, columns; k = 2, frequency = ("week", "day", "month"), 
     X = reduce(hcat, [_fvec(rd[c]) for c in columns])
     Tn, d = size(X)
     # seit 1.7.0 Mindestzahl k * max(50, 5 * Spalten) Perioden (bis 1.6.6 50 * k), Zahl der Parameter und Merker
-    # "weniger als 10 Datenwerte je Parameter" im Kern (hmm_mindest, research_vec op 44 Art 1)
-    mz = SimLev.SignalsCore.research_vec(44, Float64[], Float64[1, Tn, d, k], 3)
+    # "weniger als 10 Datenwerte je Parameter" im Kern (hmm_mindest, reg_hmm_mindest)
+    mz = Vector{Float64}(undef, 3)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_reg_hmm_mindest(Float64(Tn), Float64(d), Float64(k), mz, length(mz)))
     Tn < mz[1] && chk_stop("m.regime_hmm", Tn, Int(mz[1]))
     SimLev.flach_stop(fn, X, columns)            # seit 1.7.0 die eine Prüfung (Standardabweichung <= 1e-10)
     mz[3] == 1 && @warn SimLev.chk_msg("c.hmm_parameter", fn, Int(mz[2]), Tn, d)
     dd = D._days(rd["date"])
     ppy = SimLev.SLib.kal_ppy(Vector{Float64}(dd), nothing, 0)   # seit 1.7.0 im Kern: (Tn - 1) / Spanne in Jahren
-    # ridge diag(1e-10 + 1e-6 mittlere Varianz) und Fenster max(4, round(ppy / 12)) im Kern (hmm_prep, research_vec
-    # op 44; bis 1.6.6 hier); seit 1.7.0 dazu loglik und BIC des Modells mit einem Zustand (Vergleich ohne Regime)
-    pr = SimLev.SignalsCore.research_vec(44, vec(_fmat(X)), Float64[Tn, d, ppy], d * d + 3)
+    # ridge diag(1e-10 + 1e-6 mittlere Varianz) und Fenster max(4, round(ppy / 12)) im Kern (hmm_prep, reg_hmm_prep;
+    # bis 1.6.6 hier); seit 1.7.0 dazu loglik und BIC des Modells mit einem Zustand (Vergleich ohne Regime)
+    xp = Vector{Float64}(vec(_fmat(X))); pr = Vector{Float64}(undef, d * d + 3)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_reg_hmm_prep(xp, length(xp), Float64(Tn), Float64(d), Float64(ppy), pr,
+                                                        length(pr)))
     ridge = reshape(pr[1:d * d], d, d)
     win = pr[d * d + 1]
     rs = n_start >= 2 ? SimLev.SLib.main_stream(seed, "regime_hmm") : nothing   # Hauptstrom, nur bei Zufallsstarts
@@ -296,17 +302,22 @@ function regime_hmm(data, columns; k = 2, frequency = ("week", "day", "month"), 
         f === nothing ? (n_failed += 1) : push!(fits, f)   # seit 1.6.5
     end
     isempty(fits) && chk_stop("c.m_regime_hmm_3")
-    j = Int(_D()._dep_rv(10, Float64[fi.ll for fi in fits], Float64[], 1)[1])   # bester Start im Kern seit 1.7.0
+    xw = Float64[Float64(v) for v in Float64[fi.ll for fi in fits]]; ow = Vector{Float64}(undef, 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_reg_which_max(xw, length(xw), ow, length(ow)))
+    j = Int(ow[1])                                   # bester Start im Kern seit 1.7.0
     f = fits[j > 0 ? j : nothing]
     converged = f.abbruch == 1                  # seit 1.7.0 aus dem Abbruchmerker (bis 1.6.6 iter < max_iter)
     converged || @warn SimLev.chk_msg("c.hmm_grenze", fn, Int(max_iter))
-    # Ordnung nach Volatilität (stabil) und Kennzahlen im Kern (hmm_order, research_vec op 45; bis 1.6.6 hier)
+    # Ordnung nach Volatilität (stabil) und Kennzahlen im Kern (hmm_order, reg_hmm_order; bis 1.6.6 hier)
     xs = vcat(vec(f.mu), (vec(s) for s in f.S)..., vec(f.A), f.p0, vec(f.smoothed))
-    ho = SimLev.SignalsCore.research_vec(45, xs, Float64[Tn, d, k, ppy, f.ll], k + k * k + 2 * k * d + 3 * k + 1)
+    xh = Vector{Float64}(xs); ho = Vector{Float64}(undef, k + k * k + 2 * k * d + 3 * k + 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_reg_hmm_order(xh, length(xh), Float64(Tn), Float64(d), Float64(k),
+                                                         Float64(ppy), Float64(f.ll), ho, length(ho)))
     o = Int.(ho[1:k]); h = k + k * k
     A = reshape(ho[k .+ (1:k * k)], k, k); S = f.S[o]
-    # Viterbi-Pfad aus lB, log(A) und log(p0) im Kern (seit 1.7.0, op 58 Art 9; NA/NaN: rs.viterbi_na)
-    vo = _D()._dep_rv(9, vcat(vec(f.lB[:, o]), vec(A), f.p0[o]), [Tn, k], Tn + 1)
+    # Viterbi-Pfad aus lB, log(A) und log(p0) im Kern (seit 1.7.0, reg_viterbi; NA/NaN: rs.viterbi_na)
+    xv = Float64[Float64(v) for v in vcat(vec(f.lB[:, o]), vec(A), f.p0[o])]; vo = Vector{Float64}(undef, Tn + 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_reg_viterbi(xv, length(xv), Float64(Tn), Float64(k), vo, length(vo)))
     vo[Tn + 1] != 0 && SimLev.chk_stop("rs.viterbi_na", fn)
     path = Int[Int(v) for v in vo[1:Tn]]
     zn = ["Z$j" for j in 1:k]
@@ -442,15 +453,18 @@ function regime_states(x, dates; type = ("filtered", "smoothed", "viterbi"), out
     P = type == "filtered" ? x["filtered"] : type == "smoothed" ? x["smoothed"] : nothing
     prob = output == "probability"
     prob && P === nothing && chk_stop("c.m_regime_states_2")
-    # Auswahl im Kern (regime_pick, research_vec op 43; bis 1.6.6 hier): Wert der letzten Periode mit Ende + lag <= Tag,
+    # Auswahl im Kern (regime_pick, reg_regime_pick; bis 1.6.6 hier): Wert der letzten Periode mit Ende + lag <= Tag,
     # Zustand als erstes Maximum der Zeile (max.col "first"); NA davor und bei fehlendem Datum
     M = P === nothing ? reshape(Float64[ismissing(v) ? _NA : Float64(v) for v in x["viterbi"]], :, 1) : _fmat(P)
     dv = Float64.(D._days(collect(d)))
     ref = Float64.(D._days(x["dates"]))
     nd = length(dv)
     art = !prob && P !== nothing ? 1 : 0
-    r = SimLev.SignalsCore.research_vec(43, vcat(vec(M), ref, dv),
-                                        Float64[length(ref), size(M, 2), nd, art, prob ? Int(state_prob) : 1, lag], nd + 1)
+    xm = Vector{Float64}(vcat(vec(M), ref, dv)); r = Vector{Float64}(undef, nd + 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_reg_regime_pick(xm, length(xm), Float64(length(ref)), Float64(size(M, 2)),
+                                                           Float64(nd), Float64(art),
+                                                           Float64(prob ? Int(state_prob) : 1), Float64(lag), r,
+                                                           length(r)))
     prob && return r[1:nd]
     Union{Missing,Int}[isnan(v) ? missing : Int(v) for v in r[1:nd]]
 end

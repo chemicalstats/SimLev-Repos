@@ -95,8 +95,8 @@ scenario_risk <- function(x, weights, alpha = 0.05) {
   r <- unname(drop(X %m% weights))
   # seit 1.6.5: Quantile mit Toleranz wie quantile(type = 1) (bis 1.6.4 ein Szenario daneben, wenn die Summe der Gewichte
   # knapp unter a blieb); CVaR nach Rockafellar & Uryasev (2002): Masse alpha der schlechtesten Szenarien,
-  # Grenzszenario anteilig. Seit 1.7.0 im Kern (research_vec op 25)
-  stats::setNames(.research_vec(25L, c(r, q), c(length(r), alpha), 8L),
+  # Grenzszenario anteilig. Seit 1.7.0 im Kern (sze_scenario_risk)
+  stats::setNames(.Call(C_sze_scenario_risk, as.numeric(c(r, q)), length(r), alpha, 8L),
                   c("mean", "volatility", "var", "cvar", "q05", "q50", "q95", "prob_loss"))
 }
 

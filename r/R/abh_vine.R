@@ -107,8 +107,8 @@
   }
   if (info[2] != 0L) message(chk_msg("co2.vine_umkehr", fn))
   dimnames(TM) <- list(assets, assets)
-  # Log-Likelihood, Parameterzahl, AIC und BIC im Kern (seit 1.7.0, research_vec op 58 Art 8)
-  ks <- .dep_rv(8, c(pairs$loglik, EI[, 6]), c(nrow(EI), n), 4L)
+  # Log-Likelihood, Parameterzahl, AIC und BIC im Kern (seit 1.7.0, abh_vine_ic)
+  ks <- .Call(C_abh_vine_ic, as.double(c(pairs$loglik, EI[, 6])), nrow(EI), n, 4L)
   structure(list(assets = assets, n = n, structure = structure, truncation = if (trunc > 0L) trunc else NULL,
                  criterion = crit, independence = if (level > 0) level else NULL, matrix = M,
                  order = assets[rev(diag(M))], pairs = pairs, loglik = ks[1L], aic = ks[3L],

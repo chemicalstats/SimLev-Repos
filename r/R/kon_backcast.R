@@ -135,8 +135,9 @@
   z <- which(hd)
   idx <- as.numeric(data[[index]])
   # seit 1.7.0 ohne Rueckwaertsfuellen (vorher = FALSE): vor dem ersten Datum bzw. Wert von fx, ter, rate kein Wert
-  if (!is.null(fx)) idx <- .bcs_rv(0, c(idx, .resolve_series(fx, data, "fx", vorher = FALSE)), nv, nv)   # Index mal Wechselkurs
-  prod_voll <- .bcs_rv(1, as.numeric(data[[product]]))            # Kurse <= 0 als NA (seit 1.7.0 im Kern)
+  if (!is.null(fx)) idx <- .Call(C_kon_mul, as.numeric(c(idx, .resolve_series(fx, data, "fx", vorher = FALSE))), nv, nv)   # Index mal Wechselkurs
+  prod_voll <- as.numeric(data[[product]])
+  prod_voll <- .Call(C_kon_nonpos_na, prod_voll, length(prod_voll))   # Kurse <= 0 als NA (seit 1.7.0 im Kern)
   ter_v  <- .resolve_series(ter, data, "ter", vorher = FALSE)[z]
   rate_v <- .resolve_series(rate, data, "rate", vorher = FALSE)[z]
   idx <- idx[z]; idx[!hI[z]] <- NA
@@ -220,7 +221,7 @@
     n_obs = m, years = o[1], start = d_obs[1], end = d_obs[m],
     tracking_error = o[2], tracking_difference = o[3], cagr_sim = o[4], cagr_product = o[5],
     final_deviation = o[6], max_abs_deviation = o[7], rmse_level = o[8], correlation = o[9],
-    r_squared = .bcs_rv(2, o[9], m),
+    r_squared = .Call(C_kon_r_squared, as.numeric(o[9]), m, 1L),
     deviation = data.frame(date = d_obs, deviation = k$rel)
   ), flags = k$flags)
 }
@@ -504,7 +505,7 @@ backcast_fit <- function(data, product, index,
   if (wd$code) stop(chk_msg("c.m_backcast_fit_6"))
   w0 <- wd$w0; w1 <- wd$w1
   win <- w0:w1
-  inception <- prep$dates[.bcs_rv(4, prep$prod, nout = 1L)]
+  inception <- prep$dates[.Call(C_kon_first_valid, as.numeric(prep$prod), 1L)]
 
   make_obs <- function(rows) {
     k <- .sl_backcast_window(prep$prod, prep$idx, day, t0, t1, rows[1], rows[length(rows)])
@@ -600,7 +601,7 @@ backcast_fit <- function(data, product, index,
     grid = res$grid, grid_metrics = res$metrics, validation = oos,
     convergence = if (is.null(res$convergence)) 0L else as.integer(res$convergence),   # seit 1.6.5
     regression = reg, inception = inception, window = c(prep$dates[w0], prep$dates[w1]),
-    drag_per_day = .bcs_rv(3, res$par$drag),   # Prozent je Kalendertag (Skript-Einheit; seit 1.7.0 im Kern)
+    drag_per_day = .Call(C_kon_drag_day, as.numeric(res$par$drag), length(res$par$drag)),   # Prozent je Kalendertag (Skript-Einheit; seit 1.7.0 im Kern)
     call_args = list(data = data, product = product, index = index, ter = ter,
                      leverage = leverage, rate = rate, fx = fx, rate_lag = as.integer(rate_lag),
                      ter_basis = ter_basis, rate_basis = rate_basis, accrual = accrual,

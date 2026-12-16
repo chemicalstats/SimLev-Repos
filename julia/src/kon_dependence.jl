@@ -49,11 +49,6 @@ end
 _fvec_r(x::Vector{Float64}) = x
 _fvec_r(x) = _fvec(x)
 
-"""Rechnungen von dependence, regimes und vine im Kern (seit 1.7.0; `research_vec` op 58, Arten in
-`core/slk_iba_verteiler.h`)."""
-_dep_rv(art, x, par, nout) = SimLev.SignalsCore.research_vec(58, Float64[Float64(v) for v in x],
-                                                             Float64[Float64(art); Float64[Float64(v) for v in par]], nout)
-
 _e4_isna(@nospecialize(v)) = v === missing || v === nothing || (v isa AbstractFloat && isnan(v))
 
 "`cut(x, k, labels = FALSE)` mit einer Intervallanzahl `k` (Codes 1..k, 0 = NA; seit 1.7.0 C-Kern `sl_r_cut_n` über

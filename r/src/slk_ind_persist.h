@@ -57,6 +57,7 @@
 #ifndef SLK_IND_PERSIST_H
 #define SLK_IND_PERSIST_H
 #include "slk_ind_grund.h"
+#include "slc_gla_linalg.h"
 
 #include <cmath>
 #include <cstdint>

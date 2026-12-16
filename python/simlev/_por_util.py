@@ -34,10 +34,11 @@ def _colmeans(X):
 
 def _which_min(v, empty=None):
     """R's ``which.min`` (0-basiert) wie :func:`_which_max`."""
-    k = int(_da_rv(8, v, [0], 1)[0])
+    o = np.empty(1)
+    _cext.por_which_minmax(np.ascontiguousarray(np.asarray(v, dtype=np.float64).ravel()), 0.0, o)
+    k = int(o[0])
     return empty if k == 0 else k - 1
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._kon_util import _da_rv  # noqa: E402
 from ._gnu_util import _f64

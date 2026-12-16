@@ -26,21 +26,21 @@ core/slk_ueb_research.h	rv_op_21	11	Feldlaenge, Laenge der Ausgabe oder Code der
 core/slk_boo_research.h	rv_op_33	12	Feldlaenge, Laenge der Ausgabe oder Code der Operation
 core/slk_ueb_research.h	rv_op_22	13	Feldlaenge, Laenge der Ausgabe oder Code der Operation
 core/slk_por_research.h	rv_op_26	26	Feldlaenge, Laenge der Ausgabe oder Code der Operation
-core/slk_iba_verteiler.h	rv_da	12	Laenge der Ausgabe
-core/slk_iba_verteiler.h	rv_dash	100	Zahl der Gitterpunkte (Feldlaenge)
-core/slk_iba_verteiler.h	rv_dash	12	Monate je Jahr (Kalender, Feldlaenge)
-core/slk_iba_verteiler.h	rv_dash	16	Laenge der Ausgabe
-core/slk_iba_verteiler.h	rv_dash	200	Laenge der Ausgabe
-core/slk_iba_verteiler.h	rv_dash	99	letzter Gitterpunkt (Feldlaenge 100)
+core/slk_aus_research.h	rv_da_3	12	Laenge der Ausgabe
+core/slk_dsh_research.h	rv_dash_9	100	Zahl der Gitterpunkte (Feldlaenge)
+core/slk_dsh_research.h	rv_dash_6	12	Monate je Jahr (Kalender, Feldlaenge)
+core/slk_dsh_research.h	rv_dash_11	16	Laenge der Ausgabe
+core/slk_dsh_research.h	rv_dash_9	200	Laenge der Ausgabe
+core/slk_dsh_research.h	rv_dash_9	99	letzter Gitterpunkt (Feldlaenge 100)
 core/slk_dsh_research.h	rv_dash_betrag	10.0	Basis 10 (Stellenzahl)
-core/slk_iba_verteiler.h	rv_dep	2147483648.0	Zahlbereich int (2^31)
+core/slk_ind_research.h	rv_dep_11	2147483648.0	Zahlbereich int (2^31)
 core/slk_ueb_research.h	rv_dsr	11	Laenge der Ausgabe
-core/slk_por_research.h	rv_svix_pretty	10	Basis 10 (Zehnerpotenz)
+core/slk_iau_research.h	rv_svix_pretty	10	Basis 10 (Zehnerpotenz)
 core/slk_abh_research.h	rv_tail_covar	0.5	Median (Quantil tau = 1/2)
-core/slk_iba_verteiler.h	rv_tsp	9e15	Zahlbereich: ganze Zahlen exakt in double
-core/slk_iba_verteiler.h	rv_wd	9.0e15	Zahlbereich: ganze Zahlen exakt in double
+core/slk_ind_research.h	rv_tsp_0	9e15	Zahlbereich: ganze Zahlen exakt in double
+core/slk_ent_research.h	rv_wd_11	9.0e15	Zahlbereich: ganze Zahlen exakt in double
 core/slk_ueb_research.h	tail_logp_inv	0.5	Wahrscheinlichkeit 1/2 bei t = 0 (symmetrische Verteilung)
-core/slk_iba_verteiler.h	rv_ofps	12	Kalender (Monate)
+core/slk_pla_research.h	rv_ofps_13	12	Kalender (Monate)
 core/cabi_ent.cpp	simlev_c_wd_simulate	11	Laenge der Ausgabe
 core/slc_ind_ana.cpp	sl_ana_bins	10	Laenge der Ausgabe
 core/slc_boo_boot.cpp	sl_boot_reset_check	2.0	Faktor der Spiegelung 2 mu - v (Formel, keine Schwelle)

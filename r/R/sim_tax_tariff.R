@@ -527,7 +527,7 @@ tax_tariff_compare <- function(x, y, income = c(20000, 50000, 100000)) {
   .tariff_chk_income(income, "tax_tariff_compare")
   ex <- .tariff_examples(tx, if (is.null(income)) numeric(0) else income)
   ey <- .tariff_examples(ty, if (is.null(income)) numeric(0) else income)
-  tab <- data.frame(income = ex$income, tax_1 = ex$tax, tax_2 = ey$tax, tax_diff = .tsp_rv(5, c(ex$tax, ey$tax), length(ex$tax), length(ex$tax)),
+  tab <- data.frame(income = ex$income, tax_1 = ex$tax, tax_2 = ey$tax, tax_diff = .Call(C_sim_tariff_diff, as.double(c(ex$tax, ey$tax)), length(ex$tax), length(ex$tax)),
                     soli_1 = ex$soli, soli_2 = ey$soli, avg_rate_1 = ex$avg_rate, avg_rate_2 = ey$avg_rate,
                     marginal_rate_1 = ex$marginal_rate, marginal_rate_2 = ey$marginal_rate)
   structure(list(x = tx, y = ty, table = tab), class = "SimLevTaxTariffCompare")

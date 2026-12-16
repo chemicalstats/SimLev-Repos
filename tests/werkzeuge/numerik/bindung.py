@@ -11,19 +11,13 @@ Quellen, unabhängig von den Kernkanten der Kernkarte:
   Kern      Aufrufe im C/C++-Code aus <ORDNER>/kanten_kern.tsv und Rümpfe aus <ORDNER>/einheiten.tsv (beide von
             tests/werkzeuge/ordnung/register.py erzeugen, clang-AST); Gerufener über qualifizierten Namen und Signatur
             aufgelöst wie in tests/werkzeuge/ordnung/karte_pruefen.py (ohne Deklaration über den Namen; bei mehreren
-            Kandidaten dieselbe Datei zuerst). Erreicht = transitiv über diese Kanten; der Verteiler research_vec
-            wird dabei nie betreten.
+            Kandidaten dieselbe Datei zuerst). Erreicht = transitiv über diese Kanten.
   Bindung   R: Rumpf der .Call-Routine (r/src, ohne Kopien des Kerns), Python: Rumpf der Funktion der Methodentabelle
             (python/src); Zuordnung Bindungsname -> C-Funktion aus der Kernkarte (r_rout, py_meth).
-  research_vec  Operationen, die eine Sprachfunktion wörtlich nennt (wie die Kontrollregel research_vec in
-            numerik.py): Einstieg sind die Funktionen, die der case-Abschnitt der Operation ruft (Kerntext,
-            numerik.zweige), von dort transitiv wie oben (alle Arten). Mit wörtlicher Art an einem Art-Verteiler:
-            Einstieg sind die Funktionen, die die Kernkarte für diese Art erreicht, von dort transitiv, ohne einen
-            Art-Verteiler zu betreten (Aufrufe im Abschnitt der Art, die die Kernkarte nicht kennt, fehlen hier).
-  Sprache   Exporte, ihre Aufrufe in der Sprachschicht, die gerufenen Bindungen und Operationen aus der Kernkarte
+  Sprache   Exporte, ihre Aufrufe in der Sprachschicht und die gerufenen Bindungen aus der Kernkarte
             (tests/werkzeuge/kernkarte/kernkarte.py).
 Zeilenfunktion: Rümpfe in der Datei der Zeile, deren letzter Namensteil gleich der Spalte funktion ist (Methoden ohne
-Klasse, gleichnamige zusammen); Zeilen research_vec#<op> zählen hier nicht. Nur Standardbibliothek.
+Klasse, gleichnamige zusammen). Nur Standardbibliothek.
 """
 import argparse
 import collections
@@ -32,7 +26,6 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERTEILER = "research_vec"
 
 
 def lese_tsv(p):
@@ -74,9 +67,8 @@ def c_graph(ordner):
     return E, kanten
 
 
-def kontrolle(K, rows, ordner, Z, op_art_node):
-    """Liste der Verstöße (Text je Zeile) und Zählungen. Z: research_vec-Zweige {op: Funktionen des case-Abschnitts}
-    (numerik.zweige); op_art_node: Knotenname research_vec#op/art der Kernkarte."""
+def kontrolle(K, rows, ordner):
+    """Liste der Verstöße (Text je Zeile) und Zählungen."""
     E, kanten = c_graph(ordner)
     memo = {}
 
@@ -86,7 +78,7 @@ def kontrolle(K, rows, ordner, Z, op_art_node):
             while st:
                 x = st.pop()
                 for y in kanten.get(x, ()):
-                    if y not in seen and kurz(y[1]) != VERTEILER:
+                    if y not in seen:
                         seen.add(y)
                         st.append(y)
             memo[start] = seen
@@ -114,8 +106,6 @@ def kontrolle(K, rows, ordner, Z, op_art_node):
                 for g in G.closure(key):
                     bs |= set(G.binds.get(g, ()))
             for b in sorted(bs):
-                if kurz(b) == VERTEILER:
-                    continue
                 for u in bindung.get((L, b), ()):
                     for x in erreicht(u):
                         soll[x].add(e)
@@ -123,62 +113,8 @@ def kontrolle(K, rows, ordner, Z, op_art_node):
     nach_datei = collections.defaultdict(list)
     for z in E:
         nach_datei[(z["datei"], kurz(z["name"]))].append((z["datei"], z["name"]))
-    # research_vec: Operationen, die eine Sprachfunktion wörtlich nennt (mit Art, wo wörtlich), wie die Kontrollregel
-    # research_vec in numerik.py; Einstieg je Operation die Funktionen, die der case-Abschnitt ruft (Kerntext), bei einem
-    # Art-Verteiler die Funktionen, die die Kernkarte für die Art erreicht; von dort transitiv über die C/C++-Kanten,
-    # ohne Verteiler und Art-Verteiler zu betreten
-    kern_k = K.kern
-    art_verteiler = {v[1] for v in getattr(kern_k, "art_ops", {}).values()}
-    sperre = {u for d, n in art_verteiler for u in nach_datei.get((d, kurz(n)), ())}
-    ememo = {}
-
-    def erreicht_art(start):
-        """wie erreicht, zusätzlich ohne Art-Verteiler zu betreten (Einstieg mit wörtlicher Art)"""
-        if start not in ememo:
-            seen, st = {start}, [start]
-            while st:
-                x = st.pop()
-                for y in kanten.get(x, ()):
-                    if y not in seen and kurz(y[1]) != VERTEILER and y not in sperre:
-                        seen.add(y)
-                        st.append(y)
-            ememo[start] = seen
-        return ememo[start]
-
-    def op_erreicht(op, art):
-        """Rümpfe, die die Operation (mit Art) erreicht: wörtliche Art an einem Art-Verteiler -> Einstieg über die
-        Kernkarte für diese Art, ohne Art-Verteiler; sonst die Funktionen des case-Abschnitts, alle Arten"""
-        n = None
-        if art is not None and op in getattr(kern_k, "art_ops", {}):
-            n = op_art_node(kern_k.g.rv_key, op, art)
-        out = set()
-        if n is not None and n in kern_k.nodes:
-            for d, nm in {x for x in kern_k.closure(n) if "#" not in x[1] and x not in art_verteiler}:
-                for u in nach_datei.get((d, kurz(nm)), ()):
-                    out |= erreicht_art(u)
-        else:
-            for d, nm in Z.get(op, ()):
-                for u in nach_datei.get((d, kurz(nm)), ()):
-                    out |= erreicht(u)
-        return out
-    for L in ("R", "Python"):
-        G = K.G[L]
-        for e in G.exports:
-            paare = set()
-            for key in G.export_keys.get(e, ()):
-                for g in G.closure(key):
-                    paare |= {(op, None) for op in G.ops.get(g, ())}
-                    paare |= set(getattr(G, "opart", {}).get(g, ()))
-                    if g == key:
-                        paare |= {(op, None) for op in getattr(G, "ops_eigen", {}).get(g, ())}
-            for op, art in sorted(paare, key=repr):
-                for x in op_erreicht(op, art):
-                    soll[x].add(e)
-                    weg[(x, e)].add("%s:research_vec(%s%s)" % (L, op, "" if art is None else "/%s" % art))
     probleme, ohne_rumpf, geprueft = [], [], 0
     for r in rows:
-        if r["funktion"].startswith(VERTEILER + "#"):
-            continue
         us = nach_datei.get((r["datei"], r["funktion"]), [])
         if not us:
             ohne_rumpf.append(r["id"])
@@ -205,7 +141,7 @@ def main(argv=None):
     import numerik as N
     rows = lese_tsv(a.tsv or os.path.join(root, "register", "numerik.tsv"))
     K = N.KK.Karte(root)
-    probleme, z = kontrolle(K, rows, a.kanten, N.zweige(K), N.KK.op_art_node)
+    probleme, z = kontrolle(K, rows, a.kanten)
     for p in probleme:
         print(p)
     if z["ohne_rumpf"]:

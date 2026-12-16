@@ -72,15 +72,20 @@ function result_heatmap(x; inflation = nothing, max_years = 30)
     _no_list(x, "x")   # Tabellen nur als RFrame
     s = DA._da_series(x, "x")
     inflation === nothing || (s = DA._da_deflate(s, inflation))
-    # seit 1.7.0 im Kern (research_vec op 60 Art 3 und 4): Jahresenden (alle Zeilen am 1.1. → Wert gilt als
+    # seit 1.7.0 im Kern (aus_heatmap_ends, aus_heatmap_matrix): Jahresenden (alle Zeilen am 1.1. → Wert gilt als
     # Jahresende des Vorjahres; Rumpfjahr nach der größten Zeilenlücke; grobe Daten mit Dezemberwert) und Matrix
     m = length(s.date)
-    o = _oa_rv(3, vcat(Float64[DA._day1(t) for t in s.date], Float64.(s.filled), Float64.(s.value)), Float64[m, max_years], 2 * m + 6)
+    xo = Float64[Float64(v) for v in vcat(Float64[DA._day1(t) for t in s.date], Float64.(s.filled), Float64.(s.value))]
+    o = Vector{Float64}(undef, 2 * m + 6)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_aus_heatmap_ends(xo, length(xo), Float64(m), Float64(max_years), o, length(o)))
     o[1] == 1 && @warn "no non-missing arguments to max; returning -Inf"   # ohne Lücken: Warnung von max wie bisher
     ny = Int(o[2])
     ny < 1 && DA._stop(SimLev.chk_msg("b2b.m_result_heatmap"))
     H = Int(o[3]); k = Int(o[4])
-    h = _oa_rv(4, vcat(o[5:(4 + k)], o[(6 + m):(5 + m + k)]), Float64[k, ny, H], ny * H + 5 * H + ny + 1)
+    xh = Float64[Float64(v) for v in vcat(o[5:(4 + k)], o[(6 + m):(5 + m + k)])]
+    h = Vector{Float64}(undef, ny * H + 5 * H + ny + 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_aus_heatmap_matrix(xh, length(xh), Float64(k), Float64(ny), Float64(H), h,
+                                                              length(h)))
     for _ in 1:Int(h[end])                                     # Spalte ohne Wert: Warnungen von min und max wie bisher
         @warn "no non-missing arguments to min; returning Inf"
         @warn "no non-missing arguments to max; returning -Inf"

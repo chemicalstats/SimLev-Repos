@@ -13,7 +13,6 @@ import pytest
 import simlev as sl
 from simlev import _ext
 from simlev import _gmo_lib_models as L_gmo, _boo_lib_models as L_boo
-from simlev._gnu_signals_core import research_vec as rv
 
 
 def _still(f, *a, **k):
@@ -172,9 +171,13 @@ def test_standard_auswahl_studie():
         assert ix.tolist() == soll
     assert [_ext.slc_bst_richtung(m, 1) for m in ("sd", "lpm", "taxes", "max_drawdown", "cagr", "sharpe", "skewness",
                                                "eigene")] == [1, 1, 1, 1, 0, 0, 2, 2]
-    w0 = rv(33, np.r_[np.zeros(1000), np.ones(1000)], [0, 1000, 1000, 0, 1], 8)
+    w0 = np.empty(8)
+    x_wprob = np.ascontiguousarray(np.asarray(np.r_[np.zeros(1000), np.ones(1000)], dtype=np.float64).ravel())
+    _ext.boo_wprob(x_wprob, 1000.0, 1000.0, 0.0, 1.0, w0)
     np.testing.assert_allclose(w0[6:8], [0, 3.841458820694124 / 1003.841458820694], rtol=1e-12, atol=0)
-    w5 = rv(33, np.r_[1, 1, 0, 0, np.ones(4)], [0, 4, 4, 0, 1], 8)
+    w5 = np.empty(8)
+    x_wprob = np.ascontiguousarray(np.asarray(np.r_[1, 1, 0, 0, np.ones(4)], dtype=np.float64).ravel())
+    _ext.boo_wprob(x_wprob, 4.0, 4.0, 0.0, 1.0, w5)
     np.testing.assert_allclose(w5[6:8], [0.5 - 0.3499610108478506, 0.5 + 0.3499610108478506], rtol=1e-12)
 
 
@@ -203,3 +206,17 @@ def test_ms_start_mittel_hoch():
                                [], [], [], [], np.zeros((0, 0)), h_start=np.full((2, 2), 4e-4), vref=vref, stream=s)
     assert gen(1e-4 * (1 - 1e-9))["hoch"] is True
     assert gen(1e-4 * (1 + 1e-9))["hoch"] is False
+
+
+def test_garch_drift_stichprobenmittel():
+    # Drift wählbar (Sollwert wie in tests/methodik/test-bootstrap-modelle.R): garch_drift = "sample" setzt mu auf das
+    # Stichprobenmittel, der Standard bleibt der Modellwert
+    from simlev import _boo_bootstrap as B
+    t = np.arange(1, 601)
+    e = 3e-4 + 0.01 * np.sin(0.7 * t) * (1 + 0.5 * np.cos(0.05 * t))
+    ret = (1 + e).reshape(-1, 1)
+    cfg = sl.bootstrap_config({"a": "a"})
+    im = _still(B._prepare_method_info, ret, cfg, "garch", {})
+    is_ = _still(B._prepare_method_info, ret, cfg, "garch", {"garch_drift": "sample"})
+    assert abs(is_["garch"]["mu"] - float(np.sum(e)) / e.size) <= 1e-14
+    assert im["garch"]["mu"] != is_["garch"]["mu"]

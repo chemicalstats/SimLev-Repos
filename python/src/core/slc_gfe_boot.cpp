@@ -9,6 +9,7 @@
  *             Koeffizienten aus R, Netlib, ACM- oder RSS-Algorithmen oder Paketen.
  */
 #include "slc_gkx_internal.h"
+#include "slc_gfe_boot.h"
 #include "slk_gnu_la.h"
 
 #include <float.h>

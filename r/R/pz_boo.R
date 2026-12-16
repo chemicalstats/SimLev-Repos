@@ -1,11 +1,11 @@
 # Prüfzugang BOO: interne Funktionen, die nur die Tests rufen.
 
 #' @keywords internal
-# seit 1.7.0 im Kern (research_vec op 31; bis 1.6.6 hier): Politis-White mit Flat-Top-Fenster, (1, 1) bei n < 20,
+# seit 1.7.0 im Kern (boo_block_length; bis 1.6.6 hier): Politis-White mit Flat-Top-Fenster, (1, 1) bei n < 20,
 # nicht endlicher oder nicht positiver Varianz bzw. g0 <= 0
 .pw_block <- function(x) {
   x <- as.double(x)
-  setNames(.research_vec(31L, x, c(length(x), 1, 0, 0), 2L), c("stationary", "circular"))
+  setNames(.Call(C_boo_block_length, x, length(x), 1, 0, 0, 2L), c("stationary", "circular"))
 }
 
 # Zustand als 4 Hex-Woerter (Gleichlauf, Pruefung)

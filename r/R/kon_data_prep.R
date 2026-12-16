@@ -13,11 +13,12 @@
 #                        bzw. bekannten Vorlagen
 #
 # Diese Datei enthaelt: .e5_names(), .num_text_cols(), .num_text_stop(), .dp_frame(), .sl_rollen_setzen(), .sl_rollen_pruefen(), series_roles(), .CHK_DATUM, .CHK_SPALTE,
-#   print.SimLevDataCheck(), .cpi_level(), .cpi_end_warn(), .da_rv().
+#   print.SimLevDataCheck(), .cpi_level(), .cpi_end_warn().
 # .Call-Huellen: src/b_gka.cpp (C_gka_mask, C_sl_kal_kalender, C_sl_kal_spalte); src/b_kon.cpp (C_sl_kal_align_col,
-#   C_sl_kal_macro, C_sl_kal_splice, C_sl_kal_umrechnen, C_sl_series_dates, C_sl_series_scan), registriert in
-#   src/init.cpp; Rechnung in slc_gka_kal.cpp, slc_gka_kal.h, slc_kon_chk.cpp, slc_kon_chk.h, slc_kon_kal.cpp,
-#   slc_kon_kal.h, slk_gka_handel.h (Kopien von core/).
+#   C_kon_align_period, C_kon_deflate_ref, C_kon_index_before, C_kon_share_true, C_sl_kal_macro, C_sl_kal_splice,
+#   C_sl_kal_umrechnen, C_sl_series_dates, C_sl_series_scan), registriert in src/init.cpp; Rechnung in slc_gka_kal.cpp,
+#   slc_gka_kal.h, slc_kon_chk.cpp, slc_kon_chk.h, slc_kon_kal.cpp, slc_kon_kal.h, slk_gka_handel.h,
+#   slk_kon_research.h (Kopien von core/).
 # =============================================================================
 
 # Vektor nicht leerer Namen (Spalten bzw. Anlagen), mindestens einer; kein Faktor
@@ -35,9 +36,9 @@
   cand <- setdiff(names(x)[vapply(x, function(v) is.character(v) || is.factor(v), TRUE)], exclude)
   cand[vapply(cand, function(k) {
     s <- trimws(as.character(x[[k]])); s <- s[!is.na(s) & s != ""]
-    # Anteil (mindestens 90 % der Werte) seit 1.7.0 im Kern (research_vec op 59 Art 10)
-    .da_rv(10, grepl("^[-+]?[0-9][0-9.,' ]*([eE][-+]?[0-9]+)?$", s) & !grepl("^[0-9]{1,2}[.][0-9]{1,2}[.][0-9]{2,4}$", s),
-           0.9, 1) == 1
+    # Anteil (mindestens 90 % der Werte) seit 1.7.0 im Kern (kon_share_true)
+    .Call(C_kon_share_true, as.double(grepl("^[-+]?[0-9][0-9.,' ]*([eE][-+]?[0-9]+)?$", s) &
+                                        !grepl("^[0-9]{1,2}[.][0-9]{1,2}[.][0-9]{2,4}$", s)), 0.9, 1) == 1
   }, TRUE)]
 }
 
@@ -212,9 +213,9 @@ series_align <- function(..., calendar = c("day", "union", "intersect"), range =
   fr <- Map(function(x, nm) .dp_frame(x, nm, fn), src, names(src))
   first <- do.call(c, lapply(fr, function(f) f$date[1])); last <- do.call(c, lapply(fr, function(f) f$date[nrow(f)]))
   s0 <- if (!is.null(start)) .to_date(start, "series_align: start"); e0 <- if (!is.null(end)) .to_date(end, "series_align: end")
-  # Zeitraum seit 1.7.0 im Kern (research_vec op 59 Art 5; max()/min() wie R)
-  z <- .da_rv(5, c(as.numeric(first), as.numeric(last), as.numeric(s0), as.numeric(e0)),
-              c(length(first), length(s0), length(e0), range == "common", !is.null(start), !is.null(end)), 2)
+  # Zeitraum seit 1.7.0 im Kern (kon_align_period; max()/min() wie R)
+  z <- .Call(C_kon_align_period, as.double(c(as.numeric(first), as.numeric(last), as.numeric(s0), as.numeric(e0))),
+             length(first), length(s0), length(e0), range == "common", !is.null(start), !is.null(end), 2)
   lo <- z[1]; hi <- z[2]
   if (lo > hi) stop(chk_msg("a.m_series_align"))
   # seit 1.7.0 Rollen je Spalte (Pruefung gegen die Spalten aller Quellen vor dem Rechnen)
@@ -732,10 +733,10 @@ series_deflate <- function(data, columns, cpi, base_date = NULL, suffix = "_real
   # seit 1.6.5: Preisindex endlich und > 0 (bis 1.6.4 Inf bzw. negatives Vorzeichen ohne Meldung)
   bad <- which(!is.na(c0) & (is.infinite(c0) | c0 <= 0))
   if (length(bad)) chk_stop("a.werte_positiv", fn, "cpi", bad[1])
-  # erste Zeile mit Preisindex und Bezugszeile (which.min des Abstands zu base_date) seit 1.7.0 im Kern (research_vec op
-  # 59 Art 6; 0 = keine)
+  # erste Zeile mit Preisindex und Bezugszeile (which.min des Abstands zu base_date) seit 1.7.0 im Kern (kon_deflate_ref;
+  # 0 = keine)
   bd <- if (!is.null(base_date)) .to_date(base_date, "base_date")
-  z <- .da_rv(6, c(c0, as.numeric(dts), as.numeric(bd)), c(length(c0), length(bd)), 2)
+  z <- .Call(C_kon_deflate_ref, as.double(c(c0, as.numeric(dts), as.numeric(bd))), length(c0), length(bd), 2)
   k1 <- z[1]; b <- z[2]
   if (k1 == 0) stop(chk_msg("a.m_series_deflate"))
   if (k1 > 1) message(sprintf("Hinweis: series_deflate: Preisindex erst ab %s bekannt; %d Zeilen davor bleiben NA.",
@@ -767,10 +768,10 @@ series_deflate <- function(data, columns, cpi, base_date = NULL, suffix = "_real
     fd <- as.Date(names(cpi))
   }
   if (!is.null(fd)) {
-    # seit 1.7.0 im Kern (research_vec op 59 Art 7): vor dem ersten Datum des Preisindex NA (Tage ohne NA, min und max
+    # seit 1.7.0 im Kern (kon_index_before): vor dem ersten Datum des Preisindex NA (Tage ohne NA, min und max
     # wie min(fd, na.rm = TRUE) bzw. max()), letztes Datum fuer die Warnung
     n <- length(v)
-    z <- .da_rv(7, c(v, as.numeric(dts), as.numeric(fd)), c(n, length(fd)), n + 2L)
+    z <- .Call(C_kon_index_before, as.double(c(v, as.numeric(dts), as.numeric(fd))), n, length(fd), n + 2L)
     v <- z[seq_len(n)]; last <- .Date(z[n + 2L])
   }
   .cpi_end_warn(last, dts, what)
@@ -887,7 +888,3 @@ series_splice <- function(..., dates = NULL) {
   names(srcname) <- names(V[, 1])                            # wie bis 1.6.6 (eine Zeile: Name der ersten Reihe)
   data.frame(date = .to_date(dates, "series_splice: dates"), value = sp[[1]], source = srcname, stringsAsFactors = FALSE)
 }
-
-# Rechnungen von deep_analysis, data_prep und den gemeinsamen Hilfen im Kern (seit 1.7.0; research_vec op 59, Arten in
-# core/slk_iba_verteiler.h)
-.da_rv <- function(art, x, par, nout) .research_vec(59L, as.double(x), c(art, par), nout)

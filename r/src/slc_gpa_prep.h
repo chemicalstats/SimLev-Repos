@@ -17,7 +17,7 @@
 
 #include <stdint.h>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
 
 #ifdef __cplusplus
 extern "C" {

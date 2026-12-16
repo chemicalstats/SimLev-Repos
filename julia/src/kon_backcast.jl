@@ -12,7 +12,6 @@
 #       - spread * m(L) * T_t / rate_basis - drag * T_t / 365
 # PROZENT-KONVENTION: ter, rate, spread und drag in Prozent p. a.
 
-_bcs_rv(art, x, par = Float64[], nout = length(x)) = SimLev.SLib.bcs_rv(art, x, par, nout)   # research_vec op 63
 
 _stats() = SimLev.RStats
 
@@ -198,8 +197,13 @@ function _bc_prepare(data, product, index, ter, leverage, rate, fx, rate_lag,
     z = findall(hd)
     idx = DP._as_numeric(data[String(index)])
     # seit 1.7.0 ohne Rückwärtsfüllen (vorher = false): vor dem ersten Datum bzw. Wert von fx, ter, rate kein Wert
-    fx !== nothing && (idx = _bcs_rv(0, vcat(idx, _resolve_series(fx, data, "fx"; vorher = false)), [length(idx)], length(idx)))   # Index mal Wechselkurs
-    prod_voll = _bcs_rv(1, DP._as_numeric(data[String(product)]))   # Kurse <= 0 als NA (seit 1.7.0 im Kern)
+    if fx !== nothing   # Index mal Wechselkurs
+        mx = Float64[Float64(v) for v in vcat(idx, _resolve_series(fx, data, "fx"; vorher = false))]
+        idx = Vector{Float64}(undef, length(idx))
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_kon_mul(mx, length(mx), Float64(length(idx)), idx, length(idx)))
+    end
+    pv = Float64[Float64(v) for v in DP._as_numeric(data[String(product)])]; prod_voll = Vector{Float64}(undef, length(pv))
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_kon_nonpos_na(pv, length(pv), prod_voll, length(prod_voll)))   # Kurse <= 0 als NA (seit 1.7.0 im Kern)
     ter_v = Float64.(_resolve_series(ter, data, "ter"; vorher = false))[z]
     rate_v = Float64.(_resolve_series(rate, data, "rate"; vorher = false))[z]
     idx = Float64.(idx)[z]
@@ -284,7 +288,9 @@ function _bc_diag_kern(r, win, obs, dates)
     out["rmse_level"] = o[8]
     c = o[9]
     out["correlation"] = c
-    out["r_squared"] = _bcs_rv(2, [c], [m])[1]
+    rq = Vector{Float64}(undef, 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_kon_r_squared(Float64[Float64(c)], 1, Float64(m), rq, length(rq)))
+    out["r_squared"] = rq[1]
     out["deviation"] = RFrame("date" => DP._as_dates(d_obs), "deviation" => k.rel)
     return out, Int(k.flags)
 end
@@ -577,7 +583,9 @@ function backcast_fit(data, product, index; ter = 0, leverage = 1, rate = nothin
     wd.code != 0 && chk_stop("c.m_backcast_fit_6")
     w0, w1 = wd.w0, wd.w1
     win = collect(w0:w1)
-    inception = DP._date_of(prep.dates[Int(_bcs_rv(4, prep.prod, Float64[], 1)[1])])
+    pv = Float64[Float64(v) for v in prep.prod]; fv = Vector{Float64}(undef, 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_kon_first_valid(pv, length(pv), fv, length(fv)))
+    inception = DP._date_of(prep.dates[Int(fv[1])])
 
     make_obs(rws) = (k = SimLev.SLib.backcast_window(prep.prod, prep.idx, prep.dates, t0, t1, rws[1], rws[end]); (pos = k.pos, logp = k.logp))
     obs = (pos = wd.pos, logp = wd.logp)
@@ -706,7 +714,9 @@ function backcast_fit(data, product, index; ter = 0, leverage = 1, rate = nothin
     out["regression"] = reg
     out["inception"] = inception
     out["window"] = DP._as_dates([prep.dates[w0], prep.dates[w1]])
-    out["drag_per_day"] = _bcs_rv(3, [_par(res.par, "drag")])[1]   # seit 1.7.0 im Kern
+    dv = Float64[Float64(v) for v in [_par(res.par, "drag")]]; dg = Vector{Float64}(undef, length(dv))
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_kon_drag_day(dv, length(dv), dg, length(dg)))
+    out["drag_per_day"] = dg[1]   # seit 1.7.0 im Kern
     out["call_args"] = RList("data" => data, "product" => product, "index" => index, "ter" => ter,
                              "leverage" => leverage, "rate" => rate, "fx" => fx, "rate_lag" => rl,
                              "ter_basis" => ter_basis, "rate_basis" => rate_basis, "accrual" => accrual,

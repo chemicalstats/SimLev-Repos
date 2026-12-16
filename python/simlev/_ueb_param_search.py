@@ -33,9 +33,7 @@ from ._iau_svg import (_res_fig, _res_finish, _res_line, _res_panel, _res_points
                   _res_text, _res_tx, _res_ty, _rint)
 from ._ipr_pruefen import _match_arg
 from ._gnu_util import _ext
-from ._kon_util import _da_rv
 from . import _ext as _cx   # seit 1.7.0: Parametersuche im Kern (core/slc_ueb_ps.cpp)
-from ._gnu_signals_core import research_vec as _rv   # seit 1.7.0: Plateau im Kern (op 35)
 from ._ueb_util import _fmt_vec
 from ._grx_util import _MISSING
 from ._ueb_util import _is_strategy
@@ -709,7 +707,9 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
             ix = _ext("_aus_withdrawal", "result_index")(res)
             v = ix["value"].to_numpy(dtype=np.float64)
             out["date"] = np.asarray(ix["date"]).astype("datetime64[D]")
-            out["ret"] = _da_rv(9, v, [], max(v.size - 1, 0))   # v[-1] / v[-n] - 1 im Kern (op 59 Art 9)
+            r_m1 = np.empty(int(max(v.size - 1, 0)))
+            _cx.ueb_ratio_m1(np.ascontiguousarray(v.ravel()), r_m1)   # v[-1] / v[-n] - 1 im Kern (ueb_ratio_m1)
+            out["ret"] = r_m1
         return out
 
     # seit 1.6.6: Hinweise je Punkt gesammelt und nach der Rechnung gleiche nur einmal mit Anzahl ausgegeben; seit 1.7.0
@@ -942,7 +942,7 @@ def param_plateau(x, *, metric=None, radius=1, k=5, weighted=False):
 
 def _ps_plateau(x, metric=None, radius=1, k=5, weighted=False):
     """Plateau mit der Reihenfolge der Punkte nach ``plateau_mean`` (``ord``, 1-basiert) und der Zahl ``nok`` der
-    Plateaus mit Wert für ``summary()`` und ``param_bootstrap(by="plateau")`` (seit 1.7.0 im gemeinsamen Kern, op 35)."""
+    Plateaus mit Wert für ``summary()`` und ``param_bootstrap(by="plateau")`` (seit 1.7.0 im gemeinsamen Kern, ueb_param_plateau)."""
     if not isinstance(x, SimLevParamSearch):
         chk_stop("klasse", "param_plateau", "x", "param_search()")
     if metric is None:
@@ -967,9 +967,11 @@ def _ps_plateau(x, metric=None, radius=1, k=5, weighted=False):
     ptr = np.r_[0.0, np.cumsum([len(j) for j in nb], dtype=np.float64)]
     ix = np.concatenate(nb).astype(np.float64) if n else np.empty(0)
     # seit 1.7.0 Regel 1 (Gleichstand des Plateaus nach dem eigenen Wert) und Art 1 (gewichtetes Plateau)
-    r = np.asarray(_rv(35, np.concatenate([v, ptr, ix]), [n, float(ptr[n]), 1.0 if lower_better else 0.0,
-                                                          1.0 if isint else 0.0, 1.0 if weighted else 0.0, 1.0], 4 * n + 1),
-                   dtype=np.float64)
+    x_pl = np.ascontiguousarray(np.asarray(np.concatenate([v, ptr, ix]), dtype=np.float64).ravel())
+    o_pl = np.empty(int(4 * n + 1))
+    _cx.ueb_param_plateau(x_pl, float(n), float(ptr[n]),
+                          1.0 if lower_better else 0.0, 1.0 if isint else 0.0, 1.0 if weighted else 0.0, 1.0, o_pl)
+    r = np.asarray(o_pl, dtype=np.float64)
     tab_ = pd.DataFrame({"id": tab["id"].to_numpy(), "value": v, "plateau_mean": r[:n], "plateau_min": r[n:2 * n],
                          "neighbours": np.array([len(j) for j in nb], dtype=np.int64),
                          "valid": r[2 * n:3 * n].astype(np.int64)})
@@ -1032,7 +1034,7 @@ def _summary_param_search(obj_, top=10):
     tab["plateau"] = pl["plateau_mean"].to_numpy()
     mx = obj_.get("maximize") is True
     from ._ueb_overfitting import _of_order
-    ordv = _of_order(tab[obj].to_numpy(dtype=np.float64), decreasing=mx, na_last=True)   # seit 1.7.0 im Kern (op 61 Art 6)
+    ordv = _of_order(tab[obj].to_numpy(dtype=np.float64), decreasing=mx, na_last=True)   # seit 1.7.0 im Kern (ueb_order)
     ordp = idx - 1   # seit 1.7.0 Reihenfolge nach dem Plateau aus dem Kern (wie order(plateau, decreasing, na.last = TRUE))
     std = ["cagr", "max_drawdown", "sharpe", "ulcer_index", "trades"]
     cols = ["id"] + list(obj_["params"]) + [c for c in std if c in tab.columns] + ([obj] if obj not in std else []) + ["plateau"]

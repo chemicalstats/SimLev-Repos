@@ -56,6 +56,8 @@
  * Prüforakel: die früheren eigenen Kerne (statistisch, anderer Generator).
  */
 #include "slc_gkx_internal.h"
+#include "slc_gzu_rng.h"
+#include "slc_models.h"
 #include "slk_gnu_la.h"
 
 #include <float.h>

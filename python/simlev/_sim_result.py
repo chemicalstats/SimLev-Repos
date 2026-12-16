@@ -8,7 +8,7 @@ import numpy as np
 from ._r.rlist import RList, _PrintFormat
 from ._r.rformat import r_sprintf
 from ._r.rnum import NA_REAL
-from ._sim_base import _eng_rv
+from . import _ext as _cext
 from ._sim_util import _n_tage
 from ._sim_util import _na
 from ._ipr_pruefen import chk_msg   # seit 1.6.5
@@ -206,7 +206,7 @@ def summary(object: SimLevResult) -> SimLevSummary:
     invested = object.get("invested")
     twr = object.get("twr_index")
     res = SimLevSummary()
-    # Kennzahlen im Kern (seit 1.7.0, research_vec op 64 Art 1): Jahre, Startkapital (eingezahlt am Starttag ohne die
+    # Kennzahlen im Kern (seit 1.7.0, sim_summary): Jahre, Startkapital (eingezahlt am Starttag ohne die
     # Sparraten des Starttags), Gesamtrendite (seit 1.6.5 (M4) Bezug start_value plus Rate des Starttags: Kaufkosten
     # am Starttag zählen) und Rendite auf das Eingezahlte
     inv = invested is not None
@@ -214,8 +214,10 @@ def summary(object: SimLevResult) -> SimLevSummary:
     w0, we = float(worth[0]), float(worth[-1])
     tw = float(twr[-1]) if ext else NA_REAL
     iv = float(invested[-1]) if inv else w0
-    z = _eng_rv(1, flows1 + [w0, we, tw, float(invested[0]) if inv else NA_REAL, iv],
-                [len(flows1), n_days, 1.0 if ext else 0.0, 1.0 if inv else 0.0], 4)
+    z = np.empty(4)
+    _cext.sim_summary(np.ascontiguousarray(np.asarray(flows1 + [w0, we, tw, float(invested[0]) if inv else NA_REAL, iv],
+                                                     dtype=np.float64).ravel()),
+                     float(len(flows1)), float(n_days), 1.0 if ext else 0.0, 1.0 if inv else 0.0, z)
     res["n_days"] = n_days
     res["n_years"] = float(z[0])
     res["start_value"] = w0

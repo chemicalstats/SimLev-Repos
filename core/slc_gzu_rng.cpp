@@ -33,6 +33,7 @@
  */
 #define SLC_NEED_JUMP
 #include "slc_gkx_internal.h"
+#include "slc_gzu_rng.h"
 #include "slc_constants.h"
 
 static uint64_t rotl64(uint64_t x, int k) { return (x << k) | (x >> (64 - k)); }

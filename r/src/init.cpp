@@ -21,7 +21,7 @@
 #include <Rinternals.h>
 #include <R_ext/Rdynload.h>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
 
 /* Auslass: Zahlenvektoren von x (rekursiv in Listen) auf das Bitmuster fehlender Werte setzen; frei: x darf
  * veraendert werden. Ergebnis: x oder eine Kopie mit gesetztem Muster. */
@@ -74,7 +74,7 @@ template <class... A, SEXP (*f)(A...)> struct auslass_t<SEXP (*)(A...), f> {
 /* alle Routinen und R_init_SimLev mit C-Bindung (R sucht R_init_SimLev ueber dlsym) */
 extern "C" {
 
-/* b_abh.cpp, b_gfe.cpp, b_iba.cpp, b_pla.cpp, b_por.cpp, b_reg.cpp, b_sim_eingang.cpp und b_ueb.cpp */
+/* b_abh.cpp, b_gfe.cpp, b_pla.cpp, b_por.cpp, b_reg.cpp, b_sim_eingang.cpp und b_ueb.cpp */
 extern SEXP C_proj_box_simplex(SEXP, SEXP, SEXP);
 extern SEXP C_qp_box_simplex(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_min_cvar_core(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
@@ -88,7 +88,6 @@ extern SEXP C_roll_mean_core(SEXP, SEXP);
 extern SEXP C_kendall_tau_core(SEXP, SEXP);
 extern SEXP C_roll_cov_core(SEXP, SEXP, SEXP);
 extern SEXP C_roll_max_core(SEXP, SEXP, SEXP);
-extern SEXP C_research_vec(SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_sharpe_delta(SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_sharpe_boot(SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_reality_check(SEXP, SEXP, SEXP, SEXP);
@@ -98,6 +97,170 @@ extern SEXP C_opt_weights(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_frontier(SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_wf_windows(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_wf_series(SEXP, SEXP, SEXP, SEXP, SEXP);
+/* b_gnu.cpp, b_gla.cpp, b_gmo.cpp, b_ind.cpp, b_kon.cpp, b_sim_research.cpp, b_aus.cpp, b_abh.cpp, b_reg.cpp,
+ * b_boo_research.cpp, b_stu.cpp, b_tak.cpp, b_por_research.cpp, b_sze.cpp, b_ent_research.cpp,
+ * b_pla_research.cpp, b_ueb_research.cpp und b_dsh.cpp: Rechenarten der Research-Koepfe, je
+ * Rechenart bzw. Unterform */
+extern SEXP C_gnu_moments(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_gnu_pow1m(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_gnu_cagr_q(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_gnu_log1mr2(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_gnu_geo_ret(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_gnu_geo_ann(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_gnu_near_eq(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_gnu_werktage(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_gnu_rank_cols(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_gnu_cor_sym(SEXP, SEXP, SEXP);
+extern SEXP C_gnu_weekend(SEXP, SEXP);
+extern SEXP C_gla_lsfit_resid(SEXP, SEXP);
+extern SEXP C_gmo_kde_range(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ind_sa_lrv(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ind_hac_cov(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ind_flach(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ind_cut_seq(SEXP, SEXP, SEXP);
+extern SEXP C_ind_cutb(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ind_sig_ema(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_kon_ls_summary(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_kon_order_stable(SEXP, SEXP);
+extern SEXP C_kon_align_period(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_kon_deflate_ref(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_kon_index_before(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_kon_share_true(SEXP, SEXP, SEXP);
+extern SEXP C_kon_mul(SEXP, SEXP, SEXP);
+extern SEXP C_kon_nonpos_na(SEXP, SEXP);
+extern SEXP C_kon_r_squared(SEXP, SEXP, SEXP);
+extern SEXP C_kon_drag_day(SEXP, SEXP);
+extern SEXP C_kon_first_valid(SEXP, SEXP);
+extern SEXP C_sim_tax_rates(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_sim_flat_tax_rate(SEXP, SEXP);
+extern SEXP C_sim_tariff_diff(SEXP, SEXP, SEXP);
+extern SEXP C_sim_tax_report(SEXP, SEXP, SEXP);
+extern SEXP C_sim_summary(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_aus_twr(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_aus_da_deflate(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_aus_da_mwrr(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_aus_da_trades(SEXP, SEXP, SEXP);
+extern SEXP C_aus_season_means(SEXP, SEXP, SEXP);
+extern SEXP C_aus_dd_line(SEXP, SEXP);
+extern SEXP C_aus_heatmap_ends(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_aus_heatmap_matrix(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_abh_qr_scale(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_abh_qr_unscale(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_abh_dep_rollcor(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_abh_dep_block(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_abh_tail_covar(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_abh_pobs(SEXP, SEXP);
+extern SEXP C_abh_threshold(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_abh_cut_code(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_abh_class_rows(SEXP, SEXP, SEXP);
+extern SEXP C_abh_qr_sd(SEXP, SEXP);
+extern SEXP C_abh_tail_block(SEXP, SEXP);
+extern SEXP C_abh_log_diff(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_abh_vine_ic(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_abh_bic_aic_order(SEXP, SEXP, SEXP);
+extern SEXP C_abh_pct_returns(SEXP, SEXP);
+extern SEXP C_abh_equal_w(SEXP, SEXP);
+extern SEXP C_abh_tau_cor(SEXP, SEXP);
+extern SEXP C_reg_regime_pick(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_reg_hmm_mindest(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_reg_hmm_prep(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_reg_hmm_order(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_reg_hmm_init(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_reg_runs(SEXP, SEXP, SEXP);
+extern SEXP C_reg_viterbi(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_reg_which_max(SEXP, SEXP);
+extern SEXP C_reg_cov2cor(SEXP, SEXP, SEXP);
+extern SEXP C_boo_block_length(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_boo_wprob(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_boo_wprob_paired(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_boo_ess(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_boo_weights(SEXP, SEXP);
+extern SEXP C_boo_tries(SEXP, SEXP, SEXP);
+extern SEXP C_boo_mode_len(SEXP, SEXP);
+extern SEXP C_boo_auto_block(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_boo_mean_sample(SEXP, SEXP);
+extern SEXP C_boo_reset_check(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_boo_pooled_setup(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_stu_study_dq(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_stu_rate_level(SEXP, SEXP, SEXP);
+extern SEXP C_stu_lev_best(SEXP, SEXP, SEXP);
+extern SEXP C_stu_lev_series(SEXP, SEXP);
+extern SEXP C_tak_rule_win(SEXP, SEXP);
+extern SEXP C_tak_equal_shares(SEXP, SEXP);
+extern SEXP C_por_p_adjust(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_por_rank_tol(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_por_cvar_hist(SEXP, SEXP, SEXP);
+extern SEXP C_por_cdar_hist(SEXP, SEXP, SEXP);
+extern SEXP C_por_opt_summary(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_por_risk_contrib(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_por_cpcv_metrics(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_por_cpcv_summary(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_por_front_best(SEXP, SEXP, SEXP);
+extern SEXP C_por_opt_flat(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_por_block_std(SEXP, SEXP);
+extern SEXP C_por_resample_mean(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_por_rolling_dates(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_por_rolling_weights(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_por_sq_dev(SEXP, SEXP, SEXP);
+extern SEXP C_por_sqrt(SEXP, SEXP);
+extern SEXP C_sze_scenario_risk(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ent_wquantile(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ent_wmean(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ent_exp_return_std(SEXP, SEXP);
+extern SEXP C_ent_cost_lots(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ent_cost_flows(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ent_all_equal(SEXP, SEXP, SEXP);
+extern SEXP C_ent_saver_allowance(SEXP, SEXP, SEXP);
+extern SEXP C_ent_infl_period(SEXP, SEXP, SEXP);
+extern SEXP C_ent_income_year(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ent_exhaust_year(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ent_bisect_step(SEXP, SEXP, SEXP);
+extern SEXP C_ent_horizon_from(SEXP, SEXP, SEXP);
+extern SEXP C_ent_min_narm(SEXP, SEXP);
+extern SEXP C_ent_draw_stats(SEXP, SEXP);
+extern SEXP C_ent_church_share(SEXP, SEXP);
+extern SEXP C_ent_real_returns(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ent_consumption_rows(SEXP, SEXP);
+extern SEXP C_pla_goal_grid(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_pla_goal_keep(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_pla_ls_dca_end(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_pla_ratio(SEXP, SEXP, SEXP);
+extern SEXP C_pla_ls_start_dates(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_pla_ls_open_interest(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ueb_sharpe_psr(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ueb_sharpe_min_track(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ueb_col_metric(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ueb_of_metric(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ueb_col_sd(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ueb_sharpe_deflated(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ueb_sharpe_haircut(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ueb_param_plateau(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ueb_pbo_blocks(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ueb_best_line(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ueb_ratio_m1(SEXP, SEXP);
+extern SEXP C_ueb_ppy_dates(SEXP, SEXP, SEXP);
+extern SEXP C_ueb_finite_cols(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ueb_excess(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ueb_pbo_stats(SEXP, SEXP, SEXP);
+extern SEXP C_ueb_pbo_print(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ueb_sort(SEXP, SEXP);
+extern SEXP C_ueb_order(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ueb_dsr_rho(SEXP, SEXP);
+extern SEXP C_dsh_flows_tag(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_dsh_total_return(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_dsh_ann_vol(SEXP, SEXP, SEXP);
+extern SEXP C_dsh_max_r(SEXP, SEXP);
+extern SEXP C_dsh_start_capital(SEXP, SEXP, SEXP);
+extern SEXP C_dsh_rolling(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_dsh_monthly(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_dsh_rolling_cor(SEXP, SEXP, SEXP);
+extern SEXP C_dsh_daily_pct(SEXP, SEXP, SEXP);
+extern SEXP C_dsh_distribution(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_dsh_amount(SEXP, SEXP, SEXP);
+extern SEXP C_dsh_compare(SEXP, SEXP);
+extern SEXP C_dsh_sign_lines(SEXP, SEXP, SEXP);
+extern SEXP C_dsh_flows_ok(SEXP, SEXP);
+
 /* b_gka.cpp und b_ind.cpp (Indikatorbibliothek, seit 1.6.6) */
 extern SEXP C_gka_mask(SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_gka_mask_gemeinsam(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
@@ -381,6 +544,17 @@ static const R_CallMethodDef CallEntries[] = {
     {"sl_par_plan", AUS(C_sl_par_plan), 10},
     /* GNU Summen, Mittel, Varianz, Sortieren, Quantil, Grundstatistik */
     {"sl_r_corcov", AUS(C_sl_r_corcov), 5},
+    {"gnu_moments", AUS(C_gnu_moments), 5},
+    {"gnu_pow1m", AUS(C_gnu_pow1m), 5},
+    {"gnu_cagr_q", AUS(C_gnu_cagr_q), 5},
+    {"gnu_log1mr2", AUS(C_gnu_log1mr2), 5},
+    {"gnu_geo_ret", AUS(C_gnu_geo_ret), 5},
+    {"gnu_geo_ann", AUS(C_gnu_geo_ann), 5},
+    {"gnu_near_eq", AUS(C_gnu_near_eq), 5},
+    {"gnu_werktage", AUS(C_gnu_werktage), 6},
+    {"gnu_rank_cols", AUS(C_gnu_rank_cols), 4},
+    {"gnu_cor_sym", AUS(C_gnu_cor_sym), 3},
+    {"gnu_weekend", AUS(C_gnu_weekend), 2},
     /* GFE Fensterkern */
     {"roll_mean_core", AUS(C_roll_mean_core), 2},
     {"roll_cov_core", AUS(C_roll_cov_core), 3},
@@ -414,6 +588,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"sl_stineman_eval", AUS(C_sl_stineman_eval), 4},
     {"sl_smspline_fit", AUS(C_sl_smspline_fit), 4},
     {"sl_smspline_predict", AUS(C_sl_smspline_predict), 4},
+    {"gla_lsfit_resid", AUS(C_gla_lsfit_resid), 2},
     /* GOP Optimierer */
     {"sl_opt_init", AUS(C_sl_opt_init), 7},
     {"sl_opt_next", AUS(C_sl_opt_next), 2},
@@ -461,6 +636,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"sl_pooled_draw", AUS(C_sl_pooled_draw), 6},
     /* GMO Zeitreihenmodelle */
     {"sl_kde", AUS(C_sl_kde), 6},
+    {"gmo_kde_range", AUS(C_gmo_kde_range), 4},
     {"sl_kde_bw", AUS(C_sl_kde_bw), 1},
     {"sl_garch11_filter", AUS(C_sl_garch11_filter), 6},
     {"sl_garch11_nll", AUS(C_sl_garch11_nll), 4},
@@ -503,6 +679,17 @@ static const R_CallMethodDef CallEntries[] = {
     {"sl_series_dates", AUS(C_sl_series_dates), 2},
     {"sl_series_scan", AUS(C_sl_series_scan), 6},
     {"sl_idx_leverage", AUS(C_sl_idx_leverage), 8},
+    {"kon_ls_summary", AUS(C_kon_ls_summary), 4},
+    {"kon_order_stable", AUS(C_kon_order_stable), 2},
+    {"kon_align_period", AUS(C_kon_align_period), 8},
+    {"kon_deflate_ref", AUS(C_kon_deflate_ref), 4},
+    {"kon_index_before", AUS(C_kon_index_before), 4},
+    {"kon_share_true", AUS(C_kon_share_true), 3},
+    {"kon_mul", AUS(C_kon_mul), 3},
+    {"kon_nonpos_na", AUS(C_kon_nonpos_na), 2},
+    {"kon_r_squared", AUS(C_kon_r_squared), 3},
+    {"kon_drag_day", AUS(C_kon_drag_day), 2},
+    {"kon_first_valid", AUS(C_kon_first_valid), 2},
     /* IDX Indexreihen */
     {"sl_idx_bond", AUS(C_sl_idx_bond), 6},
     {"sl_idx_money_market", AUS(C_sl_idx_money_market), 5},
@@ -520,6 +707,12 @@ static const R_CallMethodDef CallEntries[] = {
     {"sl_ana_bins", AUS(C_sl_ana_bins), 11},
     {"sl_ana_group_mean", AUS(C_sl_ana_group_mean), 5},
     {"sl_ana_polyfit", AUS(C_sl_ana_polyfit), 3},
+    {"ind_sa_lrv", AUS(C_ind_sa_lrv), 4},
+    {"ind_hac_cov", AUS(C_ind_hac_cov), 5},
+    {"ind_flach", AUS(C_ind_flach), 5},
+    {"ind_cut_seq", AUS(C_ind_cut_seq), 3},
+    {"ind_cutb", AUS(C_ind_cutb), 5},
+    {"ind_sig_ema", AUS(C_ind_sig_ema), 4},
     /* SIM Simulation */
     {"wrapper_nav_core", AUS(C_wrapper_nav_core), 7},
     {"sim_engine_run", AUS(C_sim_engine_run), 1},
@@ -527,6 +720,11 @@ static const R_CallMethodDef CallEntries[] = {
     {"sim_evaluate", AUS(C_sim_evaluate), 1},
     {"sim_run_prepared", AUS(C_sim_run_prepared), 2},
     {"sim_xirr", AUS(C_sim_xirr), 4},
+    {"sim_tax_rates", AUS(C_sim_tax_rates), 8},
+    {"sim_flat_tax_rate", AUS(C_sim_flat_tax_rate), 2},
+    {"sim_tariff_diff", AUS(C_sim_tariff_diff), 3},
+    {"sim_tax_report", AUS(C_sim_tax_report), 3},
+    {"sim_summary", AUS(C_sim_summary), 6},
     {"sl_trig_run", AUS(C_sl_trig_run), 7},
     /* AUS Auswertung fertiger Ergebnisse */
     {"sl_da_rf", AUS(C_sl_da_rf), 4},
@@ -537,6 +735,14 @@ static const R_CallMethodDef CallEntries[] = {
     {"sl_da_benchmark", AUS(C_sl_da_benchmark), 11},
     {"sl_da_cor", AUS(C_sl_da_cor), 4},
     {"sl_da_reihe", AUS(C_sl_da_reihe), 2},
+    {"aus_twr", AUS(C_aus_twr), 7},
+    {"aus_da_deflate", AUS(C_aus_da_deflate), 7},
+    {"aus_da_mwrr", AUS(C_aus_da_mwrr), 5},
+    {"aus_da_trades", AUS(C_aus_da_trades), 3},
+    {"aus_season_means", AUS(C_aus_season_means), 3},
+    {"aus_dd_line", AUS(C_aus_dd_line), 2},
+    {"aus_heatmap_ends", AUS(C_aus_heatmap_ends), 4},
+    {"aus_heatmap_matrix", AUS(C_aus_heatmap_matrix), 5},
     /* TAK Taktik */
     {"ind_rotvol", AUS(C_ind_rotvol), 3},
     {"sl_tac_regime", AUS(C_sl_tac_regime), 2},
@@ -548,6 +754,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"sl_tac_blend", AUS(C_sl_tac_blend), 5},
     {"sl_tac_glide", AUS(C_sl_tac_glide), 7},
     {"sl_tac_lag", AUS(C_sl_tac_lag), 8},
+    {"tak_rule_win", AUS(C_tak_rule_win), 2},
+    {"tak_equal_shares", AUS(C_tak_equal_shares), 2},
     /* BOO Bootstrap */
     {"sl_boot_idx_iid", AUS(C_sl_boot_idx_iid), 3},
     {"sl_boot_idx_regime", AUS(C_sl_boot_idx_regime), 4},
@@ -564,6 +772,22 @@ static const R_CallMethodDef CallEntries[] = {
     {"sl_bst_tail_info", AUS(C_sl_bst_tail_info), 5},
     {"sl_bst_regime_info", AUS(C_sl_bst_regime_info), 4},
     {"sl_bst_ms_info", AUS(C_sl_bst_ms_info), 9},
+    {"boo_block_length", AUS(C_boo_block_length), 6},
+    {"boo_wprob", AUS(C_boo_wprob), 6},
+    {"boo_wprob_paired", AUS(C_boo_wprob_paired), 6},
+    {"boo_ess", AUS(C_boo_ess), 7},
+    {"boo_weights", AUS(C_boo_weights), 2},
+    {"boo_tries", AUS(C_boo_tries), 3},
+    {"boo_mode_len", AUS(C_boo_mode_len), 2},
+    {"boo_auto_block", AUS(C_boo_auto_block), 5},
+    {"boo_mean_sample", AUS(C_boo_mean_sample), 2},
+    {"boo_reset_check", AUS(C_boo_reset_check), 4},
+    {"boo_pooled_setup", AUS(C_boo_pooled_setup), 7},
+    /* STU Studien */
+    {"stu_study_dq", AUS(C_stu_study_dq), 5},
+    {"stu_rate_level", AUS(C_stu_rate_level), 3},
+    {"stu_lev_best", AUS(C_stu_lev_best), 3},
+    {"stu_lev_series", AUS(C_stu_lev_series), 2},
     /* ENT Entnahme */
     {"wd_simulate", AUS(C_wd_simulate), 27},
     {"wd_lots", AUS(C_wd_lots), 8},
@@ -575,9 +799,32 @@ static const R_CallMethodDef CallEntries[] = {
     {"sl_wd_cohorts", AUS(C_sl_wd_cohorts), 8},
     {"sl_wd_path_periods", AUS(C_sl_wd_path_periods), 4},
     {"sl_wd_infl_const", AUS(C_sl_wd_infl_const), 2},
+    {"ent_wquantile", AUS(C_ent_wquantile), 5},
+    {"ent_wmean", AUS(C_ent_wmean), 4},
+    {"ent_exp_return_std", AUS(C_ent_exp_return_std), 2},
+    {"ent_cost_lots", AUS(C_ent_cost_lots), 5},
+    {"ent_cost_flows", AUS(C_ent_cost_flows), 4},
+    {"ent_all_equal", AUS(C_ent_all_equal), 3},
+    {"ent_saver_allowance", AUS(C_ent_saver_allowance), 3},
+    {"ent_infl_period", AUS(C_ent_infl_period), 3},
+    {"ent_income_year", AUS(C_ent_income_year), 4},
+    {"ent_exhaust_year", AUS(C_ent_exhaust_year), 5},
+    {"ent_bisect_step", AUS(C_ent_bisect_step), 3},
+    {"ent_horizon_from", AUS(C_ent_horizon_from), 3},
+    {"ent_min_narm", AUS(C_ent_min_narm), 2},
+    {"ent_draw_stats", AUS(C_ent_draw_stats), 2},
+    {"ent_church_share", AUS(C_ent_church_share), 2},
+    {"ent_real_returns", AUS(C_ent_real_returns), 5},
+    {"ent_consumption_rows", AUS(C_ent_consumption_rows), 2},
     /* PLA Planung */
     {"goal_dp", AUS(C_goal_dp), 8},
     {"goal_forward", AUS(C_goal_forward), 6},
+    {"pla_goal_grid", AUS(C_pla_goal_grid), 9},
+    {"pla_goal_keep", AUS(C_pla_goal_keep), 5},
+    {"pla_ls_dca_end", AUS(C_pla_ls_dca_end), 5},
+    {"pla_ratio", AUS(C_pla_ratio), 3},
+    {"pla_ls_start_dates", AUS(C_pla_ls_start_dates), 5},
+    {"pla_ls_open_interest", AUS(C_pla_ls_open_interest), 5},
     /* POR Portfolio */
     {"proj_box_simplex", AUS(C_proj_box_simplex), 3},
     {"qp_box_simplex", AUS(C_qp_box_simplex), 8},
@@ -590,6 +837,22 @@ static const R_CallMethodDef CallEntries[] = {
     {"sl_scen_ep_prep", AUS(C_sl_scen_ep_prep), 4},
     {"sl_scen_ep_solve", AUS(C_sl_scen_ep_solve), 13},
     {"sl_scen_wstats", AUS(C_sl_scen_wstats), 4},
+    {"por_p_adjust", AUS(C_por_p_adjust), 5},
+    {"por_rank_tol", AUS(C_por_rank_tol), 4},
+    {"por_cvar_hist", AUS(C_por_cvar_hist), 3},
+    {"por_cdar_hist", AUS(C_por_cdar_hist), 3},
+    {"por_opt_summary", AUS(C_por_opt_summary), 8},
+    {"por_risk_contrib", AUS(C_por_risk_contrib), 6},
+    {"por_cpcv_metrics", AUS(C_por_cpcv_metrics), 4},
+    {"por_cpcv_summary", AUS(C_por_cpcv_summary), 4},
+    {"por_front_best", AUS(C_por_front_best), 3},
+    {"por_opt_flat", AUS(C_por_opt_flat), 5},
+    {"por_block_std", AUS(C_por_block_std), 2},
+    {"por_resample_mean", AUS(C_por_resample_mean), 4},
+    {"por_rolling_dates", AUS(C_por_rolling_dates), 5},
+    {"por_rolling_weights", AUS(C_por_rolling_weights), 4},
+    {"por_sq_dev", AUS(C_por_sq_dev), 3},
+    {"por_sqrt", AUS(C_por_sqrt), 2},
     /* ABH Abhaengigkeit */
     {"quantile_reg_core", AUS(C_quantile_reg_core), 7},
     {"kendall_tau_core", AUS(C_kendall_tau_core), 2},
@@ -618,10 +881,37 @@ static const R_CallMethodDef CallEntries[] = {
     {"sl_scen_cop_fit", AUS(C_sl_scen_cop_fit), 3},
     {"sl_scen_cop_draw", AUS(C_sl_scen_cop_draw), 8},
     {"sl_scen_cop_margins", AUS(C_sl_scen_cop_margins), 5},
+    {"abh_qr_scale", AUS(C_abh_qr_scale), 5},
+    {"abh_qr_unscale", AUS(C_abh_qr_unscale), 4},
+    {"abh_dep_rollcor", AUS(C_abh_dep_rollcor), 6},
+    {"abh_dep_block", AUS(C_abh_dep_block), 5},
+    {"abh_tail_covar", AUS(C_abh_tail_covar), 7},
+    {"abh_pobs", AUS(C_abh_pobs), 2},
+    {"abh_threshold", AUS(C_abh_threshold), 4},
+    {"abh_cut_code", AUS(C_abh_cut_code), 6},
+    {"abh_class_rows", AUS(C_abh_class_rows), 3},
+    {"abh_qr_sd", AUS(C_abh_qr_sd), 2},
+    {"abh_tail_block", AUS(C_abh_tail_block), 2},
+    {"abh_log_diff", AUS(C_abh_log_diff), 5},
+    {"abh_vine_ic", AUS(C_abh_vine_ic), 4},
+    {"abh_bic_aic_order", AUS(C_abh_bic_aic_order), 3},
+    {"abh_pct_returns", AUS(C_abh_pct_returns), 2},
+    {"abh_equal_w", AUS(C_abh_equal_w), 2},
+    {"abh_tau_cor", AUS(C_abh_tau_cor), 2},
     /* REG Regime */
     {"hmm_em_core", AUS(C_hmm_em_core), 8},
+    {"reg_regime_pick", AUS(C_reg_regime_pick), 8},
+    {"reg_hmm_mindest", AUS(C_reg_hmm_mindest), 4},
+    {"reg_hmm_prep", AUS(C_reg_hmm_prep), 5},
+    {"reg_hmm_order", AUS(C_reg_hmm_order), 7},
+    {"reg_hmm_init", AUS(C_reg_hmm_init), 7},
+    {"reg_runs", AUS(C_reg_runs), 3},
+    {"reg_viterbi", AUS(C_reg_viterbi), 4},
+    {"reg_which_max", AUS(C_reg_which_max), 2},
+    {"reg_cov2cor", AUS(C_reg_cov2cor), 3},
     /* SZE Szenarien */
     {"sl_scen_crisis", AUS(C_sl_scen_crisis), 6},
+    {"sze_scenario_risk", AUS(C_sze_scenario_risk), 4},
     /* UEB Ueberanpassung, Sharpe-Tests, Parametersuche */
     {"pbo_cscv", AUS(C_pbo_cscv), 7},
     {"sharpe_delta", AUS(C_sharpe_delta), 4},
@@ -636,13 +926,46 @@ static const R_CallMethodDef CallEntries[] = {
     {"sl_ps_lhs", AUS(C_sl_ps_lhs), 4},
     {"sl_ps_nb_grid", AUS(C_sl_ps_nb_grid), 3},
     {"sl_ps_nb_knn", AUS(C_sl_ps_nb_knn), 2},
+    {"ueb_sharpe_psr", AUS(C_ueb_sharpe_psr), 5},
+    {"ueb_sharpe_min_track", AUS(C_ueb_sharpe_min_track), 6},
+    {"ueb_col_metric", AUS(C_ueb_col_metric), 5},
+    {"ueb_of_metric", AUS(C_ueb_of_metric), 7},
+    {"ueb_col_sd", AUS(C_ueb_col_sd), 4},
+    {"ueb_sharpe_deflated", AUS(C_ueb_sharpe_deflated), 12},
+    {"ueb_sharpe_haircut", AUS(C_ueb_sharpe_haircut), 7},
+    {"ueb_param_plateau", AUS(C_ueb_param_plateau), 8},
+    {"ueb_pbo_blocks", AUS(C_ueb_pbo_blocks), 6},
+    {"ueb_best_line", AUS(C_ueb_best_line), 4},
+    {"ueb_ratio_m1", AUS(C_ueb_ratio_m1), 2},
+    {"ueb_ppy_dates", AUS(C_ueb_ppy_dates), 3},
+    {"ueb_finite_cols", AUS(C_ueb_finite_cols), 4},
+    {"ueb_excess", AUS(C_ueb_excess), 4},
+    {"ueb_pbo_stats", AUS(C_ueb_pbo_stats), 3},
+    {"ueb_pbo_print", AUS(C_ueb_pbo_print), 6},
+    {"ueb_sort", AUS(C_ueb_sort), 2},
+    {"ueb_order", AUS(C_ueb_order), 4},
+    {"ueb_dsr_rho", AUS(C_ueb_dsr_rho), 2},
+    /* DSH Dashboard */
+    {"dsh_flows_tag", AUS(C_dsh_flows_tag), 5},
+    {"dsh_total_return", AUS(C_dsh_total_return), 5},
+    {"dsh_ann_vol", AUS(C_dsh_ann_vol), 3},
+    {"dsh_max_r", AUS(C_dsh_max_r), 2},
+    {"dsh_start_capital", AUS(C_dsh_start_capital), 3},
+    {"dsh_rolling", AUS(C_dsh_rolling), 4},
+    {"dsh_monthly", AUS(C_dsh_monthly), 4},
+    {"dsh_rolling_cor", AUS(C_dsh_rolling_cor), 3},
+    {"dsh_daily_pct", AUS(C_dsh_daily_pct), 3},
+    {"dsh_distribution", AUS(C_dsh_distribution), 4},
+    {"dsh_amount", AUS(C_dsh_amount), 3},
+    {"dsh_compare", AUS(C_dsh_compare), 2},
+    {"dsh_sign_lines", AUS(C_dsh_sign_lines), 3},
+    {"dsh_flows_ok", AUS(C_dsh_flows_ok), 2},
     /* PRN Pruefnetz */
     {"sl_opt_testfn", AUS(C_sl_opt_testfn), 3},
     {"sl_opt_minimize_test", AUS(C_sl_opt_minimize_test), 8},
     {"sl_numgrad_test", AUS(C_sl_numgrad_test), 4},
     /* noch ohne Bereich (Register: offen) */
     {"min_cvar_core", AUS(C_min_cvar_core), 8},
-    {"research_vec", AUS(C_research_vec), 4},
     {"sl_rng_hex", AUS(C_sl_rng_hex), 1},
     {"sl_boot_idx_block", AUS(C_sl_boot_idx_block), 5},
     {"sl_boot_idx_stationary", AUS(C_sl_boot_idx_stationary), 4},

@@ -3,7 +3,6 @@
 # -----------------------------------------------------------------------------
 # Diese Datei enthaelt:
 #   .e4_numcol()
-#   .dep_rv()
 #   .e4_count()
 # =============================================================================
 
@@ -24,7 +23,3 @@
   chk_max(x, hi, fn, arg)
   invisible(x)
 }
-
-# Rechnungen von dependence, regimes und vine im Kern (seit 1.7.0; research_vec op 58, Arten in
-# core/slk_iba_verteiler.h)
-.dep_rv <- function(art, x, par, nout) .research_vec(58L, as.double(x), c(art, par), nout)

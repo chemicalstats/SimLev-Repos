@@ -210,8 +210,8 @@
     mask <- trading
     if (is.null(trading) && trading_days == "auto") {
       mk <- .Call(C_gka_mask, xv, NULL, NULL, .IND_MASK[["vektor"]], 0L)
-      # Bedingung des Hinweises seit 1.7.0 im Kern (research_vec op 62 Art 1 wie in signals)
-      h <- .tsp_rv(1, NULL, c(1, 0, mk$counts[4L], mk$counts[5L]), 3L)
+      # Bedingung des Hinweises seit 1.7.0 im Kern (gnu_werktage wie in signals)
+      h <- .Call(C_gnu_werktage, numeric(0), 1, 0, mk$counts[4L], mk$counts[5L], 3L)
       if (h[1L] == 1) message(chk_msg("i1a.hinweis_muster", fn, mk$counts[4L], mk$counts[5L]))
     }
     if (!is.null(mask) && ncol1 > 1L) mask <- rep(mask, ncol1)

@@ -43,6 +43,7 @@
  * Prüforakel: evd 2.3-7.1 fpot (nur Plausibilität).
  */
 #include "slc_gkx_internal.h"
+#include "slc_models.h"
 #include "slk_gnu_la.h"
 #include "slc_gop_opt.h"
 

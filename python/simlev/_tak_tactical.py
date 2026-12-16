@@ -37,7 +37,6 @@ from ._kon_data_prep import _date_str as _dp_date_str
 from ._kon_data_prep import _names as _df_names   # seit 1.6.4 eine Fassung
 from ._grx_util import _MISSING
 from ._kon_util import _unique
-from ._ind_signals import _tsp_rv   # seit 1.7.0: übrige Rechnungen im Kern (research_vec op 62)
 from ._ipr_pruefen import _e5_choice
 from ._ind_data_prep import _e5_data_dates, _e5_lookbacks, _e5_numcols
 from ._kon_data_prep import _e5_names
@@ -660,7 +659,7 @@ def _e5_risk_check(fn, data, weights, safe, window, ppy):
 
 def _risk_vol(data, weights, safe, window, ppy, measure=0, q=2.0, alpha=0.05, est=0, lam=0.94):
     """``.risk_vol``: Risiko des Portfolios je Zeile mit den Gewichten der Zeile (seit 1.6.5;
-    Kern ``research_vec`` op 3). ``ppy = "rolling"``: gleitende Annualisierung."""
+    Kern ``slc_tak_tac.cpp``). ``ppy = "rolling"``: gleitende Annualisierung."""
     d = _days(_to_date(_col(data, "date"), "data$date"))
     n = len(d)
     if not _is_weights(weights):
@@ -696,7 +695,7 @@ def _risk_vol(data, weights, safe, window, ppy, measure=0, q=2.0, alpha=0.05, es
                                         mode, math.nan if mode else float(ppy), int(measure), float(q), float(alpha),
                                         int(est), float(lam), rs, pr, mv, vol, vm, hd.astype(np.int32))
     if code == 1:
-        raise ValueError("research_vec: Abmessungen passen nicht (op 3)")   # wie bis 1.6.6
+        raise ValueError("tac_risk_vol: Abmessungen passen nicht")
     if mode:
         ppy = ppy_k
     move = mv == 1
@@ -1192,7 +1191,8 @@ def tactical_blend(*args, shares=None, **kwargs):
     if not ws or not all(_is_weights(w) for w in ws):
         chk_stop("b2b.m_tactical_blend")
     if shares is None:
-        shares = _tsp_rv(3, [], [len(ws)], len(ws))   # seit 1.7.0 im Kern: gleiche Anteile
+        shares = np.empty(int(len(ws)))
+        _ext.tak_equal_shares(float(len(ws)), shares)   # seit 1.7.0 im Kern: gleiche Anteile
     sv = list(np.atleast_1d(np.asarray(shares.to_numpy() if isinstance(shares, pd.Series) else shares, dtype=object)).ravel())
     num = not chk_is_factor(shares) and all(isinstance(v, (int, float, np.integer, np.floating)) and
                                            not isinstance(v, (bool, np.bool_)) for v in sv)

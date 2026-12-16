@@ -85,17 +85,18 @@ def _experimentell(was: str) -> bool:
 
 
 def flach_spalten(X, namen, kurse=False):
-    """Reihen ohne Schwankung (seit 1.7.0 eine Prüfung für alle Funktionen im Kern, research_vec op 66:
+    """Reihen ohne Schwankung (seit 1.7.0 eine Prüfung für alle Funktionen im Kern, ind_flach:
     Standardabweichung der endlichen Renditen <= 1e-10 je Periode, mindestens zwei Werte): Namen der Spalten von X
     (Renditen; ``kurse=True``: Kurse, gerechnet auf den einfachen Renditen aufeinanderfolgender endlicher Werte)."""
-    from ._gnu_signals_core import research_vec
+    from . import _ext
     A = np.asarray(X, dtype=np.float64)
     if A.ndim == 1:
         A = A.reshape(-1, 1)
     n, d = A.shape
     if n * d == 0:
         return []
-    o = research_vec(66, np.ravel(A, order="F"), [float(n), float(d), 1.0 if kurse else 0.0], d)
+    o = np.empty(d)
+    _ext.ind_flach(np.ascontiguousarray(np.ravel(A, order="F")), float(n), float(d), 1.0 if kurse else 0.0, o)
     return [namen[j] for j in range(d) if o[j] != 0]
 
 

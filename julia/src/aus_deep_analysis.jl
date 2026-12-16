@@ -191,13 +191,15 @@ function _da_deflate(s::DASeries, inflation)
         dd = _dates(d)
         _f64(SimLev.DataPrep._cpi_level(inflation, SimLev.RFrame("date" => dd), dd, "inflation"))
     end
-    # seit 1.7.0 im Kern (research_vec op 59 Art 0): Faktor (1 + inflation / 100)^(Tage / 365.25) bzw. Preisindex /
+    # seit 1.7.0 im Kern (aus_da_deflate): Faktor (1 + inflation / 100)^(Tage / 365.25) bzw. Preisindex /
     # erster Stand, Wert, Depotwert und Zahlungen in Kaufkraft des Startdatums; NA im Preisindex mit erster Zeile mit Wert
     w = s.worth === nothing ? Float64[] : _f64(s.worth)
     fl = s.flows === nothing ? Float64[] : _f64(s.flows)
     n, nw, nf = length(d), length(w), length(fl)
-    z = _da_rv(0, vcat(Vector{Float64}(d), cpi, _f64(s.value), w, fl), [n, length(cpi), nw, nf, infl1 === nothing ? 0.0 : infl1],
-               2 + 2 * n + nw + nf)
+    xdf = Float64[Float64(v) for v in vcat(Vector{Float64}(d), cpi, _f64(s.value), w, fl)]
+    z = Vector{Float64}(undef, 2 + 2 * n + nw + nf)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_aus_da_deflate(xdf, length(xdf), Float64(n), Float64(length(cpi)), Float64(nw),
+                                                          Float64(nf), Float64(infl1 === nothing ? 0.0 : infl1), z, length(z)))
     if z[1] == 1
         k = Int(z[2])
         _stop(chk_msg("m.da_deflate", k == 0 ? "NA" : _fmt_date1(d[k]), s.name, _fmt_date1(d[1])))
@@ -223,10 +225,13 @@ function _da_mwrr(s::DASeries)
     n < 2 && return _NA
     fl = s.flows === nothing ? Float64[] : _f64(s.flows)
     start = s.start_gross !== nothing ? s.start_gross : w[1]   # Start brutto wie cagr der Engine
-    # seit 1.7.0 im Kern (research_vec op 59 Art 1): Jahre seit Beginn (Kalendertage / 365,25), Zahlungen nach dem
+    # seit 1.7.0 im Kern (aus_da_mwrr): Jahre seit Beginn (Kalendertage / 365,25), Zahlungen nach dem
     # Starttag (NA wie 0); ohne sie _cagr_q(Endwert / start, horizon), wenn start > 0, horizon > 0 und Endwert >= 0 (seit
     # 1.6.5 Startbetrag brutto; eine fehlende Angabe: seit 1.7.0 Paketmeldung mwrr_na), sonst die Eingaben von _xirr_rate
-    z = _da_rv(1, vcat(Vector{Float64}(s.date), _f64(w), fl), [n, length(fl), Float64(start)], 5 + 2 * n)
+    xmw = Float64[Float64(v) for v in vcat(Vector{Float64}(s.date), _f64(w), fl)]
+    z = Vector{Float64}(undef, 5 + 2 * n)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_aus_da_mwrr(xmw, length(xmw), Float64(n), Float64(length(fl)), Float64(start), z,
+                                                       length(z)))
     z[1] == 3 && chk_stop("mwrr_na")
     z[1] < 2 && return z[2]
     m = Int(z[5])
@@ -288,7 +293,10 @@ function _da_metrics(s::DASeries, rate, ppy, var_levels, dd_memo = nothing)
         tx = tr === nothing ? nothing : _rget(tr, "total_taxes_paid")
         push!(vals, tx === nothing ? 0.0 : Float64(_first(tx)))
         b = _vals_any(_rget(res, "buys"))
-        push!(vals, _da_rv(2, vcat(b, _vals_any(_rget(res, "sells"))), [length(b)], 1)[1])   # seit 1.7.0 im Kern
+        xtr = Float64[Float64(v) for v in vcat(b, _vals_any(_rget(res, "sells")))]
+        ztr = Vector{Float64}(undef, 1)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_aus_da_trades(xtr, length(xtr), Float64(length(b)), ztr, length(ztr)))
+        push!(vals, ztr[1])   # seit 1.7.0 im Kern
     else
         push!(vals, _NA, _NA)
     end
@@ -631,8 +639,14 @@ function result_analysis(x; benchmark = nothing, risk_free = 0, rolling_years = 
         end
     end
     annual = SimLev.NamedMat(A; rownames = yrs_all, colnames = order)
-    # colMeans(M[, 1:12], na.rm = TRUE) seit 1.7.0 im Kern (research_vec op 59 Art 3)
-    seas = reduce(hcat, [_da_rv(3, vec(monthly[k].data[:, 1:12]), [size(monthly[k].data, 1)], 12) for k in order])
+    # colMeans(M[, 1:12], na.rm = TRUE) seit 1.7.0 im Kern (aus_season_means)
+    function _season(D)
+        xs = Float64[Float64(v) for v in vec(D[:, 1:12])]
+        zs = Vector{Float64}(undef, 12)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_aus_season_means(xs, length(xs), Float64(size(D, 1)), zs, length(zs)))
+        return zs
+    end
+    seas = reduce(hcat, [_season(monthly[k].data) for k in order])
     seasonality = SimLev.NamedMat(seas; rownames = _MONTH_ABB, colnames = order)
     dds = SimLev.RList()
     for k in order
@@ -831,7 +845,13 @@ function _plot_analysis(x; type = ["overview", "growth", "drawdown", "rolling", 
                                        "growth" => vcat(ys...))
     end
     function p_dd(s, x0, y0, w, h)
-        dd = [(v = x["series"][k]["value"]; _da_rv(4, v, Float64[], length(v))) for k in snames]   # v / cummax(v) - 1 im Kern
+        function _dd_line(v)                                   # v / cummax(v) - 1 im Kern
+            xv = Float64[Float64(u) for u in v]
+            zd = Vector{Float64}(undef, length(v))
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_aus_dd_line(xv, length(xv), zd, length(zd)))
+            return zd
+        end
+        dd = [_dd_line(x["series"][k]["value"]) for k in snames]
         ys = [100 .* d for d in dd]
         ds = [_days(x["series"][k]["date"]) for k in snames]
         alld = vcat(ds...)

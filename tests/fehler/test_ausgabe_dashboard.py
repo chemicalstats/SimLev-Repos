@@ -30,10 +30,9 @@ def _still(f, *a, **k):
         return f(*a, **k)
 
 
-def _rv55(x, par, nout):
+def _rollierend(x, n, w, nout):
     out = np.empty(nout)
-    _ext.research_vec(55, np.ascontiguousarray(np.asarray(x, dtype=np.float64)),
-                      np.asarray(par, dtype=np.float64), out)
+    _ext.dsh_rolling(np.ascontiguousarray(np.asarray(x, dtype=np.float64)), float(n), float(w), out)
     return out
 
 
@@ -47,11 +46,11 @@ def test_rollierend_fenster_in_jahren():
     v = 100 * 1.1 ** (t / 365.25)
     r = v[1:] / v[:-1] - 1
     for w, D in ((1, 365), (0.5, 183), (2, 730)):
-        o = _rv55(np.concatenate([r, t]), [5, n, w], n + 5)
+        o = _rollierend(np.concatenate([r, t]), n, w, n + 5)
         assert list(o[:3]) == [D, D + 1, n - D]
         assert np.allclose(o[5:5 + n - D], 10, rtol=1e-10, atol=0)
-    assert list(_rv55(np.concatenate([r, t]), [5, n, 0.3], n + 5)[3:5]) == [110, 0]
-    assert _rv55(np.concatenate([r[:99], t[:100]]), [5, 100, 1], 105)[2] == 0
+    assert list(_rollierend(np.concatenate([r, t]), n, 0.3, n + 5)[3:5]) == [110, 0]
+    assert _rollierend(np.concatenate([r[:99], t[:100]]), 100, 1, 105)[2] == 0
     # Hülle: Standard ein Jahr, Titel
     d = _tage(n)
     d["A"] = v

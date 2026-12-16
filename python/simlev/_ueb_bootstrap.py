@@ -12,7 +12,6 @@ import numpy as np
 import pandas as pd
 
 from . import _ext
-from ._gnu_signals_core import research_vec as _rv   # seit 1.7.0: Hilfsrechnungen im Kern (ops 31–34, 42)
 from ._kon_util import _unique as _uniq
 
 
@@ -43,12 +42,14 @@ def _summary_study(obj, metrics=("cagr", "ttwror", "max_drawdown", "sharpe", "ul
             d = tab[tab["strategy"] == s]
             mm = d.merge(b, on="path", suffixes=("", ".bench"), sort=True)
             for m in metrics:
-                # seit 1.7.0 im Kern (research_vec op 33, art 1; Richtung je Kennzahl aus dem Kern)
+                # seit 1.7.0 im Kern (boo_wprob_paired; Richtung je Kennzahl aus dem Kern)
                 a = mm[m].to_numpy(dtype=np.float64); ab = mm[m + ".bench"].to_numpy(dtype=np.float64)
                 w = mm["weight"].to_numpy(dtype=np.float64)
                 # seit 1.7.0 mit Wilson-Intervall (intervall 1) und Richtung 2 (neutral: Anteil größer)
                 ri = _ext.slc_bst_richtung(m, 1)
-                r = _rv(33, np.concatenate([a, ab, w]), [1, a.size, a.size, ri, 1], 12)
+                r = np.empty(12)
+                x_wprob_paired = np.ascontiguousarray(np.asarray(np.concatenate([a, ab, w]), dtype=np.float64).ravel())
+                _ext.boo_wprob_paired(x_wprob_paired, float(a.size), float(a.size), float(ri), 1.0, r)
                 _wq_meldung(int(r[9]))
                 if r[4] != 0:
                     _warn("NaNs produced")

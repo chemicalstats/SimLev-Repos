@@ -24,7 +24,7 @@ from . import (
 )
 from ._r import fmt as _fmt
 from ._r.rlist import RList
-from ._gnu_signals_core import research_vec as _rvec
+from . import _ext
 from ._reg_util import _cov2cor
 from ._kon_util import _kal_ppy
 from ._reg_util import _which_max
@@ -97,7 +97,7 @@ def _hmm_init_cl(X, cl, k, ridge):
 
 
 def _hmm_init_kern(X, cl, k, win, ridge):
-    """Startwert im Kern (``core/slk_por_research.h``, ``hmm_init``, research_vec op 47; bis 1.6.6 hier): Mittelwert
+    """Startwert im Kern (``core/slk_por_research.h``, ``hmm_init``, reg_hmm_init; bis 1.6.6 hier): Mittelwert
     (leere Klasse NaN) und Kovarianz (unter zwei Zeilen NA) plus ``ridge`` je Klasse, Übergangsmatrix; ``cl = None``:
     Klassen aus der Rangeinteilung von :func:`_hmm_init_rank`. ``None``, wenn die Einteilung scheitert."""
     X = np.asarray(X, dtype=np.float64)
@@ -107,7 +107,9 @@ def _hmm_init_kern(X, cl, k, win, ridge):
     k = int(k)
     rid = np.broadcast_to(np.asarray(ridge, dtype=np.float64), (d, d))   # wie cov + ridge (Zahl oder Matrix)
     parts = [np.ravel(X, order="F")] + ([cl] if cl is not None else []) + [np.ravel(rid, order="F")]
-    o = _rvec(47, np.concatenate(parts), [Tn, d, k, win, 1 if cl is None else 0], k * d + d * d * k + k * k + 1)
+    o = np.empty(int(k * d + d * d * k + k * k + 1))
+    x_hmm_init = np.ascontiguousarray(np.asarray(np.concatenate(parts), dtype=np.float64).ravel())
+    _ext.reg_hmm_init(x_hmm_init, float(Tn), float(d), float(k), float(win), 1.0 if cl is None else 0.0, o)
     if o[k * d + d * d * k + k * k] != 0:
         return None
     mu = o[:k * d].reshape((k, d), order="F")
@@ -128,9 +130,10 @@ def _hmm_init_rank(X, k, win, ridge):
     if r is not None:
         return r
     # ohne endliche Volatilität ranken alle Perioden in ihrer Reihenfolge (R rank mit na.last); Klassen cut(1:n, k) seit
-    # 1.7.0 im Kern (research_vec op 58 Art 11); scheitert cut (k < 2), kommt die Meldung von cut wie bisher
+    # 1.7.0 im Kern (ind_cut_seq); scheitert cut (k < 2), kommt die Meldung von cut wie bisher
     n = np.asarray(X).shape[0]
-    cl = _dep_ind._dep_rv(11, (), [n, k], n + 1)
+    cl = np.empty(n + 1)
+    _ext.ind_cut_seq(float(n), float(k), cl)
     if cl[n] != 0:
         _dep_reg._cut_n(np.arange(1.0, n + 1), k)
     return _hmm_init_cl(X, cl[:n].astype(np.int64), k, ridge)
@@ -342,8 +345,9 @@ def regime_hmm(data, columns, *, k=2, frequency=("week", "day", "month"), n_star
     X = rd[columns].to_numpy(dtype=np.float64)
     Tn, d = X.shape
     # seit 1.7.0 Mindestzahl k * max(50, 5 * Spalten) Perioden (bis 1.6.6 50 * k), Zahl der Parameter und Merker
-    # "weniger als 10 Datenwerte je Parameter" im Kern (hmm_mindest, research_vec op 44 Art 1)
-    mz = _rvec(44, np.zeros(0), [1, Tn, d, k], 3)
+    # "weniger als 10 Datenwerte je Parameter" im Kern (hmm_mindest, reg_hmm_mindest)
+    mz = np.empty(3)
+    _ext.reg_hmm_mindest(float(Tn), float(d), float(k), mz)
     if Tn < mz[0]:
         raise ValueError(chk_msg("m.regime_hmm", Tn, int(mz[0])))
     flach_stop(fn, X, list(columns))              # seit 1.7.0 die eine Prüfung (Standardabweichung <= 1e-10)
@@ -351,9 +355,11 @@ def regime_hmm(data, columns, *, k=2, frequency=("week", "day", "month"), n_star
         _sw.warn(_dep_gnu.chk_msg("c.hmm_parameter", fn, int(mz[1]), Tn, d))
     dd = _dep_gnu._days(rd["date"].to_numpy())
     ppy = float(_kal_ppy(dd, None, 0))   # seit 1.7.0 im Kern: (Tn - 1) / Spanne in Jahren
-    # ridge diag(1e-10 + 1e-6 mittlere Varianz) und Fenster max(4, round(ppy / 12)) im Kern (hmm_prep, research_vec
-    # op 44; bis 1.6.6 hier); seit 1.7.0 dazu loglik und BIC des Modells mit einem Zustand (Vergleich ohne Regime)
-    pr = _rvec(44, np.ravel(X, order="F"), [Tn, d, ppy], d * d + 3)
+    # ridge diag(1e-10 + 1e-6 mittlere Varianz) und Fenster max(4, round(ppy / 12)) im Kern (hmm_prep, reg_hmm_prep;
+    # bis 1.6.6 hier); seit 1.7.0 dazu loglik und BIC des Modells mit einem Zustand (Vergleich ohne Regime)
+    pr = np.empty(int(d * d + 3))
+    _ext.reg_hmm_prep(np.ascontiguousarray(np.asarray(np.ravel(X, order="F"), dtype=np.float64).ravel()), float(Tn),
+                      float(d), float(ppy), pr)
     ridge = pr[:d * d].reshape((d, d), order="F")
     win = int(pr[d * d])
 
@@ -374,22 +380,27 @@ def regime_hmm(data, columns, *, k=2, frequency=("week", "day", "month"), n_star
             continue
     if not fits:
         chk_stop("c.m_regime_hmm_3")
-    j = int(_dep_ind._dep_rv(10, [fi["ll"] for fi in fits], (), 1)[0])   # bester Start (which.max) im Kern seit 1.7.0
+    wm = np.empty(1)
+    _ext.reg_which_max(np.ascontiguousarray(np.asarray([fi["ll"] for fi in fits], dtype=np.float64).ravel()), wm)
+    j = int(wm[0])                                       # bester Start (which.max) im Kern seit 1.7.0
     f = fits[j - 1 if j > 0 else None]
     converged = bool(int(f["abbruch"]) == 1)   # seit 1.7.0 aus dem Abbruchmerker (bis 1.6.6 iter < max_iter)
     if not converged:
         _sw.warn(_dep_gnu.chk_msg("c.hmm_grenze", fn, int(max_iter)))
-    # Ordnung nach Volatilität (stabil) und Kennzahlen im Kern (hmm_order, research_vec op 45; bis 1.6.6 hier)
+    # Ordnung nach Volatilität (stabil) und Kennzahlen im Kern (hmm_order, reg_hmm_order; bis 1.6.6 hier)
     xs = [np.ravel(f["mu"], order="F")] + [np.ravel(s, order="F") for s in f["S"]] + \
         [np.ravel(f["A"], order="F"), np.ravel(f["p0"]), np.ravel(f["smoothed"], order="F")]
-    ho = _rvec(45, np.concatenate(xs), [Tn, d, k, ppy, f["ll"]], k + k * k + 2 * k * d + 3 * k + 1)
+    ho = np.empty(int(k + k * k + 2 * k * d + 3 * k + 1))
+    x_hmm_order = np.ascontiguousarray(np.asarray(np.concatenate(xs), dtype=np.float64).ravel())
+    _ext.reg_hmm_order(x_hmm_order, float(Tn), float(d), float(k), float(ppy), float(f["ll"]), ho)
     o = ho[:k].astype(np.int64) - 1
     h = k + k * k
     A = ho[k:h].reshape((k, k), order="F")
     S = [f["S"][i] for i in o]
-    # Viterbi-Pfad aus lB, log(A) und log(p0) im Kern (seit 1.7.0, op 58 Art 9; NA/NaN: rs.viterbi_na)
-    vo = _dep_ind._dep_rv(9, np.concatenate([np.ravel(f["lB"][:, o], order="F"), np.ravel(A, order="F"),
-                                         np.ravel(f["p0"][o])]), [Tn, k], Tn + 1)
+    # Viterbi-Pfad aus lB, log(A) und log(p0) im Kern (seit 1.7.0, reg_viterbi; NA/NaN: rs.viterbi_na)
+    xv = np.concatenate([np.ravel(f["lB"][:, o], order="F"), np.ravel(A, order="F"), np.ravel(f["p0"][o])])
+    vo = np.empty(int(Tn + 1))
+    _ext.reg_viterbi(np.ascontiguousarray(np.asarray(xv, dtype=np.float64).ravel()), float(Tn), float(k), vo)
     if vo[Tn] != 0:
         chk_stop("rs.viterbi_na", fn)
     path = vo[:Tn].astype(np.int64)
@@ -483,15 +494,18 @@ def regime_states(x, dates, *, type=("filtered", "smoothed", "viterbi"), output=
     P = {"filtered": x["filtered"], "smoothed": x["smoothed"], "viterbi": None}[type]
     if output == "probability" and P is None:
         chk_stop("c.m_regime_states_2")
-    # Auswahl im Kern (regime_pick, research_vec op 43; bis 1.6.6 hier): Wert der letzten Periode mit Ende + lag <= Tag,
+    # Auswahl im Kern (regime_pick, reg_regime_pick; bis 1.6.6 hier): Wert der letzten Periode mit Ende + lag <= Tag,
     # Zustand als erstes Maximum der Zeile (max.col "first"); NA davor und bei fehlendem Datum
     M = np.asarray(x["viterbi"], dtype=np.float64).reshape(-1, 1) if P is None else np.asarray(P, dtype=np.float64)
     dv = np.atleast_1d(np.asarray(_dep_gnu._days(d), dtype=np.float64))
     ref = np.asarray(_dep_gnu._days(x["dates"]), dtype=np.float64)
     nd = dv.size
     art = 1 if (output == "state" and P is not None) else 0
-    r = _rvec(43, np.concatenate([np.ravel(M, order="F"), ref, dv]),
-              [ref.size, M.shape[1], nd, art, int(state_prob) if output == "probability" else 1, lag], nd + 1)
+    r = np.empty(int(nd + 1))
+    x_regime_pick = np.ascontiguousarray(np.asarray(np.concatenate([np.ravel(M, order="F"), ref, dv]),
+                                                    dtype=np.float64).ravel())
+    _ext.reg_regime_pick(x_regime_pick, float(ref.size), float(M.shape[1]), float(nd), float(art),
+                         float(int(state_prob) if output == "probability" else 1), float(lag), r)
     return r[:nd].copy()
 
 

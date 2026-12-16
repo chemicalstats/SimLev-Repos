@@ -1,12 +1,48 @@
 /* python/src/_ext_gmo.cpp -- Hüllen des Bereichs GMO im Modul simlev._ext (Methodentabelle simlev_ext_gmo_methods am Ende, zusammengeführt in _ext.cpp). */
 
+#include "_ext_common.h"
+/* slk_gmo_research.h nur fuer die Rechenart des Bereichs: die uebrigen statischen Kerne (auch aus
+ * slk_gnu_research.h) bleiben hier ungenutzt (ohne Warnung) */
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#include "core/slk_gmo_research.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_gmo_research.h), je Rechenart bzw.
+// Unterform eine Funktion mit benannten Argumenten (Rahmen ext::rv_call in _ext_common.h; Python-Seite in
+// _gmo_lib_linalg.py)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// gmo_kde_range(x, cut, bw, out): Bereich der Kerndichte min(x) - cut bw, max(x) + cut bw (op 63 Art 13) -> out 2
+PyObject* py_gmo_kde_range(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double cut, bw;
+    if (!PyArg_ParseTuple(args, "OddO:gmo_kde_range", &ox, &cut, &bw, &oout)) return nullptr;
+    const double par[3] = {13, cut, bw};
+    return ext::rv_call("gmo_kde_range", 63, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_bcsc_13(nx, x, 3, par, nout, out);
+    });
+}
+
+}  // namespace
+
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 
 #include <stdint.h>
 #include <string.h>
 
-#include "core/slc.h"
+#include "core/slc_gkx_ctx.h"
+#include "core/slc_gla_linalg.h"
+#include "core/slc_models.h"
 
 /* Methodentabelle mit C-Bindung (Deklaration in _ext_common.h) */
 extern "C" {
@@ -618,6 +654,7 @@ PyMethodDef simlev_ext_gmo_methods[] = {
     {"slc_hmm_em_univ", slc_hmm_em_univ, METH_VARARGS, "univariates HMM-EM"},
     {"slc_hmm_viterbi", slc_hmm_viterbi, METH_VARARGS, "Viterbi"},
     {"slc_r_p_adjust", slc_r_p_adjust, METH_VARARGS, "slc_r_p_adjust(p, n, method, out) (p.adjust wie R)"},
+    {"gmo_kde_range", py_gmo_kde_range, METH_VARARGS, "gmo_kde_range(x, cut, bw, out): op 63 Art 13"},
     {NULL, NULL, 0, NULL}
 };
 

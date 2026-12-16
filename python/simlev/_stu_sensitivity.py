@@ -30,7 +30,7 @@ from ._sim_util import _cond_msg
 from ._iau_svg import (_res_fig, _res_finish, _res_line, _res_panel, _res_points, _res_range, _res_rect, _res_text,
                   _res_tx, _res_vline)
 from ._gnu_util import _ext
-from ._ueb_overfitting import _of_rv  # seit 1.7.0 (research_vec op 61)
+from . import _ext as _cext
 from ._ipr_pruefen import _e5_choice  # seit 1.6.4
 from ._ueb_util import _fmt_vec
 from ._r.rlist import _PrintFormat
@@ -807,8 +807,9 @@ def sensitivity_leverage(data, index, *, leverages=None, rate=0, expense=0, spre
 
     def run(L):
         lev = _lev_reihe(data, index, L, rate, expense, spread, 100, hd)[z0:]
-        # seit 1.7.0 im Kern (op 61 Art 8): Werte <= 0 als 1e-8, dazu 1 = Knock-out (ein Wert <= 0)
-        lo = _of_rv(8, lev, [], len(lev) + 2)
+        # seit 1.7.0 im Kern (stu_lev_series): Werte <= 0 als 1e-8, dazu 1 = Knock-out (ein Wert <= 0)
+        lo = np.empty(int(len(lev) + 2))
+        _cext.stu_lev_series(np.ascontiguousarray(np.asarray(lev, dtype=np.float64).ravel()), lo)
         ko = bool(lo[-1] == 1)
         lev = lo[:-2]
         df = pd.DataFrame({"date": dts[z0:], "LEV": lev})
@@ -914,9 +915,11 @@ def _lev_opt1(x, k):
 
 
 def _lev_best(v):
-    """Bester Hebel (seit 1.7.0 im Kern, ``research_vec`` op 61 Art 7): which.max (1-basiert, 0 = kein Wert) und 1 =
+    """Bester Hebel (seit 1.7.0 im Kern, stu_lev_best): which.max (1-basiert, 0 = kein Wert) und 1 =
     mehrere Werte gleichauf mit dem besten (Regel ``_near_eq``; NA zählt nicht)."""
-    return _of_rv(7, np.asarray(v, dtype=np.float64), [1e-12], 2)
+    o = np.empty(2)
+    _cext.stu_lev_best(np.ascontiguousarray(np.asarray(v, dtype=np.float64).ravel()), 1e-12, o)
+    return o
 
 
 # plot.SimLevSensitivity (SVG, ``SimLevPlot``) wie Julias ``_plot_method(_plot_sens, "SimLevSensitivity")``

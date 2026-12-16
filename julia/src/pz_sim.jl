@@ -1,10 +1,14 @@
 # julia/src/pz_sim.jl – Prüfzugang SIM im Modul SimLev: Einheiten, die nur die Tests erreichen (aus sim_simulation.jl, sim_tax_tariff.jl).
 
-"""Schiefe und Kurtosis im Kern (seit 1.7.0: research_vec op 38, `sl_num_moments` in core/slc_gnu_num.h, dieselbe Rechnung
+"""Schiefe und Kurtosis im Kern (seit 1.7.0: gnu_moments, `sl_num_moments` in core/slc_gnu_num.h, dieselbe Rechnung
 wie die Auswertung von simulation() und result_analysis(), seit 1.7.0 auch deren Rauschschwelle: eine Streuung im
 Rundungsrauschen gilt als 0) -> (Schiefe, Kurtosis, NA-Merker je)."""
-_skew_kurt(x::AbstractVector, na_rm::Bool, excess::Bool) =
-    SimLev.SignalsCore.research_vec(38, collect(Float64, x), Float64[na_rm ? 1 : 0, excess ? 1 : 0, 1], 4)
+function _skew_kurt(x::AbstractVector, na_rm::Bool, excess::Bool)
+    xv = collect(Float64, x); out = Vector{Float64}(undef, 4)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_gnu_moments(xv, length(xv), na_rm ? 1.0 : 0.0, excess ? 1.0 : 0.0, 1.0,
+                                                         out, length(out)))
+    return out
+end
 
 "Stichproben-Schiefe wie `calculate_skewness(x, na.rm = TRUE)`."
 function calculate_skewness(x::AbstractVector; na_rm::Bool = true)

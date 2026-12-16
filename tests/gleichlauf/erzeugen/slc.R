@@ -777,7 +777,7 @@ cs("n5_kendall", r = "c(sl$.kendall_tau_core(kx, ky), sl$.kendall_tau_core(kx, r
    jl = "DC = SL.DependenceCore\nresult = Any[DC.kendall_tau_core(kx, ky), DC.kendall_tau_core(kx, reverse(ky)), DC.kendall_tau_core([1.0, 1, 1], [1.0, 2, 3]), DC.kendall_tau_core([1.0, 2], [2.0, 1]), DC.kendall_tau_core(xg[1:200], xg[51:250])]",
    inputs = I[c("kx", "ky", "xg")])
 
-# ── seit 1.7.0: backcast mit Produktkursen <= 0 (als NA) und Wechselkurs als Zahl (research_vec op 63) ──
+# ── seit 1.7.0: backcast mit Produktkursen <= 0 (als NA) und Wechselkurs als Zahl (kon_nonpos_na, kon_mul) ──
 set.seed(13); nb <- 700; db <- seq.Date(as.Date("2010-01-01"), by = "day", length.out = nb)
 ib <- 100 * cumprod(1 + c(0, rnorm(nb - 1, 2e-4, 0.01))); eb <- 40 * cumprod(1 + c(0, 2 * diff(ib) / head(ib, -1)))
 eb[seq_len(300)] <- NA; eb[c(400, 450, 451)] <- c(0, -2, NA)

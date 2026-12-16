@@ -41,7 +41,7 @@ function _dashboard_returns(x)
     n = length(w)
     report = _xget(x, "report")
     # Zahlungen je Tag als Summe über die Anlagen (andere Länge als n: keine) und Sparplan-Kennung älterer Ergebnisse
-    # seit 1.7.0 im Kern (research_vec op 55 Art 0); unpassende Längen: Meldung c.dash_flows (_chk_flows)
+    # seit 1.7.0 im Kern (dsh_flows_tag); unpassende Längen: Meldung c.dash_flows (_chk_flows)
     fl = Vector{Float64}[]
     if report !== nothing && length(report) > 0
         for (_, a) in report
@@ -49,14 +49,20 @@ function _dashboard_returns(x)
         end
     end
     _chk_flows(Int[length(f) for f in fl])
-    oz = _dash_rv(0, reduce(vcat, fl; init = Float64[]), Float64[n; length(fl); [length(f) for f in fl]], n + 2)
+    x_oz = collect(Float64, reduce(vcat, fl; init = Float64[])); l_oz = Float64[length(f) for f in fl]
+    oz = Vector{Float64}(undef, n + 2)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_dsh_flows_tag(x_oz, length(x_oz), Float64(n), Float64(length(fl)), l_oz,
+                                                     length(l_oz), oz, length(oz)))
     flows = oz[1:n]
     twr_x = _xget(x, "twr_index")
     has_twr = _xlen(twr_x) == n
-    # seit 1.7.0 im Kern (research_vec op 37): Tagesrenditen aus twr_index bzw. alter Form, Einzahlungssumme, Index
+    # seit 1.7.0 im Kern (aus_twr): Tagesrenditen aus twr_index bzw. alter Form, Einzahlungssumme, Index
     tw = has_twr ? collect(Float64, twr_x) : Float64[]
     nr = max(n - 1, 0)
-    o = SimLev.SignalsCore.research_vec(37, vcat(w, flows, tw), Float64[n, 1, length(tw), 1, 1], nr + 2n)
+    xtw = Vector{Float64}(vcat(w, flows, tw))
+    o = Vector{Float64}(undef, nr + 2n)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_aus_twr(xtw, length(xtw), Float64(n), 1.0, Float64(length(tw)), 1.0, 1.0, o,
+                                                   length(o)))
     all_r = o[1:nr]
     fx = _xget(x, "filled")
     filled = _xlen(fx) == n ? Vector{Bool}(fx) : falses(n)
@@ -76,21 +82,24 @@ function _dashboard_returns(x)
     return (all_returns = all_r, returns = r, ppy = ppy, external_flows = ext, invested = invested, twr_index = twr)
 end
 
-"Rechnungen des Dashboards im Kern (research_vec op 55, Art `art` als erster Parameter; seit 1.7.0)."
-_dash_rv(art, x, par, nout) = SimLev.SignalsCore.research_vec(55, collect(Float64, x), Float64[art; par], nout)
-
 """
-Längen der Zahlungen je Anlage: zusammenfassbar wie bisher (der Reihe nach gleich oder 1; Prüfung im Kern, research_vec
-op 65 Art 3), sonst seit 1.7.0 die Meldung c.dash_flows wie R und Python (bis 1.6.6 Fehler des Broadcasting).
+Längen der Zahlungen je Anlage: zusammenfassbar wie bisher (der Reihe nach gleich oder 1; Prüfung im Kern,
+dsh_flows_ok), sonst seit 1.7.0 die Meldung c.dash_flows wie R und Python (bis 1.6.6 Fehler des Broadcasting).
 """
 function _chk_flows(sizes::Vector{Int})
-    ok = SimLev.SignalsCore.research_vec(65, Float64[], Float64[3; sizes], 1)[1]
+    l_fo = Float64[Float64(k) for k in sizes]; o_fo = Vector{Float64}(undef, 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_dsh_flows_ok(l_fo, length(l_fo), o_fo, length(o_fo)))
+    ok = o_fo[1]
     ok == 1 || chk_stop("c.dash_flows", join(string.(sizes), ", "))
     return nothing
 end
 
-"`max(v)` wie R (Kern, research_vec op 55 Art 3)."
-_dash_max(v) = _dash_rv(3, v, Float64[], 2)[1]
+"`max(v)` wie R (Kern, dsh_max_r)."
+function _dash_max(v)
+    x_mx = collect(Float64, v); o_mx = Vector{Float64}(undef, 2)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_dsh_max_r(x_mx, length(x_mx), o_mx, length(o_mx)))
+    return o_mx[1]
+end
 
 "`.dash_custom_layout`: 1–2 Panels in einer Zeile, sonst 2 Spalten mit bis zu 4 Zeilen."
 function _dash_custom_layout(n::Int)
@@ -140,13 +149,14 @@ end
 
 """
 `format_amount`: Beträge in Tsd. bzw. Mio. (Achsenwerte exakt, Endwert mit 3 Stellen; seit 1.6.5 erreicht der
-gerundete Betrag 1000, die nächste Einheit). Einheit und Stellen seit 1.7.0 aus dem Kern (research_vec op 55 Art 10);
+gerundete Betrag 1000, die nächste Einheit). Einheit und Stellen seit 1.7.0 aus dem Kern (dsh_amount);
 seit 1.7.0 erscheint ein fehlender Betrag als „NA“, ein unendlicher als „Inf Mio.“ (bis 1.6.6 Abbruch).
 """
 function _format_amount(x; signif3::Bool = false)
     z = Float64[Float64(v) for v in (x isa AbstractVector ? x : [x])]
     n = length(z)
-    o = _dash_rv(10, z, Float64[signif3 ? 1 : 0], 4n)
+    x_fa = collect(Float64, z); o = Vector{Float64}(undef, 4n)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_dsh_amount(x_fa, length(x_fa), Float64(signif3 ? 1 : 0), o, length(o)))
     out = String[]
     for i in 1:n
         if o[3n+i] == 1
@@ -159,14 +169,24 @@ function _format_amount(x; signif3::Bool = false)
     return out
 end
 
-"Gesamtrendite (mit Sparplan aus dem zeitgewichteten Index); seit 1.7.0 im Kern (research_vec op 55 Art 1)."
+"Gesamtrendite (mit Sparplan aus dem zeitgewichteten Index); seit 1.7.0 im Kern (dsh_total_return)."
 function _tot_ret(r)
     f = _dashboard_returns(r)
     w = r["worth"]
-    return _dash_rv(1, Float64[], Float64[f.external_flows ? 1 : 0, f.twr_index[end], w[1], w[end]], 1)[1]
+    o_tr = Vector{Float64}(undef, 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_dsh_total_return(Float64(f.external_flows ? 1 : 0), Float64(f.twr_index[end]),
+                                                        Float64(w[1]), Float64(w[end]), o_tr, length(o_tr)))
+    return o_tr[1]
 end
-"Volatilität p. a. (sd mal Wurzel der Perioden je Jahr); seit 1.7.0 im Kern (research_vec op 55 Art 2)."
-_ann_vol(r) = (sd = r["statistics"]["sd"]; _isna(sd) ? NA : _dash_rv(2, Float64[], Float64[sd, _dashboard_returns(r).ppy], 1)[1])
+"Volatilität p. a. (sd mal Wurzel der Perioden je Jahr); seit 1.7.0 im Kern (dsh_ann_vol)."
+function _ann_vol(r)
+    sd = r["statistics"]["sd"]
+    _isna(sd) && return NA
+    o_av = Vector{Float64}(undef, 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_dsh_ann_vol(Float64(sd), Float64(_dashboard_returns(r).ppy), o_av,
+                                                   length(o_av)))
+    return o_av[1]
+end
 
 "Texte des Kennzahlen-Panels (Abschnitt → Zeilen) wie in R."
 function _stats_sections(x, compare = nothing)
@@ -178,9 +198,12 @@ function _stats_sections(x, compare = nothing)
     dd = x["drawdowns"]
     inv = _xget(x, "invested")
     start = if _xlen(inv) == n_days
-        # Startkapital: invested[1] ohne die Zahlungen des Starttags (seit 1.7.0 im Kern, research_vec op 55 Art 4)
+        # Startkapital: invested[1] ohne die Zahlungen des Starttags (seit 1.7.0 im Kern, dsh_start_capital)
         f0 = Float64[length(a["flows"]) == n_days ? a["flows"][1] : 0.0 for (_, a) in x["report"]]
-        r_sprintf("Startkapital: %.2f EUR", _dash_rv(4, f0, Float64[inv[1]], 1)[1])
+        x_sc = collect(Float64, f0); o_sc = Vector{Float64}(undef, 1)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_dsh_start_capital(x_sc, length(x_sc), Float64(inv[1]), o_sc,
+                                                             length(o_sc)))
+        r_sprintf("Startkapital: %.2f EUR", o_sc[1])
     else
         r_sprintf("Depotwert Starttag: %.2f EUR", worth[1])
     end
@@ -209,10 +232,11 @@ end
 function _comparison_rows(x, compare, col = Dict{String,Any}(DEFAULT_COLORS))
     ext_any = _dashboard_returns(x).external_flows || _dashboard_returns(compare).external_flows
     metrics = [ext_any ? "CAGR (MWR)" : "CAGR", ext_any ? "Max. DD (TWR)" : "Max. DD", "Volatilität", "Sharpe"]
-    # Werte (Prozent außer Sharpe), Differenz und Wertung seit 1.7.0 im Kern (research_vec op 55 Art 11): Max. DD und
+    # Werte (Prozent außer Sharpe), Differenz und Wertung seit 1.7.0 im Kern (dsh_compare): Max. DD und
     # Volatilität kleiner ist besser; 0 neutral (Differenz 0 auf zwei Stellen oder nicht endlich), 1 besser, 2 schlechter
     vals(r) = Float64[r["cagr"], _dash_max(r["drawdowns"]), _ann_vol(r), r["statistics"]["sharpe"]]
-    cv = _dash_rv(11, [vals(x); vals(compare)], Float64[], 16)
+    x_cv = collect(Float64, [vals(x); vals(compare)]); cv = Vector{Float64}(undef, 16)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_dsh_compare(x_cv, length(x_cv), cv, length(cv)))
     rows = []
     for (i, m) in enumerate(metrics)
         code = cv[12+i]
@@ -230,10 +254,12 @@ function _rolling_returns(x, rolling_window = 1)
     worth = x["worth"]
     n_days = length(worth)
     dates = Int[to_days(d) for d in _xget(x, "dates")]
-    # seit 1.7.0 im Kern (research_vec op 55 Art 5): Fenster in Kalendertagen, erste Zeile, Zahl der Werte, Werte
+    # seit 1.7.0 im Kern (dsh_rolling): Fenster in Kalendertagen, erste Zeile, Zahl der Werte, Werte
     # (bis 1.6.6 fest bis zu 30 Zeilen)
-    ro = _dash_rv(5, [_dashboard_returns(x).all_returns; Float64.(dates)], Float64[n_days, Float64(rolling_window)],
-                  n_days + 5)
+    x_ro = collect(Float64, [_dashboard_returns(x).all_returns; Float64.(dates)])
+    ro = Vector{Float64}(undef, n_days + 5)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_dsh_rolling(x_ro, length(x_ro), Float64(n_days), Float64(rolling_window),
+                                                   ro, length(ro)))
     window = Int(ro[1]); cnt = Int(ro[3]); titel = _roll_title(ro[4], ro[5])
     cnt == 0 && return (window = window, values = nothing, idx = Int[], title = titel)
     i0 = Int(ro[2])
@@ -241,19 +267,20 @@ function _rolling_returns(x, rolling_window = 1)
 end
 
 """
-Titel des Felds rollierende Renditen (seit 1.7.0): Zahl und Einheit aus dem Kern (research_vec op 55 Art 5:
+Titel des Felds rollierende Renditen (seit 1.7.0): Zahl und Einheit aus dem Kern (dsh_rolling:
 0 Kalendertage, 1 ganze Monate, 2 ganze Jahre).
 """
 _roll_title(zahl, einheit) =
     r_sprintf("Rollierende %.0f-%s-Renditen (annualisiert)", Float64(zahl), ("Tage", "Monats", "Jahres")[Int(einheit)+1])
 
 """
-Linien je Vorzeichen (seit 1.7.0, research_vec op 55 Art 12): x, Werte >= 0, Werte < 0 mit NaN-Lücken, am
+Linien je Vorzeichen (seit 1.7.0, dsh_sign_lines): x, Werte >= 0, Werte < 0 mit NaN-Lücken, am
 Vorzeichenwechsel ein Punkt auf der Nulllinie in beiden.
 """
 function _sign_lines(xs, vals)
     n = length(vals); n_platz = n > 0 ? 2n - 1 : 0
-    o = _dash_rv(12, [Float64.(xs); Float64.(vals)], Float64[n], 1 + 3n_platz)
+    x_sl = collect(Float64, [Float64.(xs); Float64.(vals)]); o = Vector{Float64}(undef, 1 + 3n_platz)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_dsh_sign_lines(x_sl, length(x_sl), Float64(n), o, length(o)))
     k = Int(o[1])
     return o[2:1+k], o[2+n_platz:1+n_platz+k], o[2+2n_platz:1+2n_platz+k]
 end
@@ -263,8 +290,11 @@ function _monthly_matrix(x)
     dts = _xget(x, "dates")
     yy = Float64[Dates.year(d) for d in dts]
     ny = length(unique(yy))
-    # seit 1.7.0 im Kern (research_vec op 55 Art 6): Jahre und Matrix (fehlende Monate NA)
-    mo = _dash_rv(6, [0.0; _dashboard_returns(x).all_returns; yy; Float64[Dates.month(d) for d in dts]], Float64[length(dts), ny], 13ny)
+    # seit 1.7.0 im Kern (dsh_monthly): Jahre und Matrix (fehlende Monate NA)
+    x_mo = collect(Float64, [0.0; _dashboard_returns(x).all_returns; yy; Float64[Dates.month(d) for d in dts]])
+    mo = Vector{Float64}(undef, 13ny)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_dsh_monthly(x_mo, length(x_mo), Float64(length(dts)), Float64(ny), mo,
+                                                   length(mo)))
     return String[string(Int(y)) for y in mo[1:ny]], permutedims(reshape(mo[ny+1:end], 12, ny))
 end
 
@@ -277,8 +307,9 @@ function _correlation(x, compare)
     ok = .!(fill_of(x) .| fill_of(compare))
     rx, ry = rc_x[ok], rc_c[ok]
     m = length(rx)
-    # seit 1.7.0 im Kern (research_vec op 55 Art 7): Fenster, zeichenbar, Gesamtkorrelation und Werte
-    co = _dash_rv(7, [rx; ry], Float64[m], m + 3)
+    # seit 1.7.0 im Kern (dsh_rolling_cor): Fenster, zeichenbar, Gesamtkorrelation und Werte
+    x_co = collect(Float64, [rx; ry]); co = Vector{Float64}(undef, m + 3)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_dsh_rolling_cor(x_co, length(x_co), Float64(m), co, length(co)))
     k = Int(co[1])
     co[2] == 1 || return nothing
     dts = _xget(x, "dates")
@@ -353,16 +384,19 @@ function _panel_distribution(c, cell, x, dash)
         _empty_panel!(c, p, "Verteilung der Tagesrenditen")
         return RFrame("return" => Float64[])
     end
-    # seit 1.7.0 im Kern (research_vec op 55 Arten 8 und 9): Renditen in Prozent, Klassen wie hist() (rechts
+    # seit 1.7.0 im Kern (dsh_daily_pct, dsh_distribution): Renditen in Prozent, Klassen wie hist() (rechts
     # geschlossen, seit 1.6.4 mit der Toleranz von hist.default), Mittel, Standardabweichung, Normaldichte über
     # 100 Stützstellen wie seq() mit der Klassenbreite der Balken (bis 1.6.3 (hi - lo) / 50)
     n = length(dash.returns)
-    o8 = _dash_rv(8, dash.returns, Float64[n], n + 2)
+    x_o8 = collect(Float64, dash.returns); o8 = Vector{Float64}(undef, n + 2)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_dsh_daily_pct(x_o8, length(x_o8), Float64(n), o8, length(o8)))
     rets = o8[1:n]
     br = collect(Float64, r_pretty(o8[n+1], o8[n+2], 50; min_n = 1))
     nb = length(br)
     nbe = max(nb, 2)
-    o9 = _dash_rv(9, [rets; br], Float64[n, nb], 2nbe + 203)
+    x_o9 = collect(Float64, [rets; br]); o9 = Vector{Float64}(undef, 2nbe + 203)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_dsh_distribution(x_o9, length(x_o9), Float64(n), Float64(nb), o9,
+                                                        length(o9)))
     br = o9[5:4+nbe]
     counts = Int[Int(v) for v in o9[5+nbe:3+2nbe]]
     ymax = maximum(counts) * 1.04

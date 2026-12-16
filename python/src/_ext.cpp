@@ -40,18 +40,26 @@ static PyMethodDef* const tables[] = {
     simlev_ext_idx_methods,   /* _ext_idx.cpp */
     simlev_ext_ind_methods,   /* _ext_ind.cpp */
     simlev_ext_sim_methods,   /* _ext_sim.cpp */
+    simlev_ext_sim_research_methods,   /* _ext_sim_research.cpp */
     simlev_ext_aus_methods,   /* _ext_aus.cpp */
     simlev_ext_gmo_methods,   /* _ext_gmo.cpp */
     simlev_ext_boo_methods,   /* _ext_boo.cpp */
+    simlev_ext_boo_research_methods,   /* _ext_boo_research.cpp */
+    simlev_ext_stu_methods,   /* _ext_stu.cpp */
     simlev_ext_abh_methods,   /* _ext_abh.cpp */
     simlev_ext_reg_methods,   /* _ext_reg.cpp */
     simlev_ext_por_methods,   /* _ext_por.cpp */
+    simlev_ext_por_research_methods,   /* _ext_por_research.cpp */
     simlev_ext_tak_methods,   /* _ext_tak.cpp */
     simlev_ext_ent_methods,   /* _ext_ent.cpp */
+    simlev_ext_ent_research_methods,   /* _ext_ent_research.cpp */
     simlev_ext_pla_methods,   /* _ext_pla.cpp */
+    simlev_ext_pla_research_methods,   /* _ext_pla_research.cpp */
     simlev_ext_sze_methods,   /* _ext_sze.cpp */
     simlev_ext_ueb_methods,   /* _ext_ueb.cpp */
-    simlev_ext_iba_methods,   /* _ext_iba.cpp */
+    simlev_ext_ueb_research_methods,   /* _ext_ueb_research.cpp */
+    simlev_ext_dsh_methods,   /* _ext_dsh.cpp */
+    simlev_ext_iau_methods,   /* _ext_iau.cpp */
     simlev_ext_prn_methods,   /* _ext_prn.cpp */
 };
 

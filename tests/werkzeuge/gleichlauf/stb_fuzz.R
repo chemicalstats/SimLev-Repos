@@ -1,6 +1,6 @@
 # tests/werkzeuge/gleichlauf/stb_fuzz.R – Fuzz der Bootstrap-Schleifen der Statistik (seit 1.7.0 im gemeinsamen Kern:
 # sharpe_delta, sharpe_boot, reality_check in core/slk_ueb_research.h, tail_reg_boot in core/slk_abh_research.h und
-# research_vec ops 23/24 in core/slk_iba_verteiler.h; bis 1.6.6 rechneten die Sprachen sie je für sich, mit einem
+# abh_qr_scale, abh_qr_unscale in core/slk_abh_research.h; bis 1.6.6 rechneten die Sprachen sie je für sich, mit einem
 # Kernaufruf je Wiederholung). Ergänzt st_fuzz.R.
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/stb_fuzz.R <n> <seed>

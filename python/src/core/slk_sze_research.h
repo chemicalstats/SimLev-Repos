@@ -1,10 +1,10 @@
 // core/slk_sze_research.h
-// Rechenkerne der Szenarien: Risikokennzahlen von scenario_risk (research_vec), reine
+// Rechenkerne der Szenarien: Risikokennzahlen von scenario_risk , reine
 // Rechnung ohne R, Python und Julia.
 //
 // GEMEINSAME QUELLE FUER R, PYTHON UND JULIA: R ruft die Kerne ueber die
-// .Call-Huellen in r/src/b_iba.cpp auf (sie wandeln nur die R-Objekte um),
-// Python ueber das Erweiterungsmodul simlev._ext (python/src/_ext_iba.cpp).
+// .Call-Huellen in r/src/b_sze.cpp auf (sie wandeln nur die R-Objekte um),
+// Python ueber das Erweiterungsmodul simlev._ext (python/src/_ext_sze.cpp).
 // Kanonisch in core/; R und Python bauen aus
 // Byte-fuer-Byte-Kopien in r/src/ bzw. python/src/core/ (core/sync.py
 // --write/--check); Aenderungen nur in core/ vornehmen und danach kopieren.
@@ -48,7 +48,7 @@
 namespace simlev {
 
 // ---------------------------------------------------------------------------
-// Seit 1.7.0: Kennzahlen von Szenarien und Abhaengigkeit der Sprachen (research_vec ops 25, 48, 49; bis 1.6.6 rechnete
+// Seit 1.7.0: Kennzahlen von Szenarien und Abhaengigkeit der Sprachen (sze_scenario_risk, abh_dep_rollcor, abh_dep_block; bis 1.6.6 rechnete
 // jede Sprache sie selbst: R sze_scenarios.R scenario_risk, abh_dependence.R dependence_analysis). Rechenfolge des R-Rumpfs
 // von 1.6.6 mit denselben Bausteinen (sl_r_order, sl_r_cumsum, sl_r_sum, sl_r_var, sl_r_scale, roll_cov_p,
 // rv_pw_block); Produkte und Differenzen zweier Eingaben nach IEEE (ein Zustand fehlend).
@@ -103,8 +103,8 @@ static bool rv_scen_risk(int64_t n, const double* r, const double* q, double alp
   return true;
 }
 
-// research_vec op 25
-static inline bool rv_op_25(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+// op 25 (sze_scenario_risk; Belegung in core/README.md)
+static inline bool rv_op_25(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* /* cx */) {
   const char* fn = "rv_op_25";
   rv_len_(fn, "par", np, 2);
   const int64_t n = rv_i64_(fn, par, 0, 0, RV_N_MAX);

@@ -43,6 +43,7 @@ datei	python/simlev/_meldungen.py	IPR	Meldungen (erzeugt)
 datei	julia/src/meldungen.jl	IPR	Meldungen (erzeugt)	
 datei	r/src/init.cpp	IBA	Registrierung (Sammeldatei)	
 datei	python/src/_ext.cpp	IBA	Registrierung (Sammeldatei)	
+datei	core/slc.h	IBA	Sammelkopf der Bibliothek: nur Einbindungen (Sammeldatei)	
 datei	julia/src/SimLev.jl	IBA	Ladefolge (Sammeldatei)	
 datei	core/*.py	IGE	Erzeuger und Werkzeuge im Kernordner	
 datei	python/simlev/_r/_collate.py	GFM	Textvergleich	
@@ -83,7 +84,7 @@ datei	julia/src/planning.jl	IBA	Modulrahmen der Julia-Hülle: module, using, exp
 datei	julia/src/scenarios.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
 datei	julia/src/sensitivity.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
 datei	julia/src/signals_core.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
-datei	julia/src/slib.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/slib.jl	IHO	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
 datei	julia/src/tactical.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
 datei	julia/src/withdrawal.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
 datei	julia/src/withdrawal_core.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	

@@ -118,8 +118,8 @@ function reality_check(R::Matrix{Float64}, b::Vector{Float64}, block::Float64, B
 end
 
 # ── seit 1.7.0: sharpe_test, overfit_reality_check, Bootstrap von tail_regression (core/slk_por_research.h) ──
-# Zufallszustand über SLib._draw (Rechnung auf einer Kopie, Rückschreiben nur bei Erfolg); Warnungen des Kontexts wie
-# SignalsCore.research_vec.
+# Zufallszustand über SLib._draw (Rechnung auf einer Kopie, Rückschreiben nur bei Erfolg); Warnungen des Kontexts nach der
+# Rechnung (SLib._finish).
 function _cabi_ctx(f)
     cx = SimLev.SLib._ctx()
     st = try

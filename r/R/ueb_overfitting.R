@@ -36,8 +36,8 @@
       chk_len(dates, nrow(R), fn, "dates")
     }
   }
-  # seit 1.7.0 im Kern (research_vec op 61 Art 0): Spalten mit mindestens einem endlichen Wert, Namen wie which()
-  kc <- .of_rv(0, R, c(nrow(R), ncol(R)), ncol(R) + 1L)
+  # seit 1.7.0 im Kern (ueb_finite_cols): Spalten mit mindestens einem endlichen Wert, Namen wie which()
+  kc <- .Call(C_ueb_finite_cols, as.numeric(R), nrow(R), ncol(R), ncol(R) + 1L)
   cols <- as.integer(utils::head(kc[-1L], kc[1L])); names(cols) <- colnames(R)[cols]
   R <- R[, cols, drop = FALSE]
   # seit 1.6.5: Renditen unter -1 (Verlust ueber 100 %) vor der Aggregation ablehnen (bis 1.6.4 fiel die
@@ -65,7 +65,8 @@
   if (!is.null(dates) && dates[length(dates)] == dates[1]) chk_stop("b2.datum_spanne", fn)
   ppy <- if (!is.null(dates) && length(dates) > 1) .Call(C_sl_kal_ppy, as.double(dates), NULL, 0L)   # seit 1.7.0 im Kern
          else switch(frequency, day = 252, week = 52, month = 12)
-  R[] <- .of_rv(1, R, c(risk_free, ppy), length(R))   # R - risk_free / 100 / ppy (seit 1.7.0 im Kern, op 61 Art 1)
+  # R - risk_free / 100 / ppy (seit 1.7.0 im Kern, ueb_excess)
+  R[] <- .Call(C_ueb_excess, as.numeric(R), risk_free, ppy, length(R))
   list(R = R, dates = dates, ppy = ppy, cols = cols)
 }
 
@@ -88,43 +89,17 @@
   invisible(NULL)
 }
 
-#' Kennzahl aus Summen-Statistiken (spaltenweise, auch Matrizen). s2 und c1
-#' sind Quadratsumme und Summe der um einen festen Wert je Spalte verschobenen
-#' Renditen (Varianz ist verschiebungsinvariant); mit dem Spaltenmittel als
-#' Verschiebung entfaellt die Ausloeschung in s2 - c1^2 / n.
-#' @keywords internal
-#' @noRd
-# Seit 1.6.5: Sharpe bzw. Sortino ohne Schwankung (Standardabweichung bzw.
-# Abwaertsschwankung <= 1e-10 je Periode, Schwelle von .of_drop_flat) ist NA (bis 1.6.4 m / sqrt(1e-300), ~1e146).
-# Seit 1.7.0 rechnet der Kern (research_vec op 16, dieselbe Kennzahlfunktion wie overfit_pbo); hier bleibt die Auswahl
-# der benoetigten Summen (nur diese werden ausgewertet).
-.of_metric <- function(n, s1, s2, sdn, sl, metric, c1 = s1) {
-  a <- switch(metric,
-    sharpe = list(0, s2, c1),
-    sortino = list(1, sdn, NULL),
-    geometric = list(2, sl, NULL),
-    mean = list(3, NULL, NULL),
-    stop(chk_msg("b2b.m_flat_na")))
-  m1 <- length(s1); m2 <- length(a[[2L]]); m3 <- length(a[[3L]])
-  L <- switch(a[[1L]] + 1, if (m2 && m3) max(m2, m3) else 0L, m2, m2, m1)
-  o <- .research_vec(16L, c(s1, a[[2L]], a[[3L]]), c(1, n, m1, m2, m3, a[[1L]]), L + 1)
-  o <- .of_metric_lgl(o, L)
-  nm <- names(if (a[[1L]] == 3) s1 else a[[2L]])
-  if (length(nm) == L) names(o) <- nm
-  o
-}
-
 #' Kennzahl je Spalte einer Renditematrix
 #' @keywords internal
 #' @noRd
-# (seit 1.7.0 im Kern, research_vec op 16: zentrierte Summen, Warnung von log1p aus dem Zaehler des Kerns)
+# (seit 1.7.0 im Kern, ueb_col_metric, ueb_of_metric: zentrierte Summen, Warnung von log1p aus dem Zaehler des Kerns)
 .of_col_metric <- function(R, metric) {
   code <- switch(metric, sharpe = 0, sortino = 1, geometric = 2, mean = 3, NA)
   if (is.na(code))
     stop(simpleError(chk_msg("b2b.m_flat_na"), quote(.of_metric(nrow(R), colSums(R), colSums(Rc^2),
                      colSums(pmin(R, 0)^2), colSums(log1p(R)), metric, c1 = colSums(Rc)))))
   N <- ncol(R)
-  o <- .research_vec(16L, R, c(0, nrow(R), N, code), N + 2)
+  o <- .Call(C_ueb_col_metric, as.numeric(R), nrow(R), N, code, N + 2)
   if (o[N + 1L] > 0) warning(simpleWarning("NaNs produced", quote(log1p(R))))
   setNames(.of_metric_lgl(o[-(N + 1L)], N), colnames(R))
 }
@@ -135,8 +110,8 @@
 #' @keywords internal
 #' @noRd
 .of_drop_flat <- function(rr, what) {
-  N <- ncol(rr$R)                                                  # seit 1.7.0 sd und Schwelle im Kern (op 17)
-  flat <- which(.research_vec(17L, rr$R, c(nrow(rr$R), N), 2 * N)[N + seq_len(N)] == 1)
+  N <- ncol(rr$R)                                                  # seit 1.7.0 sd und Schwelle im Kern (ueb_col_sd)
+  flat <- which(.Call(C_ueb_col_sd, as.numeric(rr$R), nrow(rr$R), N, 2 * N)[N + seq_len(N)] == 1)
   if (!length(flat)) return(rr)
   if (length(flat) == ncol(rr$R)) stop(chk_msg("b2b.m_of_drop_flat", what))
   warning(chk_msg("m.of_drop_flat", what, length(flat), paste(rr$cols[flat], collapse = ", ")))
@@ -274,12 +249,12 @@ overfit_pbo <- function(x, S = 16L, metric = c("sharpe", "sortino", "geometric",
   bl <- Tn %/% S
   if (bl < 4L) chk_stop("rs.pbo_beob", fn, Tn, as.integer(S))
   R <- R[(Tn - bl * S + 1L):Tn, , drop = FALSE]
-  # Blocksummen je Block (seit 1.7.0 im Kern, research_vec op 54; double in Zeilenfolge wie rowsum) von R, Rc^2 (Rc um
+  # Blocksummen je Block (seit 1.7.0 im Kern, ueb_pbo_blocks; double in Zeilenfolge wie rowsum) von R, Rc^2 (Rc um
   # das Spaltenmittel zentriert: keine Ausloeschung), pmin(R, 0)^2, log1p(R) und Rc bzw. bei "geometric" der Zahl der
   # Totalverluste (seit 1.6.5: Rendite <= -1, auch nach Abzug von risk_free, log1p ohne diese Perioden; Kern: Haelfte mit
   # Totalverlust = -1; bis 1.6.4 -Inf - (-Inf) = NaN in allen Aufteilungen), dazu deren Spaltensummen
   mc <- match(metric, c("sharpe", "sortino", "geometric", "mean")) - 1
-  BT <- .research_vec(54L, R, c(bl * S, N, S, mc), 5 * S * N + 5 * N)
+  BT <- .Call(C_ueb_pbo_blocks, as.numeric(R), bl * S, N, S, mc, 5 * S * N + 5 * N)
   combos <- utils::combn(S, S / 2L)
   C_all <- ncol(combos)
   # seit 1.6.5: n_splits < C(S, S/2) zieht so viele Aufteilungen ohne Zuruecklegen aus dem
@@ -287,7 +262,8 @@ overfit_pbo <- function(x, S = 16L, metric = c("sharpe", "sortino", "geometric",
   # sqrt(p (1 - p) / n_splits). Ohne n_splits (Standard) alle Aufteilungen wie bisher.
   if (!is.null(n_splits) && n_splits < C_all) {
     S_r <- .sl_main_stream(seed, fn)
-    combos <- combos[, .of_rv(5, .sl_sample(C_all, n_splits, stream = S_r), NULL, n_splits), drop = FALSE]   # sort() im Kern
+    combos <- combos[, .Call(C_ueb_sort, as.numeric(.sl_sample(C_all, n_splits, stream = S_r)), n_splits),
+                     drop = FALSE]   # sort() im Kern
   }
   C <- ncol(combos); half <- bl * S / 2
   # je Aufteilung im Kern (core/slk_por_research.h, pbo_cscv; bis 1.4.3 hier in R): In-Sample-Summen Ind %*% B,
@@ -295,9 +271,9 @@ overfit_pbo <- function(x, S = 16L, metric = c("sharpe", "sortino", "geometric",
   # relativer OOS-Rang w und Logit log(w / (1 - w)), Median der OOS-Kennzahlen
   cs <- .pbo_cscv(BT[seq_len(5 * S * N)], BT[5 * S * N + seq_len(5 * N)], combos, half, metric, S, N)
   lam <- cs$lambda; isb <- cs$is_best; oosb <- cs$oos_best; oosm <- cs$oos_median
-  # seit 1.7.0 im Kern (research_vec op 61 Art 2): Zahl der Paare ohne NA, Zahl der Aufteilungen ohne Kennzahl, PBO und
+  # seit 1.7.0 im Kern (ueb_pbo_stats): Zahl der Paare ohne NA, Zahl der Aufteilungen ohne Kennzahl, PBO und
   # Verlustanteil (mean() logischer Werte ohne NA, NA ohne Wert)
-  pz <- .of_rv(2, c(lam, isb, oosb), C, 4L)
+  pz <- .Call(C_ueb_pbo_stats, as.numeric(c(lam, isb, oosb)), C, 4L)
   ok <- !is.na(isb) & !is.na(oosb)                              # wie lm(): Paare mit NA entfallen
   # seit 1.6.5: ohne zwei gueltige Paare keine Regression (bis 1.6.4 Rohmeldung von lm)
   cf <- if (pz[1L] == 1) .sl_lsfit(cbind(1, isb[ok]), oosb[ok])$coefficients else c(NA_real_, NA_real_)
@@ -316,8 +292,9 @@ overfit_pbo <- function(x, S = 16L, metric = c("sharpe", "sortino", "geometric",
 #' @param ... ungenutzt.
 #' @export
 print.SimLevPBO <- function(x, ...) {
-  # seit 1.7.0 im Kern (research_vec op 61 Art 3): Standardfehler, Median der Logits, Anteil OOS vor Median
-  pz <- .of_rv(3, c(x$lambda, x$oos_best, x$oos_median), c(length(x$lambda), length(x$oos_best), x$pbo, x$n_combos), 3L)
+  # seit 1.7.0 im Kern (ueb_pbo_print): Standardfehler, Median der Logits, Anteil OOS vor Median
+  pz <- .Call(C_ueb_pbo_print, as.numeric(c(x$lambda, x$oos_best, x$oos_median)), length(x$lambda), length(x$oos_best),
+              x$pbo, x$n_combos, 3L)
   cat("Probability of Backtest Overfitting (PBO, CSCV)\n")
   cat(sprintf("  %d Punkte, %d Beobachtungen (%s), S = %d Bl\u00f6cke, %d Aufteilungen, Kennzahl %s\n",
               x$n_points, x$n_obs, x$frequency, x$S, x$n_combos, x$metric))
@@ -401,8 +378,8 @@ sharpe_probabilistic <- function(r, benchmark = 0, ppy = 52) {
   if (!is.null(dim(r))) chk_stop("zahlen", fn, "r")      # seit 1.6.5: Matrix wie in Julia abgelehnt
   chk_num1(benchmark, fn, "benchmark")
   chk_num1(ppy, fn, "ppy", lo = 0, lo_open = TRUE)
-  # seit 1.6.4 mindestens zwei endliche Werte mit Schwankung; seit 1.7.0 Prüfung und PSR im Kern (research_vec op 14)
-  o <- .research_vec(14L, r, c(benchmark, ppy, 1), 2L)                   # seit 1.7.0 Schwelle 1e-10 (regel 1)
+  # seit 1.6.4 mindestens zwei endliche Werte mit Schwankung; seit 1.7.0 Prüfung und PSR im Kern (ueb_sharpe_psr)
+  o <- .Call(C_ueb_sharpe_psr, as.numeric(r), benchmark, ppy, 1, 2L)     # seit 1.7.0 Schwelle 1e-10 (regel 1)
   if (o[2L] == 1) chk_stop("e5.renditen_kurz", fn, "r")
   o[1L]
 }
@@ -545,18 +522,18 @@ sharpe_deflated <- function(x, id = NULL, n_trials = NULL, effective = FALSE,
     jj <- match(id, rr$cols)
     if (is.na(jj)) chk_stop("rs.id_punkt", fn)
     jj }
-  # seit 1.7.0 im Kern (research_vec op 21): Sharpe je Spalte, rho (1, rho_method = "linear" oder Mittel des oberen Dreiecks
+  # seit 1.7.0 im Kern (ueb_sharpe_deflated): Sharpe je Spalte, rho (1, rho_method = "linear" oder Mittel des oberen Dreiecks
   # von cor), n_eff, Varianz der Sharpe Ratios, erwartetes Maximum (seit 1.6.5 exakt, mit expected_max = "bailey" die
   # Naeherung von Bailey & Lopez de Prado 2014), sr0, PSR und DSR. Seit 1.7.0 var_sr (Varianz der Sharpe Ratios p. a.)
   # statt der Schaetzung; ohne var_sr bei einer Spalte und mehr als einem Versuch die Ersatzvarianz 1 / (T - 1) je
   # Periode mit Warnung (bis 1.6.6 Varianz 0, also sr0 = 0 und DSR = PSR ohne Meldung)
   if (effective && is.null(n_trials)) .sl_experimentell("sharpe_deflated(effective)")   # seit 1.7.1 (Standard FALSE)
-  o <- .research_vec(21L, R, c(nrow(R), N, jj, n_trials %||% NA, effective, rho_method == "linear",
-                               expected_max == "bailey", rr$ppy, var_sr %||% NA, 1), 11L)
+  o <- .Call(C_ueb_sharpe_deflated, as.numeric(R), nrow(R), N, jj, n_trials %||% NA, effective, rho_method == "linear",
+             expected_max == "bailey", rr$ppy, var_sr %||% NA, 1, 11L)
   if (o[10L] == 1) invisible(.sl_cor(R))                 # Warnung von cor (Standardabweichung null) wie bisher
   if (o[11L] != 0 && is.null(var_sr)) warning(chk_msg("k.dsr_ersatz", chk_fmt(o[6L]), as.integer(o[11L])), call. = FALSE)
   j <- o[1L]; rho <- o[8L]; n_eff <- o[7L]
-  rz <- .of_rv(11, NULL, rho, 2L)                        # seit 1.7.0 im Kern (op 61 Art 11): rho fehlt, rho < 0
+  rz <- .Call(C_ueb_dsr_rho, rho, 2L)                     # seit 1.7.0 im Kern (ueb_dsr_rho): rho fehlt, rho < 0
   if (rz[1L] == 1) stop(simpleError("missing value where TRUE/FALSE needed", quote(if (rho < 0) n_eff <- N)))
   if (rz[2L] == 1) n_eff <- N
   Nt <- n_trials %||% (if (effective) n_eff else N)
@@ -1026,9 +1003,9 @@ sharpe_haircut <- function(x, n_obs = NULL, n_tests = NULL, frequency = c("week"
   # 2015, Gl. 3); distribution = "normal" rechnet wie bis 1.6.4 mit der Normalverteilung
   if (distribution == "t" && Tn < 2) chk_stop("b2.haircut_t", fn)
   # seit 1.6.5 t-Verteilung mit T - 1 Freiheitsgraden bzw. normal, wo p unterlaeuft (p < 1e-290) im Log-Massstab
-  # (tail_logp, tail_logp_inv); seit 1.7.0 die ganze Rechnung samt Reihenfolge der Zeilen im Kern (research_vec op 22)
+  # (tail_logp, tail_logp_inv); seit 1.7.0 die ganze Rechnung samt Reihenfolge der Zeilen im Kern (ueb_sharpe_haircut)
   k <- length(sr)
-  o <- matrix(.research_vec(22L, sr, c(Tn, ppy, M, distribution == "normal", ann), 13 * k), k)
+  o <- matrix(.Call(C_ueb_sharpe_haircut, as.numeric(sr), Tn, ppy, M, distribution == "normal", ann, 13 * k), k)
   sh <- o[, 1L]; if (!is.null(names(sr))) names(sh) <- names(sr)      # Zeilennamen wie bisher
   out <- data.frame(id = ids, sharpe = sh, t = o[, 2L], p = o[, 3L])
   meth <- c("bonferroni", "holm", "bhy")
@@ -1042,12 +1019,8 @@ sharpe_haircut <- function(x, n_obs = NULL, n_tests = NULL, frequency = c("week"
   out[o[, 13L], ]
 }
 
-# Rechnungen von overfitting, param_search und sensitivity im Kern (seit 1.7.0, research_vec op 61; Arten in
-# core/slk_iba_verteiler.h bei research_vec)
-.of_rv <- function(art, x, par, nout) .research_vec(61L, x, c(art, par), nout)
-
-# order(v, decreasing, na.last) im Kern (op 61 Art 6, sl_r_order; stabil, NA und NaN fehlend, -0 == 0); 1-basiert
+# order(v, decreasing, na.last) im Kern (ueb_order, sl_r_order; stabil, NA und NaN fehlend, -0 == 0); 1-basiert
 .of_order <- function(v, decreasing = FALSE, na_last = TRUE) {
-  o <- .of_rv(6, v, c(decreasing, c(1, 0, -1)[match(na_last, c(TRUE, FALSE, NA))]), length(v) + 2L)
+  o <- .Call(C_ueb_order, as.numeric(v), decreasing, c(1, 0, -1)[match(na_last, c(TRUE, FALSE, NA))], length(v) + 2L)
   as.integer(utils::head(o[-(1:2)], o[1L]))
 }

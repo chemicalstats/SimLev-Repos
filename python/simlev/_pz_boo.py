@@ -6,7 +6,6 @@ import pandas as pd
 from . import _ext
 from ._boo_bootstrap import _tail_fit_dict
 from ._gnu_util import _quiet
-from ._gnu_signals_core import research_vec as _rv
 from ._gla_lib_linalg import _mat
 from ._ipr_pruefen import quiet_fp
 from ._gla_lib_linalg import _vec
@@ -21,13 +20,15 @@ __all__ = ["_pw_block", "_fit_tail", "assign_regimes", "estimate_trans_mat"]
 
 @_quiet
 def _pw_block(x):
-    """Optimale Blocklänge nach Politis & White (2004), R: ``.pw_block`` (seit 1.7.0 im Kern, research_vec op 31).
+    """Optimale Blocklänge nach Politis & White (2004), R: ``.pw_block`` (seit 1.7.0 im Kern, boo_block_length).
 
     Returns:
         ``pandas.Series`` mit ``stationary`` und ``circular``.
     """
     x = np.asarray(x, dtype=np.float64).ravel()
-    r = _rv(31, x, [x.size, 1, 0, 0], 2)
+    r = np.empty(2)
+    x_block_length = np.ascontiguousarray(np.asarray(x, dtype=np.float64).ravel())
+    _ext.boo_block_length(x_block_length, float(x.size), 1.0, 0.0, 0.0, r)
     return pd.Series([float(r[0]), float(r[1])], index=["stationary", "circular"])
 
 

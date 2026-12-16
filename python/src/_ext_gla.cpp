@@ -1,12 +1,46 @@
 /* python/src/_ext_gla.cpp -- Hüllen des Bereichs GLA im Modul simlev._ext (Methodentabelle simlev_ext_gla_methods am Ende, zusammengeführt in _ext.cpp). */
 
+#include "_ext_common.h"
+/* slk_gla_research.h nur fuer die Rechenart des Bereichs: die uebrigen statischen Kerne (auch aus
+ * slk_gnu_research.h) bleiben hier ungenutzt (ohne Warnung) */
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#include "core/slk_gla_research.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_gla_research.h), je Rechenart bzw.
+// Unterform eine Funktion mit benannten Argumenten (Rahmen ext::rv_call in _ext_common.h; Python-Seite in
+// _gla_lib_linalg.py)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// gla_lsfit_resid(x, out): Residuen a - b (op 63 Art 12): x = (a, b) -> out nx / 2
+PyObject* py_gla_lsfit_resid(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    if (!PyArg_ParseTuple(args, "OO:gla_lsfit_resid", &ox, &oout)) return nullptr;
+    const double par[1] = {12};
+    return ext::rv_call("gla_lsfit_resid", 63, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_bcsc_12(nx, x, 1, par, nout, out);
+    });
+}
+
+}  // namespace
+
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 
 #include <stdint.h>
 #include <string.h>
 
-#include "core/slc.h"
+#include "core/slc_gkx_ctx.h"
+#include "core/slc_gla_linalg.h"
 
 /* Methodentabelle mit C-Bindung (Deklaration in _ext_common.h) */
 extern "C" {
@@ -455,6 +489,7 @@ PyMethodDef simlev_ext_gla_methods[] = {
     {"slc_smspline_fit", slc_smspline_fit, METH_VARARGS, "slc_smspline_fit(x, y, w, lambda, knots, g, gam) -> (nk, lambda, df, gcv)"},
     {"slc_smspline_predict", slc_smspline_predict, METH_VARARGS, "slc_smspline_predict(knots, g, gam, x, out)"},
     {"slc_r_approx", py_r_approx, METH_VARARGS, "slc_r_approx(x, y, v, method, yleft, yright, f, out): approx wie R"},
+    {"gla_lsfit_resid", py_gla_lsfit_resid, METH_VARARGS, "gla_lsfit_resid(x, out): op 63 Art 12"},
     {NULL, NULL, 0, NULL}
 };
 

@@ -342,8 +342,12 @@ function withdrawal_rule(type_pos = nothing; type = type_pos, type_ = type, rate
     ceiling = ceiling === nothing ? dflt[1] : ceiling
     floor = floor === nothing ? dflt[2] : floor
     smoothing = smoothing === nothing ? (t == "hebeler" ? 75.0 : 70.0) : smoothing
-    # seit 1.7.0 im Kern (research_vec op 57 Art 0)
-    exp_return = exp_return === nothing ? _wd_rv(0, Float64[], [stock_share], 1)[1] : exp_return
+    # seit 1.7.0 im Kern (ent_exp_return_std)
+    if exp_return === nothing
+        o_er = Vector{Float64}(undef, 1)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_exp_return_std(Float64(stock_share), o_er, length(o_er)))
+        exp_return = o_er[1]
+    end
     return RList("type" => t, "rate" => _num(rate), "ceiling" => _num(ceiling), "floor" => _num(floor), "cut" => _num(cut),
                  "raise" => _num(raise), "cpr_years" => _num(cpr_years), "inflation_cap" => _num(inflation_cap),
                  "skip_inflation" => skip_inflation, "smoothing" => _num(smoothing), "exp_return" => _num(exp_return),
@@ -897,7 +901,7 @@ function _annual_real(wp)
     ppy = _wd_ppy(_get(wp, "frequency"))
     Rx = _get(wp, "returns"); Ix = _get(wp, "inflation")
     R = _wpr_mat(Rx); I = _wpr_mat(Ix)
-    # seit 1.7.0 im Kern (op 57 Art 14): Quotienten je Periode und Produkt je Jahr. Renditen und
+    # seit 1.7.0 im Kern (ent_real_returns): Quotienten je Periode und Produkt je Jahr. Renditen und
     # Inflation gleicher Form (bis 1.6.6 rechnete Julia mit Ausdehnung der Achsen, R mit Wiederverwendung); immer
     # Jahre x Pfade (seit 1.6.4). Randformen seit 1.7.0 in allen Sprachen gleich: Tabellen wie Matrizen (bis 1.6.6
     # abgelehnt), Felder mit mehr als zwei Dimensionen mit der Meldung von withdrawal_perfect_rate() (bis 1.6.6 als ein
@@ -907,7 +911,10 @@ function _annual_real(wp)
     (_wpr_feld(Rx) || _wpr_feld(Ix)) && _stop(chk_msg("m.wpr_matrix"))
     nr, nc = size(R)
     ny = ppy == 1 ? nr : nr ÷ ppy
-    return reshape(_wd_rv(14, vcat(vec(R), vec(I)), [nr, nc, ppy], ny * nc), ny, nc)
+    x_ri = Float64[Float64(v) for v in vcat(vec(R), vec(I))]; o_ri = Vector{Float64}(undef, ny * nc)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_real_returns(x_ri, length(x_ri), Float64(nr), Float64(nc), Float64(ppy), o_ri,
+                                                       length(o_ri)))
+    return reshape(o_ri, ny, nc)
 end
 
 """
@@ -1536,11 +1543,15 @@ function withdrawal_simulation(x, rule_pos = _MISSING; rule = _MISSING, start_va
             if !isempty(held_v) && all(isfinite, held_v) && all(==(0), held_v)
                 cost_basis = 100.0
             elseif has_lots
-                # seit 1.7.0 im Kern (op 57 Art 1): je Anlage sum(units * price) + sum(vp) + cash, Summe, 100 Basis / sv
+                # seit 1.7.0 im Kern (ent_cost_lots): je Anlage sum(units * price) + sum(vp) + cash, Summe, 100 Basis / sv
                 Ls = [_lots_df(_get(ol, nm)) for nm in ol_names]
                 cash = Float64[Float64(_get(_get(ol, nm), "cash")) for nm in ol_names]
                 xs = vcat((vcat((_lcol(L, k) for L in Ls)...) for k in ("units", "price", "vp"))..., cash)
-                cost_basis = _wd_rv(1, xs, vcat(Float64[length(ol_names), sv], Float64[_lrows(L) for L in Ls]), 2)[2]
+                x_cb = Float64[Float64(v) for v in xs]; o_cb = Vector{Float64}(undef, 2)
+                n_lots = Float64[_lrows(L) for L in Ls]
+                SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_cost_lots(x_cb, length(x_cb), Float64(length(ol_names)), Float64(sv),
+                                                                     n_lots, length(n_lots), o_cb, length(o_cb)))
+                cost_basis = o_cb[2]
                 tax_mode == "person" && (lots = _wd_lots(ol, report, sv))
             else
                 tax_mode == "person" && _warn(SimLev.chk_msg("b1.m_frac_4"))
@@ -1548,7 +1559,10 @@ function withdrawal_simulation(x, rule_pos = _MISSING; rule = _MISSING, start_va
                 inv = inv === nothing ? Float64[] : _dvec(inv)
                 start_gross = !isempty(inv) ? inv[1] : acc["worth"][1]
                 fl = acc["flows"]
-                cost_basis = _wd_rv(2, fl[2:end], [start_gross, sv], 2)[2]   # seit 1.7.0 im Kern (op 57 Art 2)
+                x_fl = Float64[Float64(v) for v in fl[2:end]]; o_cb = Vector{Float64}(undef, 2)
+                SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_cost_flows(x_fl, length(x_fl), Float64(start_gross), Float64(sv), o_cb,
+                                                                      length(o_cb)))
+                cost_basis = o_cb[2]   # seit 1.7.0 im Kern (ent_cost_flows)
             end
         end
         if tax_mode == "person" && has_lots
@@ -1571,8 +1585,14 @@ function withdrawal_simulation(x, rule_pos = _MISSING; rule = _MISSING, start_va
             tfs_all = Float64[r == "investment_fund" ? Float64(_get(a, "partial_exemption", 0.0)) : 0.0 for (a, r) in zip(hold, reg)]
             tfs = tfs_all[fs]
             fs_names = hold_n[fs]
-            # gleiche Teilfreistellung aller gehaltenen Fonds (seit 1.7.0 im Kern, op 57 Art 3)
-            if ab_missing && !mixed && !isempty(tfs) && all(fs) && _wd_rv(3, tfs, [1e-9], 2)[1] == 1
+            # gleiche Teilfreistellung aller gehaltenen Fonds (seit 1.7.0 im Kern, ent_all_equal)
+            gleich_tf = false
+            if ab_missing && !mixed && !isempty(tfs) && all(fs)
+                x_tf = Float64[Float64(v) for v in tfs]; o_eq = Vector{Float64}(undef, 2)
+                SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_all_equal(x_tf, length(x_tf), 1e-9, o_eq, length(o_eq)))
+                gleich_tf = o_eq[1] == 1
+            end
+            if gleich_tf
                 partial_exemption = tfs[1]
                 adopted["partial_exemption"] = partial_exemption
             elseif !mixed && !isempty(tfs) && any(abs.(tfs .- partial_exemption) .> 1e-9)
@@ -1591,7 +1611,9 @@ function withdrawal_simulation(x, rule_pos = _MISSING; rule = _MISSING, start_va
             ny_is_list && num1p(_get(ny_, "sparer_pauschbetrag_used")) && (spb_used1 = _f1(_get(ny_, "sparer_pauschbetrag_used")))
             spr = Float64[(s = _get(a, "spread"); _isnum(s) ? Float64(s) : NA) for a in hold]
             if sc_missing && !isempty(spr) && !any(isnan, spr)
-                eq = _wd_rv(3, spr, [1e-12], 2)   # seit 1.7.0 im Kern (op 57 Art 3): gleich, halber Spread
+                # seit 1.7.0 im Kern (ent_all_equal): gleich, halber Spread
+                x_sp = Float64[Float64(v) for v in spr]; eq = Vector{Float64}(undef, 2)
+                SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_all_equal(x_sp, length(x_sp), 1e-12, eq, length(eq)))
                 if eq[1] == 1
                     sale_cost = eq[2]
                     adopted["sale_cost"] = sale_cost
@@ -1604,7 +1626,9 @@ function withdrawal_simulation(x, rule_pos = _MISSING; rule = _MISSING, start_va
                 _warn(chk_msg("m.num1_4", join(hold_n[fee_set], ", ")))
             end
         end
-        _wd_rv(4, Float64[], [0.0, spb_used1], 2)[2] == 1 && (adopted["sparer_pauschbetrag_used_year1"] = spb_used1)
+        o_spb = Vector{Float64}(undef, 2)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_saver_allowance(0.0, Float64(spb_used1), o_spb, length(o_spb)))
+        o_spb[2] == 1 && (adopted["sparer_pauschbetrag_used_year1"] = spb_used1)
         if lots !== nothing
             adopted["lots"] = length(lots["n"])
         elseif !cb_given && tax_mode == "person"
@@ -1667,8 +1691,15 @@ function withdrawal_simulation(x, rule_pos = _MISSING; rule = _MISSING, start_va
         end
         (infl_is_mat ? !_e3_numarray(inflation) : !_num1(inflation)) &&
             SimLev.chk_stop("ut2.wd_inflation", "withdrawal_simulation")
-        # Inflation p. a. als Faktor je Periode (seit 1.7.0 im Kern, op 57 Art 5)
-        I = infl_is_mat ? _matro(inflation) : fill(_wd_rv(5, Float64[], [_f1(inflation), _wd_ppy(frequency)], 1)[1], size(R))
+        # Inflation p. a. als Faktor je Periode (seit 1.7.0 im Kern, ent_infl_period)
+        I = if infl_is_mat
+            _matro(inflation)
+        else
+            o_inf = Vector{Float64}(undef, 1)
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_infl_period(Float64(_f1(inflation)), Float64(_wd_ppy(frequency)), o_inf,
+                                                                   length(o_inf)))
+            fill(o_inf[1], size(R))
+        end
         x = RList("returns" => R, "inflation" => I, "cape" => nothing, "base_rate" => nothing, "frequency" => frequency,
                   "historical" => false, "start_dates" => nothing, "weights" => nothing, "source" => "matrix";
                   class = "withdrawal_paths")
@@ -1727,9 +1758,10 @@ function withdrawal_simulation(x, rule_pos = _MISSING; rule = _MISSING, start_va
         end
         push!(i_s, sv0[1]); push!(i_e, ev0[1]); push!(i_a, Float64(_f1(_get(e, "amount"))))
     end
-    # Einkommen je Planjahr (seit 1.7.0 im Kern, op 57 Art 6, ohne Umwandlung in Int wie R und Python): von start bis
+    # Einkommen je Planjahr (seit 1.7.0 im Kern, ent_income_year, ohne Umwandlung in Int wie R und Python): von start bis
     # end, nach dem Pfadende wirkt es nicht
-    inc = _wd_rv(6, vcat(i_s, i_e, i_a), [ny, length(i_s)], ny)
+    x_in = Float64[Float64(v) for v in vcat(i_s, i_e, i_a)]; inc = Vector{Float64}(undef, ny)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_income_year(x_in, length(x_in), Float64(ny), Float64(length(i_s)), inc, length(inc)))
     rp = _wd_param_vector(rule)
     kp = min(kp, Float64(size(R, 2)))
     # Tarifweg: zvE je Planjahr (nominal wie angegeben; income zählt nicht dazu) und Tarif wie in simulation()
@@ -1738,17 +1770,22 @@ function withdrawal_simulation(x, rule_pos = _MISSING; rule = _MISSING, start_va
         zve = _wd_zve(tax["income"]["taxable_income"], Int(ny), year1)
         tt = tax["income"]["tariff"] === nothing ? SimLev.tax_tariff() : tax["income"]["tariff"]
         ct = tax["church_tax"]
-        ck = _wd_rv(12, Float64[], [ct === nothing ? NaN : Float64(ct)], 1)[1]   # Kirchensteuer als Anteil (Kern)
+        o_ck = Vector{Float64}(undef, 1)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_church_share(ct === nothing ? NaN : Float64(ct), o_ck, length(o_ck)))
+        ck = o_ck[1]   # Kirchensteuer als Anteil (Kern)
         tariff_par = _wd_tariff_par(tt, ck, tax["guenstigerpruefung"])
     end
     t0 = time()
+    o_spb = Vector{Float64}(undef, 2)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_saver_allowance(Float64(sparer_pauschbetrag), Float64(spb_used1), o_spb,
+                                                               length(o_spb)))
     core = _wcore().wd_simulate(R, I, CAPE, BASE, ppy, _rule_code(rule["type"]), rp, timing == "start", start_value, inc,
                                 tax_mode == "person", Float64(tax_rate), Float64(partial_exemption) / 100, Float64(sparer_pauschbetrag),
                                 _istrue(vorabpauschale), Float64(sale_cost) / 100, Float64(cost_basis) / 100, Float64(loss_carryforward),
                                 kp > 0 || horizon !== nothing,
                                 lots === nothing ? Float64[] : lots["n"], lots === nothing ? Float64[] : lots["basis"],
                                 lots === nothing ? Float64[] : lots["vp"], lots === nothing ? Int[] : lots["group"],
-                                _wd_rv(4, Float64[], [Float64(sparer_pauschbetrag), spb_used1], 2)[1], horizon !== nothing,
+                                o_spb[1], horizon !== nothing,
                                 tariff_par, zve)
     # seit 1.6.5: withdrawal_max_rate braucht ab dem zweiten Suchschritt nur die Erfolge je Pfad und die Gewichte
     if _WD_FAST[]
@@ -1756,7 +1793,10 @@ function withdrawal_simulation(x, rule_pos = _MISSING; rule = _MISSING, start_va
         if horizon !== nothing
             H = min.(_draw_horizon(horizon, size(R, 2)), Int(ny))
             m = length(H)
-            succ = _wd_rv(7, vcat(core["depletion_period"], H), [ppy, m, 1], 4m)[m+1:2m] .== 1   # op 57 Art 7
+            x_dh = Float64[Float64(v) for v in vcat(core["depletion_period"], H)]; o_dh = Vector{Float64}(undef, 4m)
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_exhaust_year(x_dh, length(x_dh), Float64(ppy), Float64(m), 1.0, o_dh,
+                                                                    length(o_dh)))
+            succ = o_dh[m+1:2m] .== 1   # ent_exhaust_year
         end
         wf = _get(x, "weights")
         return RList("paths" => SimLev.RFrame("success" => succ),
@@ -1776,8 +1816,10 @@ function withdrawal_simulation(x, rule_pos = _MISSING; rule = _MISSING, start_va
           withdrawal_perfect_rate(_annual_real(RList("returns" => R, "inflation" => I, "frequency" => x["frequency"]))) : nothing
     pwr = pwr === nothing ? Union{Missing,Bool}[missing for _ in 1:ncol] :
           Float64[pwr[(i-1)%length(pwr)+1] for i in 1:ncol]
-    # Erschöpfungsjahr je Pfad (seit 1.7.0 im Kern, op 57 Art 7)
-    dep = _wd_rv(7, core["depletion_period"], [ppy, length(core["depletion_period"]), 0], length(core["depletion_period"]))
+    # Erschöpfungsjahr je Pfad (seit 1.7.0 im Kern, ent_exhaust_year)
+    x_dp = Float64[Float64(v) for v in core["depletion_period"]]; dep = Vector{Float64}(undef, length(core["depletion_period"]))
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_exhaust_year(x_dp, length(x_dp), Float64(ppy), Float64(length(core["depletion_period"])),
+                                                            0.0, dep, length(dep)))
     cols = Pair{String,Any}["success" => core["failed"] .== 0, "depletion_year" => dep,
             "terminal_real" => core["terminal_real"], "terminal_nominal" => core["terminal_nominal"],
             "first_withdrawal" => w0, "mean_spending" => mt["mean_spending"],
@@ -1795,7 +1837,9 @@ function withdrawal_simulation(x, rule_pos = _MISSING; rule = _MISSING, start_va
             H = min.(H, ny)
         end
         m = length(H)
-        dh = _wd_rv(7, vcat(core["depletion_period"], H), [ppy, m, 1], 4m)   # op 57 Art 7: Erfolg bis H, Jahr <= H
+        x_dh = Float64[Float64(v) for v in vcat(core["depletion_period"], H)]; dh = Vector{Float64}(undef, 4m)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_exhaust_year(x_dh, length(x_dh), Float64(ppy), Float64(m), 1.0, dh,
+                                                                length(dh)))   # ent_exhaust_year: Erfolg bis H, Jahr <= H
         paths["success_full"] = copy(paths["success"])
         paths["horizon"] = H
         paths["success"] = dh[m+1:2m] .== 1
@@ -1973,7 +2017,9 @@ function withdrawal_max_rate(x, rule_pos = _MISSING; rule = _MISSING, success = 
         return mk(upper, s_up)
     end
     while true
-        b = _wd_rv(8, [lower, upper], [tol], 2)   # seit 1.7.0 im Kern (op 57 Art 8): weiter, Mitte
+        # seit 1.7.0 im Kern (ent_bisect_step): weiter, Mitte
+        x_b = Float64[Float64(v) for v in [lower, upper]]; b = Vector{Float64}(undef, 2)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_bisect_step(x_b, length(x_b), Float64(tol), b, length(b)))
         b[1] == 0 && break
         mid = b[2]
         # seit 1.6.4: Ende, wenn die Mitte keine neue Zahl mehr ist (tol unter dem Abstand benachbarter
@@ -2005,16 +2051,30 @@ function _summary_wd(obj; probs = [0.05, 0.25, 0.5, 0.75, 0.95])
     nfy = _get(obj, "full_years", yrs)
     spm = _mat(obj["spending"])
     function pick(y)
-        j = H === nothing ? collect(1:size(spm, 2)) : findall(_wd_rv(9, H, [y], length(H)) .== 1)   # op 57 Art 9
+        j = if H === nothing
+            collect(1:size(spm, 2))
+        else
+            x_h = Float64[Float64(v) for v in H]; o_h = Vector{Float64}(undef, length(H))
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_horizon_from(x_h, length(x_h), Float64(y), o_h, length(o_h)))
+            findall(o_h .== 1)   # ent_horizon_from
+        end
         (y > nfy || isempty(j)) && return fill(NA, length(probs))
         return _wquantile(spm[y, j], w[j], probs)
     end
     succ = Bool.(p["success"])
-    # seit 1.7.0: Laufzeiten je Pfad (kleinste, größte; op 57 Art 11) und Konsumzeilen Jahr 1, 10, 20, ... bis zum
+    # seit 1.7.0: Laufzeiten je Pfad (kleinste, größte; ent_draw_stats) und Konsumzeilen Jahr 1, 10, 20, ... bis zum
     # letzten Jahr (bis 1.6.6 stets Jahr 1, 10, 20, 30)
-    hr = H === nothing ? nothing : _wd_rv(11, H, Float64[], 5)[4:5]
+    hr = if H === nothing
+        nothing
+    else
+        x_hr = Float64[Float64(v) for v in H]; o_hr = Vector{Float64}(undef, 5)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_draw_stats(x_hr, length(x_hr), o_hr, length(o_hr)))
+        o_hr[4:5]
+    end
     lastj = hr === nothing ? yrs : hr[2]
-    jz = _wd_rv(15, Float64[], [lastj], 13)                  # op 57 Art 15: Zahl, Jahre 1, 10, 20, ..., letztes
+    # ent_consumption_rows: Zahl, Jahre 1, 10, 20, ..., letztes
+    jz = Vector{Float64}(undef, 13)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_consumption_rows(Float64(lastj), jz, length(jz)))
     jahre = Int[Int(v) for v in jz[2:end][1:Int(jz[1])]]
     sby = NamedMat(permutedims(reduce(hcat, [pick(y) for y in jahre])); rownames = ["Jahr $y" for y in jahre])
     pwr = Float64[v === missing ? NA : Float64(v) for v in p["pwr"]]   # PWR ohne volle Jahre: missing wie R NA (bisher MethodError)
@@ -2022,7 +2082,8 @@ function _summary_wd(obj; probs = [0.05, 0.25, 0.5, 0.75, 0.95])
     swr = if all(isnan, pwr)
         NA
     elseif _istrue(obj["historical"])
-        o = _wd_rv(10, pwr, Float64[], 2)   # seit 1.7.0 im Kern (op 57 Art 10): min(na.rm = TRUE)
+        x_p = Float64[Float64(v) for v in pwr]; o = Vector{Float64}(undef, 2)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_min_narm(x_p, length(x_p), o, length(o)))   # seit 1.7.0 im Kern (ent_min_narm): min(na.rm = TRUE)
         o[2] == 1 && _warn("no non-missing arguments to min; returning Inf")
         o[1]
     else
@@ -2335,7 +2396,9 @@ function _print_horizon(io::IO, x)
     else
         d = _draw_horizon(x, 20000)
     end
-    k = _wd_rv(11, d, Float64[], 5)   # seit 1.7.0 im Kern (op 57 Art 11): Mittel, Median, 0,9-Quantil, Bereich
+    # seit 1.7.0 im Kern (ent_draw_stats): Mittel, Median, 0,9-Quantil, Bereich
+    x_d = Float64[Float64(v) for v in d]; k = Vector{Float64}(undef, 5)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ent_draw_stats(x_d, length(x_d), k, length(k)))
     print(io, _sp("Laufzeit der Entnahmephase (%s): Mittel %.1f Jahre, Median %g, 90 %%-Quantil %g, Bereich %g bis %g\n",
                   x["type"], k[1], k[2], k[3], k[4], k[5]))
 end

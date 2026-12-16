@@ -8,7 +8,7 @@ Diese Datei enthält:
   _seq_date_2nd()
   _r_num_str()
   _report_get()
-Hüllen im Modul simlev._ext: src/_ext_iba.cpp (research_vec).
+Hüllen im Modul simlev._ext: src/_ext_pla_research.cpp (Rechenarten des Bereichs).
 """
 from __future__ import annotations
 
@@ -26,8 +26,7 @@ from ._r.parallel import par_lapply as _par_lapply
 from ._stu_util import _laeufe_ausgeben, _lauf_sammeln
 from ._pla_param_search import _seq_by
 from ._gnu_util import _ext
-from . import _ext as _cext  # seit 1.7.0 (research_vec)
-from ._ueb_overfitting import _of_rv  # seit 1.7.0 (research_vec op 61)
+from . import _ext as _cext  # Bindungen der Rechenarten
 from ._r.rformat import r_format1  # seit 1.7.0 (cash_rate)
 from ._kon_backcast import _fill_locf
 from ._ipr_pruefen import chk_col_nofactor, chk_int1, chk_max, chk_msg, chk_num1, chk_scalar, chk_stop
@@ -40,10 +39,10 @@ from ._stu_sensitivity import _RFrame
 
 def _ls_summary(adv):
     """Kennzahlen von planning_lumpsum_vs_dca aus den Vorsprüngen (R ``.ls_summary``, seit 1.6.5 eigene Funktion;
-    seit 1.7.0 im Kern, research_vec op 40)."""
+    seit 1.7.0 im Kern, kon_ls_summary)."""
     adv = np.ascontiguousarray(np.asarray(adv, dtype=np.float64).ravel())
     o = np.empty(6)
-    _cext.research_vec(40, adv, np.array([float(adv.size), 1e-12]), o)
+    _cext.kon_ls_summary(adv, float(adv.size), 1e-12, o)
     if o[5] != 0:
         raise ValueError("missing value where TRUE/FALSE needed")
     return pd.Series({"win_rate": o[0], "mean_advantage": o[1], "median_advantage": o[2], "mlsa": o[3], "mlsd": o[4]},
@@ -251,8 +250,10 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
     # seit 1.6.5: ein Start zählt, wenn sein Fenster am letzten Datentag endet (ab max(d) + 1 gerechnet)
     last_ok = _seq_date_2nd(d.max() + np.timedelta64(1, "D"), "-" + _r_num_str(horizon) + " years")
     kcols = [c for c in cmod._strategy_columns(strategy) if c in data.columns]
-    o = _of_rv(13, np.concatenate([dn.astype(np.float64)] + [data[c].to_numpy(dtype=np.float64) for c in kcols]),
-               [float(d.size), float(len(kcols)), float(_days(np.atleast_1d(last_ok))[0])], 2 * d.size + 1)
+    o = np.empty(int(2 * d.size + 1))
+    x_sd = np.concatenate([dn.astype(np.float64)] + [data[c].to_numpy(dtype=np.float64) for c in kcols])
+    x_sd = np.ascontiguousarray(np.asarray(x_sd, dtype=np.float64).ravel())
+    _cext.pla_ls_start_dates(x_sd, float(d.size), float(len(kcols)), float(_days(np.atleast_1d(last_ok))[0]), o)
     m = int(o[0])
     starts = o[1:1 + m].astype(np.int64).astype("datetime64[D]")
     s0 = o[1 + d.size:1 + d.size + m].astype(np.int64).astype("datetime64[D]")
@@ -289,7 +290,10 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
         k = np.searchsorted(dn, _days(np.atleast_1d(dates)), side="right")
         return cache[a][k - 1]
 
-    rate_m = float(_of_rv(10, [float(amount), float(months)], [0.0], 1)[0])   # amount / months im Kern (op 61 Art 10)
+    o_rm = np.empty(1)
+    x_rm = np.ascontiguousarray(np.asarray([float(amount), float(months)], dtype=np.float64).ravel())
+    _cext.pla_ratio(x_rm, 0.0, o_rm)
+    rate_m = float(o_rm[0])   # amount / months im Kern (pla_ratio)
 
     def run(ss):
         s, s1 = ss
@@ -303,12 +307,14 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
         # seit 1.7.0: kostet die Liquidation nichts, liquidiert das DCA-Depot nicht schon am Ende der Einstiegsphase
         dca = simulation(wd, strategy, start_value=rate_m, dca=dp, **dargs)
         if cash_rate != 0:
-            # seit 1.7.0: Zinsen des noch nicht gezahlten Betrags (Kern op 61 Art 12), mit der letzten Rate angelegt
+            # seit 1.7.0: Zinsen des noch nicht gezahlten Betrags (Kern pla_ls_open_interest), mit der letzten Rate angelegt
             dts = np.asarray(dca["dates"]).astype("datetime64[D]")
-            dp["extra"] = float(_of_rv(12, np.concatenate([[float(amount), rate_m],
-                                                           np.asarray(dca["invested"], dtype=np.float64),
-                                                           _days(dts).astype(np.float64)]),
-                                       [float(dts.size), float(cash_rate), float(months)], 1)[0])
+            o_ex = np.empty(1)
+            x_ex = np.concatenate([[float(amount), rate_m], np.asarray(dca["invested"], dtype=np.float64),
+                                   _days(dts).astype(np.float64)])
+            x_ex = np.ascontiguousarray(np.asarray(x_ex, dtype=np.float64).ravel())
+            _cext.pla_ls_open_interest(x_ex, float(dts.size), float(cash_rate), float(months), o_ex)
+            dp["extra"] = float(o_ex[0])
             dca = simulation(wd, strategy, start_value=rate_m, dca=dp, **dargs)
         ix = result_index(ls)
         # Fonds-Wrapper: Kurs = Anteilswert im Fenster der Einmalanlage (wie in simulation() aus den inneren Spalten)
@@ -329,7 +335,7 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
         dw = np.asarray(dca["worth"], dtype=np.float64)
         nd = dw.size
         ddates = np.asarray(dca["dates"])
-        # seit 1.7.0 im Kern (research_vec op 61 Art 9): Stückzahlen der Einmalanlage ab Zeile k konstant, dann hält
+        # seit 1.7.0 im Kern (pla_ls_dca_end): Stückzahlen der Einmalanlage ab Zeile k konstant, dann hält
         # das DCA-Depot seine Stückzahlen (Summe über die Anlagen), sonst letzter DCA-Wert mal Indexentwicklung
         xs = [np.concatenate([np.asarray(_report_get(ls["report"], a, "worth"), dtype=np.float64)[rows],
                               np.asarray(px(a, ixd[rows], navs), dtype=np.float64)]) for a in assets]
@@ -339,8 +345,10 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
         xs.append(np.array([dw[-1], ixv[-1], ixv[k]], dtype=np.float64))
         # seit 1.7.0: Liquidation mit Kosten (nicht frei) stets über die Näherung (die Stückzahlen der Einmalanlage
         # zeigen die Kosten am Horizont nicht; der Sparplan-Lauf liquidiert nicht)
-        o = _of_rv(9, np.concatenate(xs), [float(len(assets)), float(rows.size),
-                                           1.0 if (sim_args.get("liquidate") is True and not liq_frei) else 0.0], 2)
+        o = np.empty(2)
+        x_xs = np.ascontiguousarray(np.asarray(np.concatenate(xs), dtype=np.float64).ravel())
+        _cext.pla_ls_dca_end(x_xs, float(len(assets)), float(rows.size),
+                             1.0 if (sim_args.get("liquidate") is True and not liq_frei) else 0.0, o)
         return (float(np.asarray(ls["worth"], dtype=np.float64)[-1]), float(o[1]), bool(o[0] == 1))
     # seit 1.7.0: Hinweise und Warnungen der Läufe gesammelt, jeder Text einmal mit Anzahl (bis 1.6.6 verworfen)
     res = list(_par_lapply(list(zip(starts, s0)), lambda s: _lauf_sammeln(run, s), cores))
@@ -349,7 +357,9 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
     lump = np.array([r[0] for r in res], dtype=np.float64)
     dcav = np.array([r[1] for r in res], dtype=np.float64)
     exact = np.array([r[2] for r in res], dtype=bool)
-    adv = _of_rv(10, np.concatenate([lump, dcav]), [1.0], lump.size)   # lump / dcav - 1 im Kern (op 61 Art 10)
+    adv = np.empty(int(lump.size))
+    x_adv = np.ascontiguousarray(np.asarray(np.concatenate([lump, dcav]), dtype=np.float64).ravel())
+    _cext.pla_ratio(x_adv, 1.0, adv)   # lump / dcav - 1 im Kern (pla_ratio)
     tab = SimLevLumpSum({"start": starts, "lump_sum": lump, "dca": dcav, "advantage": adv, "exact": exact})
     # seit 1.6.5: Fast-Gleichstand |advantage| <= 1e-12 (Regel _near_eq) weder vorn noch
     # hinten

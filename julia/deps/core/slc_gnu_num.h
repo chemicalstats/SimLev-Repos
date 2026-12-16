@@ -3,7 +3,8 @@
  * Zweck:      Eine Stelle für kleine Formeln, die bis 1.6.6 jede Sprache (R r/R/pz_sim.R und ent_sensitivity.R, Python
  *             simlev/_kon_util.py und _stu_sensitivity.py, Julia por_util.jl und sensitivity.jl) und mehrere Kerne
  *             (slk_sim_evaluate.h, slc_abh_cop.cpp, slc_abh_tcop.cpp, slk_por_research.h) je für sich rechneten. Die
- *             Sprachen rufen sie über research_vec (op 11 und 39, core/slk_iba_verteiler.h); Kerne binden diese
+ *             Sprachen rufen sie über die Rechenarten ind_sa_lrv, gnu_pow1m, gnu_cagr_q, gnu_log1mr2, gnu_geo_ret,
+ *             gnu_geo_ann und gnu_near_eq (op 11 und 39); Kerne binden diese
  *             Kopfdatei ein. Alle Funktionen static inline, ohne Speicher aus dem Kern (Arbeitsfelder vom
  *             Aufrufer), eigener SimLev-Code, Regeln von SimLev 1.6.6.
  * Formeln:    sl_cagr_q(q, T)      q^(1/T) - 1 als expm1(log(q) / T) (q >= 0, T endlich und != 0), sonst R's ^;
@@ -26,11 +27,11 @@
  *             sl_num_cvar_hist(n, r, alpha, w, *code)  .cvar_hist: tail_mean von -r zu 1 - alpha; w: 2 n Plätze;
  *             sl_num_cdar_hist(n, r, alpha, w, *code)  .cdar_hist: D = (cummax(C) - C)[-1] mit C = c(0, cumsum(r))
  *                                  (sl_r_cumsum kompensiert, sl_r_cummax), tail_mean von D zu 1 - alpha; w: 3 n + 2
- *                                  Plätze (Portfolio-Kennzahlen, CPCV; research_vec ops 26–28, 30, 41).
+ *                                  Plätze (Portfolio-Kennzahlen, CPCV; por_cvar_hist, por_cdar_hist, por_opt_summary, por_cpcv_metrics, por_cpcv_summary).
  * Schwelle:   SL_SD_FLACH (1e-10 je Periode): Standardabweichung, bis zu der eine Reihe als „ohne Schwankung“ gilt
  *             (Sharpe- und Sortino-Kennzahl, .of_drop_flat, Volatilität in .opt_summary; seit 1.7.0 alle
  *             Sharpe-Funktionen und die eine Prüfung sl_num_flach / sl_num_flach_kurse für Reihen ohne Schwankung:
- *             research_vec op 66, Meldung k.flach in core/meldungen.tsv).
+ *             ind_flach, Meldung k.flach in core/meldungen.tsv).
  * Auswertung (seit 1.7.0 eine Stelle für simulation() (core/slk_sim_evaluate.h) und result_analysis()
  *             (core/slc_aus_da.cpp); bis 1.6.6 rechnete jede der beiden Auswertungen sie für sich):
  *             sl_num_sd_eff(n, x, sd)   Streuung im Rundungsrauschen gilt als 0: sd <= 16 sqrt(n) eps (1 + max|x|) -> 0,
@@ -58,7 +59,7 @@
 #include <math.h>
 #include <stdint.h>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
 #include "slc_gkx_internal.h"
 #include "slk_gnu_la.h"
 #include "slc_gel_rbase.h"

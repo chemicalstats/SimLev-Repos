@@ -3,6 +3,7 @@
  * für Ausdruck.
  */
 #include "slc_abh_scen.h"
+#include "slc_gsp_special.h"
 #include "slc_gnu_scen.h"
 #include "slc_abh_dep.h"
 #include "slc_gkx_internal.h"

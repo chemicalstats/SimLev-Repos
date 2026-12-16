@@ -543,7 +543,10 @@ function tax_tariff_compare(x, y; income = [20000, 50000, 100000])
     tx = _tariff_arg(x, "x"); ty = _tariff_arg(y, "y")
     inc = _tt_chk_income(income, "tax_tariff_compare")
     ex = _tariff_examples(tx, inc); ey = _tariff_examples(ty, inc)
-    tab = RFrame("income" => ex.income, "tax_1" => ex.tax, "tax_2" => ey.tax, "tax_diff" => SimLev.Signals._tsp_rv(5, vcat(ex.tax, ey.tax), Float64[length(inc)], length(inc)),
+    xd = Float64[Float64(v) for v in vcat(ex.tax, ey.tax)]   # Differenz im Kern (sim_tariff_diff)
+    tdiff = Vector{Float64}(undef, length(inc))
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_sim_tariff_diff(xd, length(xd), Float64(length(inc)), tdiff, length(tdiff)))
+    tab = RFrame("income" => ex.income, "tax_1" => ex.tax, "tax_2" => ey.tax, "tax_diff" => tdiff,
                  "soli_1" => ex.soli, "soli_2" => ey.soli, "avg_rate_1" => ex.avg_rate, "avg_rate_2" => ey.avg_rate,
                  "marginal_rate_1" => ex.marginal_rate, "marginal_rate_2" => ey.marginal_rate)
     return RList("x" => tx, "y" => ty, "table" => tab; class = ["SimLevTaxTariffCompare"])

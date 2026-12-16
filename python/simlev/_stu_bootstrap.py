@@ -30,7 +30,7 @@ from ._ipr_pruefen import _e5_choice
 from ._gnu_data_prep import _to_date
 from ._ipr_pruefen import chk_date1, chk_int1, chk_msg, chk_name1, chk_nofactor, chk_scalar, chk_stop, chk_choice
 from ._gnu_util import _stats
-from ._gnu_signals_core import research_vec as _rv   # seit 1.7.0: Hilfsrechnungen im Kern (ops 31–34, 42)
+from . import _ext as _cext
 from ._gnu_util import _fmt1
 from ._ueb_util import _is_strategy
 from ._gnu_util import _message
@@ -111,10 +111,12 @@ def bootstrap_study_metrics(res):
             return np.concatenate(vals) if vals else np.zeros(0)
         return np.asarray(v, dtype=np.float64).ravel()
 
-    # seit 1.7.0 im Kern (research_vec op 56 Art 3): Quantile der Drawdowns, Käufe plus Verkäufe
+    # seit 1.7.0 im Kern (stu_study_dq): Quantile der Drawdowns, Käufe plus Verkäufe
     dd = np.asarray(_res_get(res, "drawdowns"), dtype=np.float64).ravel()
     b, sl = flach(_res_get(res, "buys")), flach(_res_get(res, "sells"))
-    dq = _rv(56, np.concatenate([dd, b, sl]), [3, dd.size, b.size, sl.size], 4)
+    dq = np.empty(4)
+    x_study_dq = np.ascontiguousarray(np.asarray(np.concatenate([dd, b, sl]), dtype=np.float64).ravel())
+    _cext.stu_study_dq(x_study_dq, float(dd.size), float(b.size), float(sl.size), dq)
     if dq[3] != 0:   # NA/NaN: Fehler von quantile wie bisher
         _quantile7(dd, [0.5, 0.9])
 
@@ -688,9 +690,12 @@ def bootstrap_study(data, config, method="stationary", n=1000, strategies=None, 
     day_sim = np.asarray(_rel_dates(dsim), dtype=np.float64)
 
     def aux_level_of(P, a):
-        if a in rate_aux:   # seit 1.7.0 im Kern (research_vec op 56 Art 4)
+        if a in rate_aux:   # seit 1.7.0 im Kern (stu_rate_level)
             v = np.asarray(P[a].to_numpy(), dtype=np.float64)[sim_rows[1:] - 1]
-            return _rv(56, np.concatenate([v, day_sim]), [4, len(v)], len(v) + 1)
+            o_rl = np.empty(int(len(v) + 1))
+            x_rate_level = np.ascontiguousarray(np.asarray(np.concatenate([v, day_sim]), dtype=np.float64).ravel())
+            _cext.stu_rate_level(x_rate_level, float(len(v)), o_rl)
+            return o_rl
         if _aux_type_of(at, a) == "level":
             return P[a].to_numpy()[sim_rows - 1]
         return P.attrs["aux_level"][a].to_numpy()[sim_rows - 1]

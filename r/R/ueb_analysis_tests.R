@@ -12,7 +12,8 @@
 # Diese Datei enthaelt:
 #   .ret_from()
 #   print.SimLevRealityCheck()
-# .Call-Huellen: src/b_ueb.cpp (C_reality_check, C_sharpe_boot, C_sharpe_delta), registriert in src/init.cpp;
+# .Call-Huellen: src/b_ueb.cpp (C_reality_check, C_sharpe_boot, C_sharpe_delta); src/b_ueb_research.cpp
+#   (C_ueb_ppy_dates, C_ueb_ratio_m1, C_ueb_sharpe_min_track), registriert in src/init.cpp;
 #   Rechnung in slc_gkx_ctx.cpp, slk_ueb_research.h (Kopien von core/).
 # =============================================================================
 
@@ -25,7 +26,8 @@
   if (!is.null(inflation)) s <- .da_deflate(s, inflation)
   if (frequency == "day") { keep <- c(TRUE, !s$filled[-1]); d <- s$date[keep]; v <- s$value[keep] }
   else { e <- .period_last(s$date, frequency); d <- s$date[e]; v <- s$value[e] }   # seit 1.7.0 im Kern
-  list(r = .da_rv(9, v, NULL, max(length(v) - 1L, 0L)), date = d[-1], lvl = v, ldate = d)   # Quotient - 1 (op 59 Art 9)
+  list(r = .Call(C_ueb_ratio_m1, as.double(v), max(length(v) - 1L, 0L)), date = d[-1], lvl = v,
+       ldate = d)   # Quotient - 1 (ueb_ratio_m1)
 }
 
 #' Test auf gleiche Sharpe Ratios
@@ -217,7 +219,8 @@ sharpe_test <- function(x, y, frequency = c("week", "day", "month"), method = c(
     nskip <- length(setdiff(la, cl)) + length(setdiff(lb, cl))
     if (nskip > 0L) message(chk_msg("b2.st_luecke", "sharpe_test", nskip))
     va <- a$lvl[match(cl, la)]; vb <- b$lvl[match(cl, lb)]; m <- length(cl)
-    ra <- .da_rv(9, va, NULL, max(m - 1L, 0L)); rb <- .da_rv(9, vb, NULL, max(m - 1L, 0L))   # seit 1.7.0 im Kern
+    ra <- .Call(C_ueb_ratio_m1, as.double(va), max(m - 1L, 0L))                             # seit 1.7.0 im Kern
+    rb <- .Call(C_ueb_ratio_m1, as.double(vb), max(m - 1L, 0L))
     common <- cl[-1]
     # seit 1.7.0: ppy aus den gemeinsamen Enddaten im Kern (sl_kal_ppy, Regel 0 = (Zahl - 1) / Spanne in Jahren); ohne
     # gemeinsame Enddaten die Rohwarnungen von range() wie bis 1.6.6
@@ -523,10 +526,11 @@ sharpe_min_track_record <- function(x, target = 0, prob = 0.95, frequency = c("w
   # (bis 1.6.3 R "missing value where TRUE/FALSE needed" bzw. NaN, Python und Julia "nicht ausreichend")
   # (seit 1.7.0 prueft der Kern die Schwankung: Merker in o[1])
   if (length(r) < 2L) chk_stop("renditen_entartet", "sharpe_min_track_record")
-  # (length(r) - 1) / Spanne der Daten in Jahren seit 1.7.0 im Kern (research_vec op 60 Art 2)
-  ppy <- ppy %||% (if (!is.null(a$date)) .oa_rv(2, a$date, length(r), 1L) else switch(frequency, day = 252, week = 52, month = 12))
-  # seit 1.7.0 im Kern (research_vec op 15): Momente, Mindestlaenge 1 + (1 - g3 sr + (g4 - 1)/4 sr^2) (z / (sr - sr0))^2
-  o <- .research_vec(15L, r, c(target, prob, ppy, 1), 7L)                # seit 1.7.0 Schwelle 1e-10 (regel 1)
+  # (length(r) - 1) / Spanne der Daten in Jahren seit 1.7.0 im Kern (ueb_ppy_dates)
+  ppy <- ppy %||% (if (!is.null(a$date)) .Call(C_ueb_ppy_dates, as.double(a$date), length(r), 1L)
+                   else switch(frequency, day = 252, week = 52, month = 12))
+  # seit 1.7.0 im Kern (ueb_sharpe_min_track): Momente, Mindestlaenge 1 + (1 - g3 sr + (g4 - 1)/4 sr^2) (z / (sr - sr0))^2
+  o <- .Call(C_ueb_sharpe_min_track, as.numeric(r), target, prob, ppy, 1, 7L)   # seit 1.7.0 Schwelle 1e-10 (regel 1)
   if (o[1L] == 1) chk_stop("renditen_entartet", "sharpe_min_track_record")
   c(sharpe = o[2L], periods = o[3L], needed_periods = o[4L], needed_years = o[5L], available_years = o[6L],
     sufficient = o[7L])

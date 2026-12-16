@@ -172,8 +172,10 @@ function planning_goal(returns, start_value, goal, horizon; contributions = 0, n
     # seit 1.7.0 mit den Zahlungen: folgt einer Einzahlung später eine Entnahme, reicht das Raster bis 20 max(goal,
     # start, Summe der Entnahmen) und über ihm gilt der Wert am oberen Rand (bis 1.6.6 1); letzter Wert: 1 = weniger
     # als 100 Szenariozeilen
-    gg = SimLev.SignalsCore.research_vec(46, vcat(vec(Matrix{Float64}(R)), cf), Float64[S, K, start_value, goal, ngr, 0, horizon],
-                                         3 + ngr + 2 + K + 1)
+    x_gg = Vector{Float64}(vcat(vec(Matrix{Float64}(R)), cf)); gg = Vector{Float64}(undef, 3 + ngr + 2 + K + 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_pla_goal_grid(x_gg, length(x_gg), Float64(S), Float64(K), Float64(start_value),
+                                                         Float64(goal), Float64(ngr), 0.0, Float64(horizon), gg,
+                                                         length(gg)))
     wmin = gg[1]; wmax = gg[2]; ng = Int(gg[3])
     grid = gg[3 .+ (1:ng)]
     risk_rank = gg[3 + ngr + 2 .+ (1:K)]
@@ -225,12 +227,14 @@ function _print_goalplan(io::IO, x)
 end
 
 """
-Gezeichnete Gitterwerte (seit 1.7.0, im Kern research_vec op 55 Art 13): von min(goal / 20, start_value / 2) bis
+Gezeichnete Gitterwerte (seit 1.7.0, im Kern pla_goal_keep): von min(goal / 20, start_value / 2) bis
 max(3 goal, 2 start_value), bei goal <= 0 am Startwert (start_value / 20 bis 3 start_value); nur Werte > 0; ohne Wert
 im Ausschnitt alle > 0.
 """
 function _goal_keep(g, goal, start_value)
-    o = SimLev.SignalsCore.research_vec(55, Float64.(g), Float64[13, length(g), goal, start_value], length(g))   # im Kern
+    x_g = Vector{Float64}(Float64.(g)); o = Vector{Float64}(undef, length(g))
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_pla_goal_keep(x_g, length(x_g), Float64(length(g)), Float64(goal), Float64(start_value),
+                                                         o, length(o)))   # im Kern
     return findall(==(1), o)
 end
 

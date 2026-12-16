@@ -28,14 +28,14 @@ Ein Bereich benutzt nur Bereiche derselben oder einer inneren Stufe. Die Stufe j
 FOLGE: IHO, GKX -1; GEL, GPA, GNU, GFE, GSP, GLA, GOP, GKA, GRE, GZU, GFM 0; GMO, GRX 0,5; KON, IDX, IND 1; SIM 2;
 AUS 3; Fachbereiche 4; Infrastruktur IPR, IAU, ILS, IGE, IBA, IRN, PRN 5). Bereich einer Einheit: Spalte bereich in
 einheiten.tsv, sonst der des Dateirests, sonst der Bau-Tabelle core/dateien.tsv (ein Bereich), sonst der Dateiname
-(slc_<ber>_, b_<ber>, _ext_<ber>, <ber>_ …; so auch die Verteilerrümpfe in slk_iba_verteiler.h: IBA). Kanten: die
+(slc_<ber>_, b_<ber>, _ext_<ber>, <ber>_ …). Kanten: die
 Karte dieses Werkzeugs (Arten c, call, ext, ccall, r, py, jl, bezug) und zusätzlich include (C/C++ #include; Kopien
 in r/src, python/src/core gelten als die Datei in core/), kontext (Kopf nutzt einen Namen, den erst eine einbindende
 Datei mitbringt; Name mit _, Großbuchstabe oder Ziffer, nicht lokal deklariert), einbettung (Kopf übersetzt nur hinter
 der einbindenden Datei; nicht, wenn nur der Wirtsrahmen IHO/GKX fehlt), import (Python from/import, Ziel die
-definierende Einheit), include, using, import (Julia), verteiler (Hüllen-Einheit ruft research_vec mit fester op ->
-Rumpf des Zweigs, Bereich je Zweig); using/import ..SimLev ohne Namensliste zählt nicht (Namensraum; die Aufrufe
-SimLev.f sind Kanten). Befunde: stufe (innere zu äußerer Stufe, keine Ausnahme), bereich_unbekannt; ohne_bereich (ein
+definierende Einheit), include, using, import (Julia); using/import ..SimLev ohne Namensliste zählt nicht (Namensraum;
+die Aufrufe SimLev.f sind Kanten). Jede Rechenart hat ihre eigene Bindung je Sprache: die Kante Hülle -> Bindung ->
+Kernfunktion ergibt sich aus den Arten call, ext, ccall und c. Befunde: stufe (innere zu äußerer Stufe, keine Ausnahme), bereich_unbekannt; ohne_bereich (ein
 Ende ohne Bereich), mehrdeutig (gegen die Richtung, aber mehrere gleichnamige Kandidaten) und erlaubt (Ausnahme) nur
 in --aus. Ausnahmen: stufenrichtung_erlaubt.tsv
 (quelle_bereich, ziel_bereich, muster, grund; fnmatch, muster gegen "<datei>:<name> -> <datei>:<name>").
@@ -878,17 +878,6 @@ def stufen_jl(repo, jl_dateien, jl_einheiten):
     return aus
 
 
-def stufen_verteiler(repo):
-    """Zweige des Verteilers research_vec (core/slk_iba_verteiler.h): op -> Rumpf (simlev::rv_op_<n>)."""
-    p = os.path.join(repo, "core", "slk_iba_verteiler.h")
-    if not os.path.exists(p): return {}
-    s = ohne_kommentare(open(p, encoding="utf-8").read(), "c"); zw = {}
-    k = s.find("static bool research_vec(")
-    for m in re.finditer(r"((?:case\s+\d+\s*:\s*)+)return\s+(rv_op_\d+)\s*\(", s[k:] if k >= 0 else ""):
-        for op in re.findall(r"\d+", m.group(1)): zw[int(op)] = "simlev::" + m.group(2)
-    return zw
-
-
 def stufen_kanten(a):
     """Kanten der Stufenprüfung: (roh, ende, stufe, bekannt, erlaubt); roh: (von_datei, von_name, nach_datei, nach_name,
     art) -> kandidaten, auch innerhalb eines Bereichs; ende(datei, name) -> (bereich, schicht)."""
@@ -943,24 +932,14 @@ def stufen_kanten(a):
     jl_e = [z for z in alle if z["datei"].endswith(".jl") and z["art"] in ("rumpf", "konstante")]
     for vd, zl, nd, nn, art in stufen_jl(a.repo, {d for d in dateien if d.endswith(".jl")}, jl_e):
         roh.setdefault((vd, einheit_an(vd, zl), nd, nn or REST, art), "1")
-    # Verteiler: Aufruf von research_vec mit fester op in einer Hüllen-Einheit -> Rumpf des Zweigs (Bereich je Zweig)
-    zw = stufen_verteiler(a.repo); kern_datei = {z["name"]: z["datei"] for z in alle if z["art"] == "rumpf" and sprache(z["datei"]) == "c"}
-    texte = {}
-    for z in alle:
-        if z["art"] != "rumpf" or z["schicht"] != "H": continue
-        d = z["datei"]
-        if d not in texte: texte[d] = ohne_kommentare(open(os.path.join(a.repo, d), encoding="utf-8").read(), sprache(d)).split("\n")
-        t = "\n".join(texte[d][int(z["anfang"]) - 1:int(z["ende"])])
-        for op in sorted({int(x) for x in re.findall(r"research_vec\s*\(\s*(\d+)", t)}):
-            n = zw.get(op)
-            if n and n in kern_datei: roh.setdefault((d, z["name"], kern_datei[n], n, "verteiler"), "1")
     return roh, ende, stufe, bekannt, erlaubt
 
 
 def stufen(a):
     """--stufen: alle Kanten zwischen Bereichen (Aufrufe und Bezüge aller Sprachen aus der Karte, C/C++-Einbindungen,
-    Python-Importe, Julia include/using/import, Verteilerzweige von research_vec) mit Bereich, Stufe und Schicht beider
+    Python-Importe, Julia include/using/import) mit Bereich, Stufe und Schicht beider
     Enden; Befund, wenn die Kante von einer inneren zu einer äußeren Stufe zeigt und keine Ausnahme sie erlaubt.
+    Julia: include-Zeilen eines Modulrahmens laden nur und zählen nicht als Benutzung (Befund "laden").
     Schreibt nur --aus, --verstoesse und --paare; Ende 1 nur mit --check bei Befunden."""
     roh, ende, stufe, bekannt, erlaubt = stufen_kanten(a)
     # Zeilen zwischen verschiedenen Bereichen
@@ -974,6 +953,8 @@ def stufen(a):
         befund = grund = ""
         if not qb or not zb: befund = "ohne_bereich"
         elif qst is None or zst is None: befund = "bereich_unbekannt"
+        elif qst < zst and art == "include" and vd.endswith(".jl"):
+            befund, grund = "laden", "include eines Modulrahmens lädt die Datei, benutzt sie nicht"
         elif qst < zst:
             ort = f"{vd}:{vn} -> {nd}:{nn}"
             e = next((r for r in erlaubt if fnmatch.fnmatch(qb, r["quelle_bereich"]) and fnmatch.fnmatch(zb, r["ziel_bereich"])

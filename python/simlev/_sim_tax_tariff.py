@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from . import _ext as _cext
 from ._r.rformat import r_format1, r_signif, r_sprintf
 from ._r.rlist import RList, _PrintFormat
 from ._r.rnum import NA_REAL
@@ -748,9 +749,11 @@ def tax_tariff_compare(x, y, *, income=(20000, 50000, 100000)) -> SimLevTaxTarif
     ex = _tariff_examples(tx, inc)
     ey = _tariff_examples(ty, inc)
     f64 = lambda v: np.asarray(v, dtype=np.float64)   # noqa: E731
-    from ._ind_signals import _tsp_rv   # seit 1.7.0 Differenz im Kern (research_vec op 62 Art 5)
+    td = np.empty(len(inc))   # seit 1.7.0 Differenz im Kern (sim_tariff_diff)
+    _cext.sim_tariff_diff(np.ascontiguousarray(np.concatenate([f64(ex["tax"]), f64(ey["tax"])]), dtype=np.float64),
+                         float(len(inc)), td)
     tab = pd.DataFrame({"income": f64(ex["income"]), "tax_1": f64(ex["tax"]), "tax_2": f64(ey["tax"]),
-                        "tax_diff": _tsp_rv(5, np.concatenate([f64(ex["tax"]), f64(ey["tax"])]), [len(inc)], len(inc)),
+                        "tax_diff": td,
                         "soli_1": f64(ex["soli"]), "soli_2": f64(ey["soli"]), "avg_rate_1": f64(ex["avg_rate"]),
                         "avg_rate_2": f64(ey["avg_rate"]), "marginal_rate_1": f64(ex["marginal_rate"]),
                         "marginal_rate_2": f64(ey["marginal_rate"])})

@@ -10,14 +10,14 @@
 #   .sl_corcov()
 #   .sl_st_rank()
 #   .sl_st_warn()
-# .Call-Huellen: src/b_gnu.cpp (C_sl_r_corcov), registriert in src/init.cpp; Rechnung in slc_gnu_rbase.h,
-#   slc_gnu_rbase_cov.cpp (Kopien von core/).
+# .Call-Huellen: src/b_gnu.cpp (C_sl_r_corcov, C_gnu_rank_cols, C_gnu_cor_sym), registriert in src/init.cpp;
+#   Rechnung in slc_gnu_rbase.h, slc_gnu_rbase_cov.cpp und slk_gnu_research.h (Kopien von core/).
 
 
-# untere Haelfte der paarweisen Rangkorrelation spiegeln wie r + t(r) - diag(diag(r)) (seit 1.7.0 im Kern, research_vec
-# op 63 Art 10); bei einer Spalte ohne passenden Wert der alte Ausdruck nur fuer den Fehler von diag()
+# untere Haelfte der paarweisen Rangkorrelation spiegeln wie r + t(r) - diag(diag(r)) (seit 1.7.0 im Kern, gnu_cor_sym);
+# bei einer Spalte ohne passenden Wert der alte Ausdruck nur fuer den Fehler von diag()
 .sl_cor_sym <- function(r) {
-  s <- .bcs_rv(10, r, nrow(r), length(r) + 1L)
+  s <- .Call(C_gnu_cor_sym, as.numeric(r), nrow(r), length(r) + 1L)
   if (s[1L] != 0) return(r + t(r) - diag(diag(r)))
   r[] <- s[-1L]
   r
@@ -135,18 +135,18 @@
   r[[1L]]
 }
 
-# Rangtransformation wie in cor/cov: je Spalte rank(na.last = "keep") (seit 1.7.0 im Kern, research_vec op 63 Art 9;
+# Rangtransformation wie in cor/cov: je Spalte rank(na.last = "keep") (seit 1.7.0 im Kern, gnu_rank_cols;
 # Namen wie apply bzw. rank)
 .sl_st_rank <- function(u) {
   if (length(u) == 0L) u
   else if (is.matrix(u)) {
     if (nrow(u) > 1L) {
-      r <- matrix(.bcs_rv(9, u, dim(u)), nrow(u))
+      r <- matrix(.Call(C_gnu_rank_cols, as.numeric(u), nrow(u), ncol(u), length(u)), nrow(u))
       dimnames(r) <- dimnames(u)
       r
     } else row(u)
   } else {
-    r <- .bcs_rv(9, u, c(length(u), 1L))
+    r <- .Call(C_gnu_rank_cols, as.numeric(u), length(u), 1L, length(u))
     names(r) <- names(u)
     r
   }

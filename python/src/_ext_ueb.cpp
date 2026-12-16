@@ -1,8 +1,7 @@
 /* python/src/_ext_ueb.cpp -- Hüllen des Bereichs UEB im Modul simlev._ext (Methodentabelle simlev_ext_ueb_methods am Ende, zusammengeführt in _ext.cpp). */
 
 #include "_ext_common.h"
-/* slk_por_research.h mit allen Research-Koepfen: die hier nicht gerufenen statischen Kerne und die Bausteine des
- * Verteilers research_vec (slk_iba_verteiler.h, nur in _ext_iba.cpp) bleiben ungenutzt (ohne Warnung) */
+/* slk_por_research.h mit allen Research-Koepfen: die hier nicht gerufenen statischen Kerne bleiben ungenutzt (ohne Warnung) */
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -166,7 +165,7 @@ PyObject* r_pbo_cscv(PyObject*, PyObject* args) {
 // ---------------------------------------------------------------------------
 // Seit 1.7.0: sharpe_test, overfit_reality_check und der Bootstrap von tail_regression. Zufallszustand als schreibbarer
 // Puffer von 32 Byte (wie _ext_boo.cpp): Rechnung auf einer Kopie, Rueckschreiben nur bei Erfolg. Mit GIL
-// (Abbruchpruefung je Wiederholung). Warnungen des Kontexts wie research_vec.
+// (Abbruchpruefung je Wiederholung). Warnungen des Kontexts nach der Rechnung (py_warn).
 // ---------------------------------------------------------------------------
 
 struct State {

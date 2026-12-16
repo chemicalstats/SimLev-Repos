@@ -124,9 +124,12 @@ def series_shift_return(data, columns, target, *, type=("returns", "prices"), pp
             tg.setdefault(k, float(v))
     n = len(data)
     dd = _to_date_days(data["date"], "series_shift_return: data$date") if "date" in names else None
-    # seit 1.7.0 order() im Kern (research_vec op 58 Art 12; 1-basiert)
-    from ._ind_dependence import _dep_rv
-    o = _dep_rv(12, dd, [], n) if dd is not None else np.arange(1, n + 1)
+    # seit 1.7.0 order() im Kern (kon_order_stable; 1-basiert)
+    if dd is not None:
+        o = np.empty(int(n))
+        _cx.kon_order_stable(np.ascontiguousarray(np.asarray(dd, dtype=np.float64).ravel()), o)
+    else:
+        o = np.arange(1, n + 1)
     if type == "prices" and dd is not None:
         vals = ["NA" if math.isnan(v) else v for v in dd.tolist()]
         if len(set(vals)) < len(vals):

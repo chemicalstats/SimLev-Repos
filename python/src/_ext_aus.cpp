@@ -1,5 +1,130 @@
 /* python/src/_ext_aus.cpp -- Hüllen des Bereichs AUS im Modul simlev._ext (Methodentabelle simlev_ext_aus_methods am Ende, zusammengeführt in _ext.cpp). */
 
+#include "_ext_common.h"
+/* slk_aus_research.h nur fuer die Rechenarten des Bereichs: die uebrigen statischen Kerne bleiben hier ungenutzt (ohne
+ * Warnung) */
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#include "core/slk_aus_research.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_aus_research.h), je Rechenart eine Funktion mit
+// benannten Argumenten (Rahmen ext::rv_call in _ext_common.h; Python-Seite in _aus_withdrawal.py,
+// _dsh_dashboard.py, _aus_deep_analysis.py und _aus_analysis_tests.py))
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// aus_twr(x, n, a, nt, art, base, out): Index und Tagesrenditen aus Depotwert und Zahlungen (op 37, result_index und
+// .dashboard_returns): x = (w (n), F (n x a), t (nt, 0 oder n)), art 0 result_index / 1 .dashboard_returns, base -> out
+// 2 n bzw. (n - 1) + 2 n
+PyObject* py_aus_twr(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n, a, nt, art, base;
+    if (!PyArg_ParseTuple(args, "OdddddO:aus_twr", &ox, &n, &a, &nt, &art, &base, &oout)) return nullptr;
+    const double par[5] = {n, a, nt, art, base};
+    return ext::rv_call("aus_twr", 37, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_37(nx, x, 5, par, nout, out, nullptr);
+    });
+}
+
+// aus_da_deflate(x, n, nc, nw, nf, inflation, out): .da_deflate (op 59 Art 0): x = (Tage (n), Preisindex (nc, 0 oder
+// n), Werte (n), Depotwert (nw), Zahlungen (nf)), inflation (bei nc = 0) -> out 2 + 2 n + nw + nf (Merker NA, erste
+// Zeile mit Wert, Faktor, reale Reihen)
+PyObject* py_aus_da_deflate(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n, nc, nw, nf, inflation;
+    if (!PyArg_ParseTuple(args, "OdddddO:aus_da_deflate", &ox, &n, &nc, &nw, &nf, &inflation, &oout)) return nullptr;
+    const double par[6] = {0, n, nc, nw, nf, inflation};
+    return ext::rv_call("aus_da_deflate", 59, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_da_0(nx, x, 6, par, nout, out);
+    });
+}
+
+// aus_da_mwrr(x, n, nf, start, out): .da_mwrr (op 59 Art 1): x = (Tage (n), Depotwert (n), Zahlungen (nf)), start ->
+// out 5 + 2 n (Code, CAGR, Horizont, Endwert, Zahl der Zahlungen, Zeiten, Betraege von .xirr_rate)
+PyObject* py_aus_da_mwrr(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n, nf, start;
+    if (!PyArg_ParseTuple(args, "OdddO:aus_da_mwrr", &ox, &n, &nf, &start, &oout)) return nullptr;
+    const double par[4] = {1, n, nf, start};
+    return ext::rv_call("aus_da_mwrr", 59, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_da_1(nx, x, 4, par, nout, out);
+    });
+}
+
+// aus_da_trades(x, nb, out): sum(buys) + sum(sells) (op 59 Art 2): x = (buys (nb), sells) -> out 1
+PyObject* py_aus_da_trades(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double nb;
+    if (!PyArg_ParseTuple(args, "OdO:aus_da_trades", &ox, &nb, &oout)) return nullptr;
+    const double par[2] = {2, nb};
+    return ext::rv_call("aus_da_trades", 59, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_da_2(nx, x, 2, par, nout, out);
+    });
+}
+
+// aus_season_means(x, nr, out): colMeans(M[, 1:12], na.rm = TRUE) (op 59 Art 3): x = M (nr x 12, spaltenweise) -> out
+// 12
+PyObject* py_aus_season_means(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double nr;
+    if (!PyArg_ParseTuple(args, "OdO:aus_season_means", &ox, &nr, &oout)) return nullptr;
+    const double par[2] = {3, nr};
+    return ext::rv_call("aus_season_means", 59, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_da_3(nx, x, 2, par, nout, out);
+    });
+}
+
+// aus_dd_line(x, out): v / cummax(v) - 1 (op 59 Art 4) -> out nx
+PyObject* py_aus_dd_line(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    if (!PyArg_ParseTuple(args, "OO:aus_dd_line", &ox, &oout)) return nullptr;
+    const double par[1] = {4};
+    return ext::rv_call("aus_dd_line", 59, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_da_4(nx, x, 1, par, nout, out);
+    });
+}
+
+// aus_heatmap_ends(x, m, max_years, out): Jahresenden von result_heatmap (op 60 Art 3): x = (Tage (m), filled (m),
+// Werte (m)), max_years -> out 2 m + 6 (ohne Luecken, Jahre, Haltedauer, Zahl k, Jahresenden, Werte)
+PyObject* py_aus_heatmap_ends(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double m, max_years;
+    if (!PyArg_ParseTuple(args, "OddO:aus_heatmap_ends", &ox, &m, &max_years, &oout)) return nullptr;
+    const double par[3] = {3, m, max_years};
+    return ext::rv_call("aus_heatmap_ends", 60, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_optat_3(nx, x, 3, par, nout, out);
+    });
+}
+
+// aus_heatmap_matrix(x, k, ny, H, out): Matrix und Zusammenfassung von result_heatmap (op 60 Art 4): x = (Jahresenden
+// (k), Werte (k)), ny Jahre, H Haltedauern -> out ny H + 5 H + ny + 1
+PyObject* py_aus_heatmap_matrix(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double k, ny, H;
+    if (!PyArg_ParseTuple(args, "OdddO:aus_heatmap_matrix", &ox, &k, &ny, &H, &oout)) return nullptr;
+    const double par[4] = {4, k, ny, H};
+    return ext::rv_call("aus_heatmap_matrix", 60, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_optat_4(nx, x, 4, par, nout, out);
+    });
+}
+
+}  // namespace
+
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 
@@ -293,6 +418,14 @@ PyMethodDef simlev_ext_aus_methods[] = {
      "slc_da_benchmark(day_s, val_s, handel_s, rate, defl, day_b, val_b, handel_b, ppy, cagr_s, cagr_b, out, sd0, n_nan) -> (nkeep, code)"},
     {"slc_da_cor", slc_da_cor, METH_VARARGS, "slc_da_cor(n, day, val, Cd, Cm, sd0) -> code"},
     {"slc_da_reihe", slc_da_reihe, METH_VARARGS, "slc_da_reihe(day, value, rows) -> (m, n_ohne, n_doppelt, code)"},
+    {"aus_twr", py_aus_twr, METH_VARARGS, "aus_twr(x, n, a, nt, art, base, out): op 37"},
+    {"aus_da_deflate", py_aus_da_deflate, METH_VARARGS, "aus_da_deflate(x, n, nc, nw, nf, inflation, out): op 59 Art 0"},
+    {"aus_da_mwrr", py_aus_da_mwrr, METH_VARARGS, "aus_da_mwrr(x, n, nf, start, out): op 59 Art 1"},
+    {"aus_da_trades", py_aus_da_trades, METH_VARARGS, "aus_da_trades(x, nb, out): op 59 Art 2"},
+    {"aus_season_means", py_aus_season_means, METH_VARARGS, "aus_season_means(x, nr, out): op 59 Art 3"},
+    {"aus_dd_line", py_aus_dd_line, METH_VARARGS, "aus_dd_line(x, out): op 59 Art 4"},
+    {"aus_heatmap_ends", py_aus_heatmap_ends, METH_VARARGS, "aus_heatmap_ends(x, m, max_years, out): op 60 Art 3"},
+    {"aus_heatmap_matrix", py_aus_heatmap_matrix, METH_VARARGS, "aus_heatmap_matrix(x, k, ny, H, out): op 60 Art 4"},
     {NULL, NULL, 0, NULL}
 };
 

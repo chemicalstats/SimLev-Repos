@@ -44,6 +44,6 @@ mk_daten <- list(
 wahr <- c(boerse = 252, kalender = 365, woche = 52, monat = 12)
 for (nm in names(mk_daten)) {
   dd <- mk_daten[[nm]]; fehl <- 0; n <- 0
-  for (s in seq_len(length(dd) - 20L)) { p <- S$.oa_rv(2, dd[s:(s + 20L)], 21L, 1L); n <- n + 1; if (kl(p) != wahr[[nm]]) fehl <- fehl + 1 }
+  for (s in seq_len(length(dd) - 20L)) { p <- .Call(S$C_ueb_ppy_dates, as.double(dd[s:(s + 20L)]), 21L, 1L); n <- n + 1; if (kl(p) != wahr[[nm]]) fehl <- fehl + 1 }
   melde("GKA-HANDELSTAGE-4", paste(nm, "Startpunkte mit falscher Frequenzklasse"), sprintf("%d/%d", fehl, n), "0", fehl == 0)
 }

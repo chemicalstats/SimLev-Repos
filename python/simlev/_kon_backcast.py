@@ -25,8 +25,7 @@ import numpy as np
 import pandas as pd
 
 from ._ipr_pruefen import chk_msg, chk_stop   # seit 1.6.5
-from . import _kon_lib_models, _gla_lib_linalg
-from ._gla_lib_linalg import bcs_rv as _bcs_rv
+from . import _ext, _kon_lib_models, _gla_lib_linalg
 from ._ipr_pruefen import quiet_fp
 from ._r.rlist import RList
 from ._kon_data_prep import _as_date_any, _as_frame, _as_numeric, _date_str, _names
@@ -117,8 +116,13 @@ def _bc_prepare(data, product, index, ter, leverage, rate, fx, rate_lag,
     idx = _as_numeric(_col(data, index))
     # seit 1.7.0 ohne Rückwärtsfüllen (vorher = False): vor dem ersten Datum bzw. Wert von fx, ter, rate kein Wert
     if fx is not None:   # Index mal Wechselkurs (seit 1.7.0 im Kern)
-        idx = _bcs_rv(0, np.concatenate([idx, _resolve_series(fx, data, "fx", vorher=False)]), [idx.size], idx.size)
-    prod_voll = _bcs_rv(1, _as_numeric(_col(data, product)))   # Kurse <= 0 als NA (seit 1.7.0 im Kern)
+        mx = np.ascontiguousarray(np.asarray(np.concatenate([idx, _resolve_series(fx, data, "fx", vorher=False)]),
+                                             dtype=np.float64).ravel())
+        idx = np.empty(idx.size)
+        _ext.kon_mul(mx, float(idx.size), idx)
+    pv = np.ascontiguousarray(np.asarray(_as_numeric(_col(data, product)), dtype=np.float64).ravel())
+    prod_voll = np.empty(pv.size)
+    _ext.kon_nonpos_na(pv, prod_voll)   # Kurse <= 0 als NA (seit 1.7.0 im Kern)
     ter_v = np.broadcast_to(np.asarray(_resolve_series(ter, data, "ter", vorher=False), dtype=np.float64), (nv,))[z]
     rate_v = np.broadcast_to(np.asarray(_resolve_series(rate, data, "rate", vorher=False), dtype=np.float64), (nv,))[z]
     idx = np.array(np.asarray(idx, dtype=np.float64)[z])
@@ -209,7 +213,9 @@ def _bc_diag_kern(r, win, obs, dates):
     out["rmse_level"] = float(o[7])
     c = float(o[8])
     out["correlation"] = c
-    out["r_squared"] = float(_bcs_rv(2, [c], [m])[0])
+    rq = np.empty(1)
+    _ext.kon_r_squared(np.array([c], dtype=np.float64), float(m), rq)
+    out["r_squared"] = float(rq[0])
     out["deviation"] = pd.DataFrame({"date": _as_dates(d_obs), "deviation": k["rel"]})
     return out, int(k["flags"])
 
@@ -666,7 +672,9 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
         chk_stop("c.m_backcast_fit_6")
     w0, w1 = int(wd["w0"]) - 1, int(wd["w1"]) - 1
     win = np.arange(w0, w1 + 1)
-    inception = _as_dates([prep.dates[int(_bcs_rv(4, prep.prod, nout=1)[0]) - 1]])
+    fv = np.empty(1)
+    _ext.kon_first_valid(np.ascontiguousarray(np.asarray(prep.prod, dtype=np.float64).ravel()), fv)
+    inception = _as_dates([prep.dates[int(fv[0]) - 1]])
 
     def make_obs(rows):
         k = _kon_lib_models.backcast_window(prep.prod, prep.idx, prep.dates, t0, t1, int(rows[0]) + 1, int(rows[-1]) + 1)
@@ -797,7 +805,10 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
     out["regression"] = reg
     out["inception"] = inception
     out["window"] = _as_dates([prep.dates[w0], prep.dates[w1]])
-    out["drag_per_day"] = float(_bcs_rv(3, [res["par"]["drag"]])[0])   # seit 1.7.0 im Kern
+    dv = np.ascontiguousarray(np.asarray([res["par"]["drag"]], dtype=np.float64).ravel())
+    dg = np.empty(dv.size)
+    _ext.kon_drag_day(dv, dg)
+    out["drag_per_day"] = float(dg[0])   # seit 1.7.0 im Kern
     out["call_args"] = RList(data=data, product=product, index=index, ter=ter, leverage=leverage, rate=rate,
                              fx=fx, rate_lag=int(rate_lag), ter_basis=ter_basis, rate_basis=rate_basis,
                              accrual=accrual, index_fill=index_fill)

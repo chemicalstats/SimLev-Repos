@@ -306,15 +306,17 @@ function _opt_check_bounds(lower, upper, nm)
     (lo, hi)
 end
 
-"`.opt_flat`: Anlagen ohne Schwankung (seit 1.7.0 im Kern, research_vec op 52; `method` 0 alle, sonst nur die Verfahren,
+"`.opt_flat`: Anlagen ohne Schwankung (seit 1.7.0 im Kern, por_opt_flat; `method` 0 alle, sonst nur die Verfahren,
 für die `.opt_core` abbricht)."
 function _opt_flat(S, nm, method::Int = 0)
     Sm = Matrix{Float64}(_asmat(S)); N = size(Sm, 2)
-    o = SimLev.SignalsCore.research_vec(52, vec(Sm), Float64[N, method, method == 0 ? 0 : 1], N)
+    x_s = Vector{Float64}(vec(Sm)); o = Vector{Float64}(undef, N)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_por_opt_flat(x_s, length(x_s), Float64(N), Float64(method),
+                                                        Float64(method == 0 ? 0 : 1), o, length(o)))
     String[nm[i] for i in 1:N if o[i] != 0]
 end
 
-# Verfahren, die bei einer Anlage ohne Schwankung abbrechen (research_vec op 52, regel 1; seit 1.7.0 mit max_sharpe und
+# Verfahren, die bei einer Anlage ohne Schwankung abbrechen (por_opt_flat, regel 1; seit 1.7.0 mit max_sharpe und
 # max_diversification)
 const _OPT_FLACH_ABBRUCH = ("inverse_vol", "risk_parity", "hrp", "max_sharpe", "max_diversification")
 
@@ -338,9 +340,13 @@ function _opt_lw_hint(A, fn)
     nothing
 end
 
-# seit 1.7.0 im Kern (research_vec op 51)
-_front_op(f) = SimLev.SignalsCore.research_vec(51, vcat(_asvec(f["sharpe"]), _asvec(f["expected_return"])),
-                                              Float64[length(_asvec(f["sharpe"]))], 2)
+# seit 1.7.0 im Kern (por_front_best)
+function _front_op(f)
+    x_f = Vector{Float64}(vcat(_asvec(f["sharpe"]), _asvec(f["expected_return"]))); o = Vector{Float64}(undef, 2)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_por_front_best(x_f, length(x_f), Float64(length(_asvec(f["sharpe"]))), o,
+                                                          length(o)))
+    return o
+end
 "`.front_best` (seit 1.6.5): Punkt \"Max. Sharpe\" mit Gleichstandsregel (Index ab 1; ohne Sharpe Ratio 0)."
 _front_best(f) = Int(_front_op(f)[1])
 _front_flat(f) = _front_op(f)[2] != 0
@@ -389,7 +395,7 @@ function _hrp_meld(nw, code)
     nothing
 end
 
-"Meldung von `quantile` aus dem Merker der ops 26/27 (wie bis 1.6.6)."
+"Meldung von `quantile` aus dem Merker von por_cvar_hist, por_cdar_hist (wie bis 1.6.6)."
 function _q_meldung(o)
     o == 1 && error("missing values and NaN's not allowed if 'na.rm' is FALSE")
     o == 2 && error("'probs' outside [0,1]")
@@ -696,7 +702,13 @@ function portfolio_optimize(x; assets = nothing, method = nothing, lower = 0, up
     w = core(A; sc = scache)
     wb = nothing
     if resample > 0
-        blk = block === nothing ? SimLev.SignalsCore.research_vec(53, Float64[], Float64[T], 1)[1] : block   # seit 1.7.0 im Kern
+        if block === nothing                                  # seit 1.7.0 im Kern
+            o_blk = Vector{Float64}(undef, 1)
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_por_block_std(Float64(T), o_blk, length(o_blk)))
+            blk = o_blk[1]
+        else
+            blk = block
+        end
         nres = Int(resample)
         S = SimLev.SLib.main_stream(seed, "portfolio_optimize")               # Hauptstrom
         wbm = Matrix{Float64}(undef, nres, N)
@@ -706,7 +718,10 @@ function portfolio_optimize(x; assets = nothing, method = nothing, lower = 0, up
         end
         scache[] = nothing                                    # wie bisher: nach Resampling rechnet _opt_summary neu
         wb = NamedMat(wbm; colnames = nm)
-        w = SimLev.AnalysisTests._oa_rv(5, vec(wbm), Float64[nres, N], N)   # seit 1.7.0 im Kern: colMeans / Summe
+        # seit 1.7.0 im Kern: colMeans / Summe
+        x_wb = Float64[Float64(v) for v in vec(wbm)]; w = Vector{Float64}(undef, N)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_por_resample_mean(x_wb, length(x_wb), Float64(nres), Float64(N), w,
+                                                                 length(w)))
     end
     out = _opt_summary(w, A, nm, ppy, cov, risk_free, alpha; scache = scache)
     out["method"] = method
@@ -724,10 +739,11 @@ function _opt_summary(w::Vector{Float64}, A::Matrix{Float64}, nm, ppy, cov_type,
     N = length(w)
     c = scache === nothing ? nothing : scache[]
     S = c !== nothing && c[1] === A && c[2] == cov_type && c[3] === ppy ? c[4] : _opt_cov_m(A, cov_type, ppy)
-    # seit 1.7.0 im Kern (research_vec op 28)
-    o = SimLev.SignalsCore.research_vec(28, vcat(w, vec(S), vec(A)),
-                                        [Float64(size(A, 1)), Float64(N), Float64(ppy), Float64(risk_free), Float64(alpha), 0.0],
-                                        9 + 2 * N)
+    # seit 1.7.0 im Kern (por_opt_summary)
+    x_w = Vector{Float64}(vcat(w, vec(S), vec(A))); o = Vector{Float64}(undef, 9 + 2 * N)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_por_opt_summary(x_w, length(x_w), Float64(size(A, 1)), Float64(N),
+                                                           Float64(ppy), Float64(risk_free), Float64(alpha), 0.0, o,
+                                                           length(o)))
     fl = o[9 + 2 * N]
     fl == 2 && error(_R_NA_BED)                               # Volatilität NaN (R: Meldung von if)
     fl == 1 && _warn(SimLev.chk_msg("c.m_opt_summary"))
@@ -998,10 +1014,12 @@ function portfolio_rolling(data, assets; method = "min_variance", window = 3, ev
     dv = Float64[Dates.value(v) for v in d]
     lo_p = Int[]
     if periods === nothing
-        # seit 1.7.0 im Kern (research_vec op 60 Art 6): Termine ab Tag 1 + Fenster, je Termin die erste Zeile mit
+        # seit 1.7.0 im Kern (por_rolling_dates): Termine ab Tag 1 + Fenster, je Termin die erste Zeile mit
         # d > d[i] - Fenster
         m0 = length(rows)
-        ro = SimLev.AnalysisTests._oa_rv(6, vcat(dv, Float64.(rows)), Float64[n, m0, window], 1 + 2 * m0)
+        x_ro = Float64[Float64(v) for v in vcat(dv, Float64.(rows))]; ro = Vector{Float64}(undef, 1 + 2 * m0)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_por_rolling_dates(x_ro, length(x_ro), Float64(n), Float64(m0),
+                                                                 Float64(window), ro, length(ro)))
         nk = Int(ro[1])
         rows = Int[Int(v) for v in ro[2:(1 + nk)]]
         lo_p = Int[Int(v) for v in ro[(2 + m0):(1 + m0 + nk)]]
@@ -1040,10 +1058,12 @@ function portfolio_rolling(data, assets; method = "min_variance", window = 3, ev
         f0 = failed[1]
         _warn(SimLev.chk_msg("m.portfolio_rolling_2", length(failed), length(rows), Dates.format(d[rows[f0]], "yyyy-mm-dd"), msg[f0]))
     end
-    # seit 1.7.0 im Kern (research_vec op 60 Art 7): gescheiterte Termine gleich gewichtet, Umschlag je Termin
+    # seit 1.7.0 im Kern (por_rolling_weights): gescheiterte Termine gleich gewichtet, Umschlag je Termin
     # (Summe |w_neu - w_vorher|, vor dem ersten Termin gleich gewichtet)
     mm = length(rows)
-    mo = SimLev.AnalysisTests._oa_rv(7, vec(M), Float64[mm, N], 1 + mm * N + mm)
+    x_m = Float64[Float64(v) for v in vec(M)]; mo = Vector{Float64}(undef, 1 + mm * N + mm)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_por_rolling_weights(x_m, length(x_m), Float64(mm), Float64(N), mo,
+                                                               length(mo)))
     M = reshape(mo[2:(1 + mm * N)], mm, N)
     H = SimLev.Tactical._hold_rows_m(n, rows, M)
     H[1:(rows[1]-1), :] .= mo[1]
@@ -1136,14 +1156,18 @@ function portfolio_risk_contributions(x, weights; measure = nothing, alpha = 0.0
     w = Float64[Float64(vals[findfirst(==(c), wn)]) for c in cn]
     alpha = Float64(alpha)
     N = length(w)
-    # seit 1.7.0 im Kern (research_vec op 29); Meldungen aus den Merkern an den bisherigen Stellen
+    # seit 1.7.0 im Kern (por_risk_contrib); Meldungen aus den Merkern an den bisherigen Stellen
     nwarn = 0
     if measure == "volatility"
         S, nwarn = _opt_cov_k(A, cov, Float64(rr.ppy))
-        o = SimLev.SignalsCore.research_vec(29, vcat(w, vec(S)), [Float64(size(A, 1)), Float64(N), 0.0, alpha], 3 * N + 5)
+        x_rc = Vector{Float64}(vcat(w, vec(S))); o = Vector{Float64}(undef, 3 * N + 5)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_por_risk_contrib(x_rc, length(x_rc), Float64(size(A, 1)), Float64(N),
+                                                                0.0, Float64(alpha), o, length(o)))
         o[3 * N + 5] != 0 && @warn "NaNs produced"            # sqrt mit negativem Radikanden wie R
     else
-        o = SimLev.SignalsCore.research_vec(29, vcat(w, vec(A)), [Float64(size(A, 1)), Float64(N), 1.0, alpha], 3 * N + 5)
+        x_rc = Vector{Float64}(vcat(w, vec(A))); o = Vector{Float64}(undef, 3 * N + 5)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_por_risk_contrib(x_rc, length(x_rc), Float64(size(A, 1)), Float64(N),
+                                                                1.0, Float64(alpha), o, length(o)))
         _q_meldung(o[3 * N + 4] == 3 ? 1 : 0)
     end
     o[3 * N + 4] == 1 && SimLev.chk_stop("e4.risiko0", fn)
@@ -1324,7 +1348,9 @@ function portfolio_cpcv(x; assets = nothing, methods = ["equal", "inverse_vol", 
             w === nothing && continue
             wv = Float64[w[c] for c in cn]
             r = _mat_vec(Rte, wv)
-            k = SimLev.SignalsCore.research_vec(30, r, [Float64(ppy), 0.0], 4)   # seit 1.7.0 im Kern (op 30)
+            # seit 1.7.0 im Kern (por_cpcv_metrics)
+            x_r = Vector{Float64}(r); k = Vector{Float64}(undef, 4)
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_por_cpcv_metrics(x_r, length(x_r), Float64(ppy), 0.0, k, length(k)))
             push!(r_method, nm); push!(r_split, cidx); push!(r_ret, k[1]); push!(r_vol, k[2])
             push!(r_sh, k[3]); push!(r_cdar, k[4])
         end
@@ -1341,8 +1367,11 @@ function portfolio_cpcv(x; assets = nothing, methods = ["equal", "inverse_vol", 
     ms = sort(unique(r_method); alg = MergeSort, lt = SimLev.RStats.r_isless)   # split(): Stufen nach R's Kollation
     M = length(ms)
     pos = Dict(m => i for (i, m) in enumerate(ms))
-    o = SimLev.SignalsCore.research_vec(41, vcat(Float64[pos[m] for m in r_method], Float64.(r_split), r_sh, r_vol, r_cdar),
-                                        [Float64(length(r_method)), Float64(M)], 9 * M + 1)   # seit 1.7.0 im Kern (op 41)
+    # seit 1.7.0 im Kern (por_cpcv_summary)
+    x_cs = Vector{Float64}(vcat(Float64[pos[m] for m in r_method], Float64.(r_split), r_sh, r_vol, r_cdar))
+    o = Vector{Float64}(undef, 9 * M + 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_por_cpcv_summary(x_cs, length(x_cs), Float64(length(r_method)), Float64(M),
+                                                            o, length(o)))
     o[9 * M + 1] > 0 && _q_meldung(1)                         # NA in den Sharpe Ratios: Meldung von quantile
     ord = Int[Int(v) for v in o[8 * M .+ (1:M)]]
     col(k) = o[k * M .+ (1:M)][ord]

@@ -20,7 +20,7 @@
 #define SLC_GEL_ELEM_H
 
 #include <math.h>
-#include "slc.h"
+#include "slc_gkx_ctx.h"
 
 /* ── eigene Umsetzungen (slc_gel_elem.cpp; C-Bindung, damit die Lage des Kopfs in extern "C" keine Rolle spielt) ── */
 #ifdef __cplusplus

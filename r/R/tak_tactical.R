@@ -84,8 +84,8 @@
   }
   r <- eval(e[[1L]], ev)
   if (is.call(e[[1L]]) && is.symbol(e[[1L]][[1L]]) && as.character(e[[1L]][[1L]]) %in% .rule_sammel) return(r)
-  # seit 1.7.0 Zahl der Zeilen und Zeile je Tag im Kern (research_vec op 62 Art 2: cumsum(K), 0 als NA)
-  o <- .tsp_rv(2, K, NULL, n + 1L)
+  # seit 1.7.0 Zahl der Zeilen und Zeile je Tag im Kern (tak_rule_win: cumsum(K), 0 als NA)
+  o <- .Call(C_tak_rule_win, as.double(K), n + 1L)
   if (o[1L] < n && length(r) == o[1L]) r <- r[o[-1L]]
   r
 }
@@ -620,7 +620,7 @@ tactical_target_volatility <- function(data, weights, safe, target = 10, window 
 #' @noRd
 # Seit 1.6.5: die Schaetzung jeder Zeile nutzt die Gewichte dieser
 # Zeile ueber die letzten window Bewegungstage (bis 1.6.4 die Renditen des frueher gehaltenen Portfolios), sd mit
-# Teiler n - 1 (bis 1.6.4 n); Rechnung im Kern (research_vec op 3). risk: Risikomass (Code des Kerns), est: 0 Fenster,
+# Teiler n - 1 (bis 1.6.4 n); Rechnung im Kern (slc_tak_tac.cpp). risk: Risikomass (Code des Kerns), est: 0 Fenster,
 # 1 EWMA; ppy = "rolling": gleitende Annualisierung (Bewegungstage der letzten 365.25 Tage).
 .risk_vol <- function(data, weights, safe, window, ppy, measure = 0L, q = 2, alpha = 0.05, est = 0L, lambda = 0.94) {
   d <- .to_date(data$date, "data$date"); n <- length(d)
@@ -645,7 +645,7 @@ tactical_target_volatility <- function(data, weights, safe, target = 10, window 
              if (rolling) 2 else if (is.null(ppy)) 1 else 0, if (is.null(ppy) || rolling) NaN else as.double(ppy),
              as.double(measure), as.double(q), as.double(alpha), as.double(est), as.double(lambda),
              .tac_handel(data, risky, as.numeric(d)))
-  if (r$code == 1L) stop("research_vec: Abmessungen passen nicht (op 3)", call. = FALSE)   # wie bis 1.6.6
+  if (r$code == 1L) stop("tac_risk_vol: Abmessungen passen nicht", call. = FALSE)
   rs <- r$rs; pr <- r$pr; move <- r$move; ppy <- r$ppy; vol <- r$vol; vm <- r$vol_move
   if (!is.null(rn <- rownames(Wr))) { names(rs) <- rn; names(pr) <- names(move) <- c("", rn[-n]) }   # wie bis 1.6.6
   list(d = d, n = n, risky = risky, Wr = Wr, rs = rs, move = move, ppy = ppy, pr = pr,
@@ -907,7 +907,7 @@ tactical_glidepath <- function(data, from, to, start = NULL, end = NULL, every =
 tactical_blend <- function(..., shares = NULL) {
   ws <- list(...)
   if (!length(ws) || !all(vapply(ws, inherits, TRUE, "SimLevWeights"))) stop(chk_msg("b2b.m_tactical_blend"))
-  shares <- shares %||% .tsp_rv(3, NULL, length(ws), length(ws))   # seit 1.7.0 im Kern: gleiche Anteile
+  shares <- shares %||% .Call(C_tak_equal_shares, length(ws), length(ws))   # seit 1.7.0 im Kern: gleiche Anteile
   if (!is.numeric(shares) || is.factor(shares) || length(shares) != length(ws) || !all(is.finite(shares)) ||
       any(shares < 0) || sum(shares) <= 0)                 # seit 1.6.4 ohne Eingabewert, endlich
     stop(chk_msg("m.tactical_blend", length(ws)))

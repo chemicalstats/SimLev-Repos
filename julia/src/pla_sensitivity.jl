@@ -177,8 +177,9 @@ SimLev.@study function planning_lumpsum_vs_dca(data, strategy; amount = 10000, m
     # seit 1.6.5: ein Start zählt, wenn sein Fenster am letzten Datentag endet (ab max(d) + 1 gerechnet)
     last_ok = _seq_date_2nd(maximum(d) + Day(1), "-" * _num_str(horizon) * " years")
     kcols = [c for c in SL._strategy_columns(strategy) if c in names(data)]
-    o = OF._of_rv(13, vcat(dn, (OF._tofloat(data[c]) for c in kcols)...),
-                  [length(d), length(kcols), OF._days(last_ok)], 2 * length(d) + 1)
+    x_sd = Float64[Float64(v) for v in vcat(dn, (OF._tofloat(data[c]) for c in kcols)...)]; o = Vector{Float64}(undef, 2 * length(d) + 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_pla_ls_start_dates(x_sd, length(x_sd), Float64(length(d)), Float64(length(kcols)),
+                                                              Float64(OF._days(last_ok)), o, length(o)))
     m = Int(o[1])
     starts = Date[SL.from_days(Int(v)) for v in o[2:1 + m]]
     s0 = Date[SL.from_days(Int(v)) for v in o[2 + length(d):1 + length(d) + m]]
@@ -210,7 +211,9 @@ SimLev.@study function planning_lumpsum_vs_dca(data, strategy; amount = 10000, m
         end
         return Float64[pa[searchsortedlast(dn, Float64(OF._days(t)))] for t in dates]
     end
-    rate_m = OF._of_rv(10, [amount, months], [0], 1)[1]   # amount / months im Kern (op 61 Art 10)
+    x_rm = Float64[Float64(v) for v in [amount, months]]; o_rm = Vector{Float64}(undef, 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_pla_ratio(x_rm, length(x_rm), 0.0, o_rm, length(o_rm)))
+    rate_m = o_rm[1]   # amount / months im Kern (pla_ratio)
     function run(s, s1)
         e = _seq_date_2nd(s, hz) - Day(1)
         e_dca = _seq_date_2nd(s, mo) - Day(1)
@@ -221,10 +224,14 @@ SimLev.@study function planning_lumpsum_vs_dca(data, strategy; amount = 10000, m
         # seit 1.7.0: kostet die Liquidation nichts, liquidiert das DCA-Depot nicht schon am Ende der Einstiegsphase
         dca = _sim(wd, strategy, SL.RList("start_value" => rate_m, "dca" => dp, SL._sim_kv(dargs)...))
         if cash_rate != 0
-            # seit 1.7.0: Zinsen des noch nicht gezahlten Betrags (Kern op 61 Art 12), mit der letzten Rate angelegt
+            # seit 1.7.0: Zinsen des noch nicht gezahlten Betrags (Kern pla_ls_open_interest), mit der letzten Rate angelegt
             dd = Float64[OF._days(v) for v in dca.dates]
-            dp["extra"] = OF._of_rv(12, vcat(Float64[amount, rate_m], Float64.(dca.invested), dd),
-                                    [length(dd), cash_rate, months], 1)[1]
+            dp["extra"] = let x_ex = Float64[Float64(v) for v in vcat(Float64[amount, rate_m], Float64.(dca.invested), dd)],
+                              o_ex = Vector{Float64}(undef, 1)
+                SimLev.CAbi.check(SimLev.SLib.simlev_c_pla_ls_open_interest(x_ex, length(x_ex), Float64(length(dd)), Float64(cash_rate),
+                                                                            Float64(months), o_ex, length(o_ex)))
+                o_ex[1]
+            end
             dca = _sim(wd, strategy, SL.RList("start_value" => rate_m, "dca" => dp, SL._sim_kv(dargs)...))
         end
         ix = SL.Withdrawal.result_index(ls)
@@ -243,7 +250,7 @@ SimLev.@study function planning_lumpsum_vs_dca(data, strategy; amount = 10000, m
         k = findfirst(==(maximum(wd["date"])), ixd)
         assets = collect(keys(dca.report))
         rws = liq_frei && length(ixd) > k ? (k:length(ixd) - 1) : (k:length(ixd)); nd = length(dca.worth)
-        # seit 1.7.0 im Kern (research_vec op 61 Art 9): Stückzahlen der Einmalanlage ab Zeile k konstant, dann hält das
+        # seit 1.7.0 im Kern (pla_ls_dca_end): Stückzahlen der Einmalanlage ab Zeile k konstant, dann hält das
         # DCA-Depot seine Stückzahlen (Summe über die Anlagen), sonst letzter DCA-Wert mal Indexentwicklung
         xs = Float64[]
         for a in assets
@@ -256,15 +263,21 @@ SimLev.@study function planning_lumpsum_vs_dca(data, strategy; amount = 10000, m
         append!(xs, Float64[dca.worth[end], ixv[end], ixv[k]])
         # seit 1.7.0: Liquidation mit Kosten (nicht frei) stets über die Näherung (die Stückzahlen der Einmalanlage
         # zeigen die Kosten am Horizont nicht; der Sparplan-Lauf liquidiert nicht)
-        o = OF._of_rv(9, xs, [length(assets), length(rws), (get(sim_args, "liquidate", nothing) === true && !liq_frei) ? 1 : 0], 2)
-        return (Float64(ls.worth[end]), o[2], o[1] == 1)
+        oe = let x_xs = Float64[Float64(v) for v in xs], o_de = Vector{Float64}(undef, 2)   # eigener Name: die Läufe teilen keine Variable
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_pla_ls_dca_end(x_xs, length(x_xs), Float64(length(assets)), Float64(length(rws)),
+                Float64((get(sim_args, "liquidate", nothing) === true && !liq_frei) ? 1 : 0), o_de, length(o_de)))
+            o_de
+        end
+        return (Float64(ls.worth[end]), oe[2], oe[1] == 1)
     end
     # seit 1.7.0: Hinweise und Warnungen der Läufe gesammelt, jeder Text einmal mit Anzahl (bis 1.6.6 verworfen)
     res = SL.RParallel.par_lapply(collect(zip(starts, s0)), s -> SL.DataPrep._lauf_sammeln(() -> run(s[1], s[2])), cores)
     ww = SL.DataPrep._laeufe_ausgeben(res)
     res = Any[o.v for o in res]
     lump = Float64[r[1] for r in res]; dcav = Float64[r[2] for r in res]
-    adv = OF._of_rv(10, vcat(lump, dcav), [1], length(lump))   # lump / dcav - 1 im Kern (op 61 Art 10)
+    # lump / dcav - 1 im Kern (pla_ratio)
+    x_adv = Float64[Float64(v) for v in vcat(lump, dcav)]; adv = Vector{Float64}(undef, length(lump))
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_pla_ratio(x_adv, length(x_adv), 1.0, adv, length(adv)))
     tab = SL.RFrame("start" => starts, "lump_sum" => lump, "dca" => dcav, "advantage" => adv,
                     "exact" => Bool[r[3] for r in res]; class = ["SimLevLumpSum", "data.frame"])
     # seit 1.6.5: Fast-Gleichstand |advantage| <= 1e-12 (Regel _near_eq) weder vorn noch
@@ -277,9 +290,10 @@ end
 
 "Kennzahlen von planning_lumpsum_vs_dca aus den Vorsprüngen (R `.ls_summary`; seit 1.6.5 eigene Funktion)."
 function _ls_summary(adv)
-    # seit 1.7.0 im Kern (research_vec op 40; Gleichstand wie _near_eq mit 1e-12)
+    # seit 1.7.0 im Kern (kon_ls_summary; Gleichstand wie _near_eq mit 1e-12)
     adv = Float64[Float64(z) for z in adv]
-    o = SL.SignalsCore.research_vec(40, adv, Float64[length(adv), 1e-12], 6)
+    o = Vector{Float64}(undef, 6)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_kon_ls_summary(adv, length(adv), Float64(length(adv)), 1e-12, o, length(o)))
     o[6] != 0 && error("missing value where TRUE/FALSE needed")
     return SL.RVector(o[1:5]; names = ["win_rate", "mean_advantage", "median_advantage", "mlsa", "mlsd"])
 end

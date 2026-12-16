@@ -14,6 +14,10 @@ und diese Form hat:
 Die Überschrift ohne `## ` wird als `stand` in alle drei Dateien geschrieben;
 `run.py --check` meldet einen `stand`, der hier nicht steht.
 
+## 2026-12-11 – 1.8: Sammelzugang research_vec entfällt (interne Ebene; Schnittstelle unverändert)
+- Was: Interne Ebene: Der Sammelzugang `research_vec` (Kern `core/slk_iba_verteiler.h` mit den Unterverteilern, R `.research_vec`/`C_research_vec`, Python `research_vec`/`_ext.research_vec`, Julia `SignalsCore.research_vec`/`simlev_c_research_vec`) entfällt; jede der 156 Rechenarten hat eine eigene Kernfunktion im Research-Kopf ihres Bereichs und eine eigene Bindung je Sprache (`C_<ber>_<name>`, `<ber>_<name>`, `simlev_c_<ber>_<name>`; Belegung in `core/README.md`). Öffentliche Schnittstelle (R `NAMESPACE`, Python `simlev.__all__`, Julia `exports.jl`), Ergebnisse und Meldungstexte unverändert, auch „research_vec: Abmessungen passen nicht (op N)“.
+- Warum: Stufenrichtung: Jede Hülle ruft nur noch die Bindung ihrer Rechenart, keine Kante mehr über einen gemeinsamen Verteiler in den Bereich IBA.
+
 ## 2026-12-10 – 1.8: Überlauf der Achsenteilung als Fehler des Kerns (Schnittstelle unverändert)
 - Was: Achsenteilung `r_pretty` (Python `simlev._iau_svg.r_pretty`, Julia `SimLev.r_pretty`; genutzt von den SVG-Grafiken und dem Dashboard): Ist die Spannweite der Werte nicht darstellbar (etwa `r_pretty(-1e308, 1e308)`), bricht der Kern mit dem Text „r_pretty: Achsenteilung nicht möglich, die Spannweite der Werte ist nicht darstellbar (Überlauf).“ ab (Schlüssel `m.r_pretty` in `core/meldungen.tsv`). Python: `ValueError` statt `OverflowError("cannot convert float infinity to integer")`; Julia: Fehler statt der stillen Marken `[-Inf, NaN]`. R nutzt `pretty()` aus R und ist nicht betroffen. Signaturen, Standardwerte und Ergebnisse gültiger Eingaben unverändert.
 - Warum: Gleiche Meldung in Python und Julia aus dem Kern (bisher je Sprache verschieden, in Julia ohne Meldung).

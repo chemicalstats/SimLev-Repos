@@ -191,16 +191,20 @@ _r_ramp(cols, n::Integer) = _r_ramp_rgb([(parse(Int, c[2:3]; base = 16) / 255, p
 
 # ── R-Achsenteilung ─────────────────────────────────────────────────────────
 """
-Nachbildung von R's `pretty()` (R_pretty aus src/appl/pretty.c); seit 1.7.0 im Kern (`research_vec` op 65 Art 0,
+Nachbildung von R's `pretty()` (R_pretty aus src/appl/pretty.c); seit 1.7.0 im Kern (`iau_r_pretty`, iau_r_pretty,
 Rechenfolge wie bis 1.6.6 hier; mit der Einheit 0 wie bisher `InexactError`; bei nicht darstellbarer Spannweite
 Fehler des Kerns mit dem Text m.r_pretty, derselbe Text wie in Python).
 """
 function r_pretty(lo::Real, hi::Real, n::Int = 5; min_n::Int = n ÷ 3)
-    par = Float64[0, Float64(lo), Float64(hi), n, min_n]
-    o = SignalsCore.research_vec(65, Float64[], par, 3 + _PRETTY_PLATZ)
+    par = Float64[Float64(lo), Float64(hi), n, min_n]
+    o = Vector{Float64}(undef, 3 + _PRETTY_PLATZ)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_iau_r_pretty(par[1], par[2], par[3], par[4], o, length(o)))
     (o[1] == 1 || o[1] == 3) && throw(InexactError(:Int64, Int64, o[2]))
     m = Int(o[3])
-    m > _PRETTY_PLATZ && (o = SignalsCore.research_vec(65, Float64[], par, 3 + m))
+    if m > _PRETTY_PLATZ
+        o = Vector{Float64}(undef, 3 + m)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_iau_r_pretty(par[1], par[2], par[3], par[4], o, length(o)))
+    end
     return o[4:(3 + m)]
 end
 "Plätze für Marken im ersten Kernaufruf von `r_pretty` (mehr: zweiter Aufruf mit der Zahl der Marken)."

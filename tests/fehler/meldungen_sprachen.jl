@@ -104,3 +104,17 @@
     @test occursin("invalid 'use' argument", fehler(() -> w("var(x, use = \"zz\") > 0")))
     @test w("var(x, na.rm = TRUE) == 2") == 1
 end
+
+# Obergrenzen der Rechenarten (Gegenstück: tests/fehler/test_schutz.py): Zahl der Tests der p-Wert-Korrektur höchstens
+# 1e8 (Laufzeit der harmonischen Summe), Markenzahl und Mindestzahl der Achsenteilung höchstens 2^31 - 1; an der Grenze
+# rechnet der Kern
+@testset "fehler: Obergrenzen der Rechenarten" begin
+    PA = SimLev.Overfitting._of_p_adjust
+    p = [0.01, 0.02]
+    @test PA(p, "bonferroni", 1e8) == [1.0, 1.0]
+    @test_throws "interner Fehler: rv_op_19: par[0] = 100000001 außerhalb (-Inf, 1e8]" PA(p, "BY", 1e8 + 1)
+    @test_throws "interner Fehler: rv_op_19: par[0] = " PA(p, "BY", NaN)
+    @test length(SimLev.r_pretty(0.0, 1.0, 5; min_n = 1)) == 6
+    @test_throws "interner Fehler: rv_svix: par[3] = 2147483648 außerhalb (-Inf, 2^31 - 1]" SimLev.r_pretty(0.0, 1.0, 2^31)
+    @test_throws "interner Fehler: rv_svix: par[4] = 2147483648 außerhalb (-Inf, 2^31 - 1]" SimLev.r_pretty(0.0, 1.0, 5; min_n = 2^31)
+end

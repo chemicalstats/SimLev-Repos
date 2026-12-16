@@ -27,8 +27,10 @@ function _filled(data, col, day = nothing)
     (f isa RFrame && nrow(f) == nrow(data)) || return nothing
     if !(col in names(f))
         (day === nothing || length(day) != nrow(data) || nrow(data) == 0) && return nothing
-        # Wochentag (floor(day) + 4) %% 7 (0 Sonntag … 6 Samstag) seit 1.7.0 im Kern (research_vec op 65 Art 1)
-        return Vector{Bool}(Bool.(SimLev.SignalsCore.research_vec(65, Float64[Float64(z) for z in day], Float64[1], length(day))))
+        # Wochentag (floor(day) + 4) %% 7 (0 Sonntag … 6 Samstag) seit 1.7.0 im Kern (gnu_weekend)
+        dv = Float64[Float64(z) for z in day]; o = Vector{Float64}(undef, length(day))
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_gnu_weekend(dv, length(dv), o, length(o)))
+        return Vector{Bool}(Bool.(o))
     end
     v = f[col]
     eltype(v) === Bool || return nothing
@@ -77,7 +79,9 @@ Werktage ein eigener Hinweis auf eine ruhige Reihe (seit 1.7.0 mit `series_roles
 `ruhig`).
 """
 function _hinweis_werktage(fn, col, k, day, ruhig::Bool = true)
-    h = SG._tsp_rv(1, day, Float64[0, k, 0, 0], 3)   # seit 1.7.0 Werktage und Bedingung im Kern (op 62 Art 1)
+    # seit 1.7.0 Werktage und Bedingung im Kern (gnu_werktage)
+    dv = Float64[Float64(v) for v in day]; h = Vector{Float64}(undef, 3)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_gnu_werktage(dv, length(dv), 0.0, Float64(k), 0.0, 0.0, h, length(h)))
     if ruhig && h[1] == 1
         message(chk_msg("bs.hinweis_ruhig", fn, col, k, Int(h[2])))
     else
@@ -361,7 +365,9 @@ function _ind_call(fn, x, wahl, vals; trading = nothing, data = nothing, columns
         mit_pos && _positiv_i2(xv, fn, "x")
         if trading === nothing && trading_days == "auto"
             _, cn, _ = _mask(xv, nothing, nothing, _MASK["vektor"])
-            h = SG._tsp_rv(1, Float64[], Float64[1, 0, cn[4], cn[5]], 3)   # Bedingung seit 1.7.0 im Kern (op 62 Art 1)
+            h = Vector{Float64}(undef, 3)   # Bedingung seit 1.7.0 im Kern (gnu_werktage)
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_gnu_werktage(Float64[], 0, 1.0, 0.0, Float64(cn[4]), Float64(cn[5]),
+                                                                 h, length(h)))
             h[1] == 1 && message(chk_msg("i1a.hinweis_muster", fn, cn[4], cn[5]))
         end
         (mask !== nothing && k > 1) && (mask = repeat(mask, k))

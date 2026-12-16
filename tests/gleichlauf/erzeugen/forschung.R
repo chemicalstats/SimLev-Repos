@@ -699,7 +699,7 @@ result = OF.overfit_walk_forward(mkps("grid"); train = 1, test = 0.5))", druck =
 result = OF.overfit_walk_forward(mkps('grid'), train=1, test=0.5, select='plateau'))",
     r"(mkps(method = "grid") = RList("results" => wres, "returns" => Rw, "dates" => wdates, "space" => PS.param_space(n = [50.0, 100.0, 200.0], band = [0.0, 2.0]), "params" => ["n", "band"], "method" => method, "objective" => "sharpe", "maximize" => true, "sim_args" => RList(), "burn_in" => 0; class = "SimLevParamSearch")
 result = OF.overfit_walk_forward(mkps("grid"); train = 1, test = 0.5, select = "plateau"))", druck = TRUE, inp = ein("overfitting/wf_plateau", c("Rw", "wres", "wdates")))))
-# seit 1.7.0: Rechnungen im Kern (research_vec op 61): sortierte Zufallsauswahl der Aufteilungen und Druck mit
+# seit 1.7.0: Rechnungen im Kern (ueb_sort, ueb_pbo_print, ueb_dsr_rho): sortierte Zufallsauswahl der Aufteilungen und Druck mit
 # Standardfehler; n_eff = N bei negativer mittlerer Korrelation
 SZ("pbo_dsr_restrechnungen", "overfit_pbo mit n_splits (Zufallsauswahl, Druck mit Standardfehler), sharpe_deflated mit negativer mittlerer Korrelation (n_eff = N)", vor = VOR, teile = list(
   pbo_splits = teil(
@@ -938,7 +938,7 @@ SZ("hebel", "series_leverage mit Knock-out, sensitivity_leverage mit Strategie, 
     r"(x <- suppressMessages(sensitivity_leverage(d, 'A', leverages = c(1, 2, 3))); attr(x, 'optimal'))",
     r"(x = SE.sensitivity_leverage(d, 'A', leverages=[1, 2, 3]); result = x.attrs['optimal'])",
     r"(x = SE.sensitivity_leverage(d, "A"; leverages = [1, 2, 3]); result = attrs(x)["optimal"])", inp = ein("sensitivity/lvs_tie", c("d")))))
-# seit 1.7.0: Hebelreihe mit Knock-out (Werte <= 0 als 1e-8, research_vec op 61 Art 8) und bester Hebel im Kern (Art 7)
+# seit 1.7.0: Hebelreihe mit Knock-out (Werte <= 0 als 1e-8, stu_lev_series) und bester Hebel im Kern (Art 7)
 SZ("hebel_restrechnungen", "sensitivity_leverage mit Knock-out der Hebelreihe (Werte <= 0 als 1e-8), Druck und optimaler Hebel", vor = VOR, teile = list(
   lvs_ko = teil(
     r"(sensitivity_leverage(d, 'A', leverages = c(1, 80)))",

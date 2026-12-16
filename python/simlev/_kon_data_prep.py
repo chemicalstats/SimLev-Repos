@@ -35,7 +35,6 @@ from ._kon_util import fmt_date
 from ._ipr_pruefen import quiet_fp
 from ._r.rlist import RList
 from ._r.rnum import r_isna, r_string_to_real
-from ._kon_util import _da_rv  # noqa: F401 (_match_arg für bonds/signals, _which_min für backcast)
 from ._kon_util import _kal_align_col, _kal_kalender, _kal_macro, _kal_splice, _kal_umrechnen
 from ._gnu_util import _kal_spalte
 from ._gnu_util import _message as message
@@ -215,7 +214,9 @@ def _num_text_cols(x, exclude=()) -> list:
         if not s:
             continue
         hit = [1.0 if (_RX_NUMTXT.search(e) and not _RX_DOTDATE.search(e)) else 0.0 for e in s]
-        if _da_rv(10, hit, [0.9], 1)[0] == 1:          # Anteil >= 90 % seit 1.7.0 im Kern (op 59 Art 10)
+        st = np.empty(1)
+        _ext.kon_share_true(np.ascontiguousarray(np.asarray(hit, dtype=np.float64)), 0.9, st)
+        if st[0] == 1:          # Anteil >= 90 % seit 1.7.0 im Kern (kon_share_true)
             out.append(k)
     return out
 
@@ -413,9 +414,11 @@ def series_align(*args, calendar=("day", "union", "intersect"), range=("common",
         raise ValueError("missing value where TRUE/FALSE needed")
     s0 = _days(_to_date(start, "series_align: start")) if start is not None else np.zeros(0)
     e0 = _days(_to_date(end, "series_align: end")) if end is not None else np.zeros(0)
-    # Zeitraum seit 1.7.0 im Kern (research_vec op 59 Art 5; max()/min() wie R)
-    z = _da_rv(5, np.concatenate([np.asarray(first, dtype=np.float64), np.asarray(last, dtype=np.float64), s0, e0]),
-               [len(first), len(s0), len(e0), rng == "common", start is not None, end is not None], 2)
+    # Zeitraum seit 1.7.0 im Kern (kon_align_period; max()/min() wie R)
+    z = np.empty(2)
+    xz = np.concatenate([np.asarray(first, dtype=np.float64), np.asarray(last, dtype=np.float64), s0, e0])
+    _ext.kon_align_period(np.ascontiguousarray(xz, dtype=np.float64), float(len(first)), float(len(s0)), float(len(e0)),
+                          float(rng == "common"), float(start is not None), float(end is not None), z)
     lo, hi = float(z[0]), float(z[1])
     if math.isnan(lo) or math.isnan(hi):
         raise ValueError("missing value where TRUE/FALSE needed")
@@ -1018,12 +1021,13 @@ def _cpi_level(cpi, data, dts, what):
             fd = nd
     v = _resolve_series(cpi, pd.DataFrame({"date": _as_dates(dts_days)}), what)
     if fd is not None:
-        # seit 1.7.0 im Kern (research_vec op 59 Art 7): vor dem ersten Datum des Preisindex NA (Tage ohne NA, min und
+        # seit 1.7.0 im Kern (kon_index_before): vor dem ersten Datum des Preisindex NA (Tage ohne NA, min und
         # max wie min(fd, na.rm = TRUE) bzw. max()), letztes Datum für die Warnung
         v = np.asarray(v, dtype=np.float64)
         n = len(v)
-        z = _da_rv(7, np.concatenate([v, np.asarray(dts_days, dtype=np.float64), np.asarray(fd, dtype=np.float64)]),
-                   [n, len(fd)], n + 2)
+        z = np.empty(n + 2)
+        xz = np.concatenate([v, np.asarray(dts_days, dtype=np.float64), np.asarray(fd, dtype=np.float64)])
+        _ext.kon_index_before(np.ascontiguousarray(xz, dtype=np.float64), float(n), float(len(fd)), z)
         v, last = z[:n].copy(), float(z[n + 1])
     _cpi_end_warn(last, dts_days, what)
     return v
@@ -1103,11 +1107,12 @@ def series_deflate(data, columns, cpi, *, base_date=None, suffix="_real"):
         bad = np.flatnonzero(~np.isnan(c0) & (np.isinf(c0) | (c0 <= 0)))
     if bad.size:
         C.chk_stop("a.werte_positiv", fn, "cpi", int(bad[0]) + 1)
-    # erste Zeile mit Preisindex und Bezugszeile (which.min des Abstands zu base_date) seit 1.7.0 im Kern (research_vec
-    # op 59 Art 6; 0 = keine, dann b = -1 wie bisher)
+    # erste Zeile mit Preisindex und Bezugszeile (which.min des Abstands zu base_date) seit 1.7.0 im Kern (kon_deflate_ref;
+    # 0 = keine, dann b = -1 wie bisher)
     bd = _days(_to_date(base_date, "base_date"))[:1] if base_date is not None else np.zeros(0)
-    z = _da_rv(6, np.concatenate([np.asarray(c0, dtype=np.float64), np.asarray(dts, dtype=np.float64), bd]),
-               [len(c0), len(bd)], 2)
+    z = np.empty(2)
+    xz = np.concatenate([np.asarray(c0, dtype=np.float64), np.asarray(dts, dtype=np.float64), bd])
+    _ext.kon_deflate_ref(np.ascontiguousarray(xz, dtype=np.float64), float(len(c0)), float(len(bd)), z)
     k0, b = int(z[0]) - 1, int(z[1]) - 1
     if k0 < 0:
         _chk().chk_stop("a.m_series_deflate")

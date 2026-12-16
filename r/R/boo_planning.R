@@ -183,9 +183,9 @@ bootstrap_pooled <- function(datasets, columns, weights = NULL, inflation = NULL
     for (k in names(tg)) Gall[, k] <- .Call(C_sl_ret_target, as.double(Gall[, k]), as.double(tg[[k]]), as.double(ppy),
                                             as.double(vapply(G, nrow, 0L)), if (!is.null(country_weights)) as.double(country_weights))
   }
-  # seit 1.7.0 im Kern (research_vec op 62 Art 4): L (Standard 10 ppy), Pfadlaenge, Laendergewichte / Summe
+  # seit 1.7.0 im Kern (boo_pooled_setup): L (Standard 10 ppy), Pfadlaenge, Laendergewichte / Summe
   nc <- length(G)
-  lp <- .tsp_rv(4, country_weights, c(nc, years, ppy, periods %||% NaN, L %||% NaN), nc + 2L)
+  lp <- .Call(C_boo_pooled_setup, as.double(country_weights), nc, years, ppy, periods %||% NaN, L %||% NaN, nc + 2L)
   L <- lp[1L]; nper <- as.integer(lp[2L]); cw <- lp[-(1:2)]
   S <- .sl_main_stream(seed, "bootstrap_pooled")                                    # Hauptstrom
   # seit 1.6.5 im Kern (sl_pooled_draw): je Pfad und Block Land (Gewichte cw), Laenge

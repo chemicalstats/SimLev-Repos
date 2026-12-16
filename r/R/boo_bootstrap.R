@@ -364,7 +364,7 @@ print.bootstrap_config <- function(x, ...) {
 #' Effektive Stichprobengroesse je Konfiguration
 #' @keywords internal
 #' @noRd
-# seit 1.7.0 im Kern (research_vec op 42; bis 1.6.6 hier): je Verfahren n bzw. n geteilt durch den Parameter, regime mit
+# seit 1.7.0 im Kern (boo_ess; bis 1.6.6 hier): je Verfahren n bzw. n geteilt durch den Parameter, regime mit
 # der Verweildauer der Uebergangsmatrix; mindestens 1
 .ess_methods <- c("raw", "wild", "reset", "garch", "gjr_garch", "stationary", "block", "circular", "regime", "evt",
                   "tails", "ms_garch", "ms_ar_garch_m", "tvtp_ms_garch")
@@ -375,7 +375,7 @@ print.bootstrap_config <- function(x, ...) {
               tvtp_ms_garch = params$tvtp_n_regimes %||% 2, numeric(0))
   tr <- method == "regime" && !is.null(info$trans)
   d <- if (tr) diag(info$trans) else numeric(0)
-  .research_vec(42L, c(as.double(q), as.double(d)), c(match(method, .ess_methods, 0L), n, length(q), length(d), tr), 1L)
+  .Call(C_boo_ess, c(as.double(q), as.double(d)), match(method, .ess_methods, 0L), n, length(q), length(d), tr, 1L)
 }
 
 
@@ -445,9 +445,10 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
         else is.numeric(x) && !is.factor(x)
   if (!ok) chk_stop("e2.zahlen_matrix", "bootstrap_block_length", "x")
   x <- as.matrix(x)
-  # seit 1.7.0 im Kern (research_vec op 31: je Spalte endliche Werte, Umformung, Politis-White)
-  res <- matrix(.research_vec(31L, as.double(x), c(nrow(x), ncol(x), match(transform, c("none", "abs", "squared")) - 1L, 1),
-                              2L * ncol(x)), ncol = 2L, byrow = TRUE, dimnames = list(NULL, c("stationary", "circular")))
+  # seit 1.7.0 im Kern (boo_block_length: je Spalte endliche Werte, Umformung, Politis-White)
+  res <- matrix(.Call(C_boo_block_length, as.double(x), nrow(x), ncol(x),
+                      match(transform, c("none", "abs", "squared")) - 1L, 1, 2L * ncol(x)),
+                ncol = 2L, byrow = TRUE, dimnames = list(NULL, c("stationary", "circular")))
   rownames(res) <- colnames(x) %||% paste0("V", seq_len(ncol(x)))
   res
 }
@@ -463,9 +464,10 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
     if (!is.null(nm) && is.null(params[[nm]]) && !nm %in% skip) params[[nm]] <- "auto"
   }
   for (nm in setdiff(c("L", "block_length"), skip)) if (identical(params[[nm]], "auto")) {
-    # seit 1.7.0 im Kern (research_vec op 56 Art 5): log, Politis-White ohne Umformung und mit Betrag, Maximum ueber
+    # seit 1.7.0 im Kern (boo_auto_block): log, Politis-White ohne Umformung und mit Betrag, Maximum ueber
     # Reihen und beide Formen der Spalte stationary bzw. circular, gerundet, mindestens 1
-    params[[nm]] <- .research_vec(56L, as.double(returns), c(5, NROW(returns), NCOL(returns), if (nm == "L") 0 else 1), 1L)
+    params[[nm]] <- .Call(C_boo_auto_block, as.double(returns), NROW(returns), NCOL(returns), if (nm == "L") 0 else 1,
+                          1L)
     message(sprintf("Automatische Blockl\u00e4nge (%s, Politis-White, max. \u00fcber Reihen und |r|): %d", nm, params[[nm]]))
   }
   params
@@ -503,7 +505,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
 #' Nicht-Referenzreihen als GARCH(1,1) modellieren (ratio oder joint)
 #' @keywords internal
 #' @noRd
-# seit 1.7.0 drift = "sample": mu je Reihe = Stichprobenmittel (Kern, research_vec op 56 Art 6) statt ML-mu; seit 1.7.1
+# seit 1.7.0 drift = "sample": mu je Reihe = Stichprobenmittel (Kern, boo_mean_sample) statt ML-mu; seit 1.7.1
 # resid = "raw": rohe Residuen je Reihe (wie params$garch_resid)
 .fit_cross <- function(returns, config, base, drift = "model", resid = "normalized") {
   k <- ncol(returns); others <- setdiff(seq_len(k), base); n <- nrow(returns)
@@ -514,7 +516,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
   fits <- lapply(others, function(j) {
     e <- if (ratio) .Call(C_sl_ret_paar, returns[, j], returns[, base], 0L, NULL) else returns[, j] - 1   # Verhaeltnis im Kern
     f <- .fit_garch11(e, gjr = FALSE, quiet = TRUE, raw = identical(resid, "raw"))
-    if (identical(drift, "sample")) f$mu <- .research_vec(56L, as.double(e), 6, 1L)
+    if (identical(drift, "sample")) f$mu <- .Call(C_boo_mean_sample, as.double(e), 1L)
     message(sprintf("  Kopplung %s (%s): mu=%.2e, omega=%.2e, alpha=%.4f, beta=%.4f [%s]",
                     colnames(returns)[j], config$cross, f$mu, f$omega, f$alpha, f$beta, f$method))
     f
@@ -635,7 +637,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
   if (method %in% c("garch", "gjr_garch")) {
     f <- .fit_garch11(br - 1, gjr = method == "gjr_garch", raw = identical(p$garch_resid, "raw"))
     # seit 1.7.0: Drift wahlweise das Stichprobenmittel (params$garch_drift = "sample"; Standard "model" = ML-mu)
-    if (identical(p$garch_drift, "sample")) f$mu <- .research_vec(56L, as.double(br - 1), 6, 1L)
+    if (identical(p$garch_drift, "sample")) f$mu <- .Call(C_boo_mean_sample, as.double(br - 1), 1L)
     message(sprintf("%s(1,1) [%s]: mu=%.2e, omega=%.2e, alpha=%.4f, beta=%.4f, gamma=%.4f, Persistenz=%.4f",
                     toupper(method), f$method, f$mu, f$omega, f$alpha, f$beta, f$gamma, f$persistence))
     # seit 1.7.1 eine Warnung aus den Merkern des Kerns (Persistenz ab 0,99 bzw. ab 1, Langfrist-Volatilitaet ausserhalb
@@ -916,10 +918,10 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
 }
 
 # seit 1.7.0: reset spiegelt um das Spaltenmittel; eine Bruttorendite >= 2 oder ein Spiegelbild <= 0 ist ein Fehler
-# (Pruefung im Kern, research_vec op 56 Art 7; Zeile der Daten ueber src_rows)
+# (Pruefung im Kern, boo_reset_check; Zeile der Daten ueber src_rows)
 .reset_pruefen <- function(ex, who) {
   ret <- ex$ret
-  r <- .research_vec(56L, as.double(ret), c(7, nrow(ret), ncol(ret)), 3L)
+  r <- .Call(C_boo_reset_check, as.double(ret), nrow(ret), ncol(ret), 3L)
   if (r[1L] != 0)
     chk_stop("b2.reset_wert", who, chk_fmt(ret[r[2L], r[3L]]), as.integer(ex$src_rows[r[2L]]), colnames(ret)[r[3L]],
              chk_msg(if (r[1L] == 1) "b2.reset_ab2" else "b2.reset_spiegel"))
@@ -1003,7 +1005,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
   infos <- lapply(combos, function(cp) tryCatch(.prepare_method_info(ex$ret, config, method, cp, cores, day),
                                                error = function(e) stop(chk_msg("m.boot_setup", e$message))))
   weights <- if (is.null(design)) rep(1, n_paths) else design$weight[combo_of_path]
-  weights <- .research_vec(56L, as.double(weights), 0, length(weights))   # seit 1.7.0 im Kern (op 56 Art 0)
+  weights <- .Call(C_boo_weights, as.double(weights), length(weights))   # seit 1.7.0 im Kern (boo_weights)
   kal <- .boot_kalender(data, ex)
   list(ex = ex, n_obs = n_obs, n_out = n_out, design = design, combos = combos, base_p = base_p, cal = kal$cal,
        infos = infos, combo_of_path = combo_of_path, n_paths = n_paths, weights = weights, cores = cores,
@@ -1434,11 +1436,11 @@ bootstrap <- function(data, config, method = "stationary", n = 1000, params = li
     .draw_path(setup, i, streams[[i]], config, method, max_tries), cores)
   ok <- !vapply(res, function(r) is.null(r$path), TRUE)
   tries <- vapply(res, `[[`, 0, "tries")
-  # seit 1.7.0 im Kern (research_vec op 56 Art 1): Versuche, Erfolge, ungueltige, Anteil ungueltiger Versuche, Prozent
-  ks <- .research_vec(56L, c(as.double(tries), as.double(ok)), c(1, length(ok)), 5L)
+  # seit 1.7.0 im Kern (boo_tries): Versuche, Erfolge, ungueltige, Anteil ungueltiger Versuche, Prozent
+  ks <- .Call(C_boo_tries, c(as.double(tries), as.double(ok)), length(ok), 5L)
   if (any(vapply(res, function(r) isTRUE(r$hoch), TRUE))) warning(chk_msg("b1.ms_pfad_hoch", "bootstrap"), call. = FALSE)
   if (!any(ok)) stop(chk_msg("m.bootstrap", ks[1L], res[[length(res)]]$err %||% "unbekannt"))
-  w <- setup$weights[ok]; w <- .research_vec(56L, as.double(w), 0, length(w))   # Gewichte (op 56 Art 0)
+  w <- setup$weights[ok]; w <- .Call(C_boo_weights, as.double(w), length(w))   # Gewichte (boo_weights)
   if (progress) message(sprintf("Bootstrap '%s': %d Pfade x %d Tage in %.1f s (Knockout-Rate %.2f %%).",
                                 method, as.integer(ks[2L]), setup$n_out, as.numeric(difftime(Sys.time(), t0, units = "secs")),
                                 ks[5L]))
@@ -1503,15 +1505,15 @@ bootstrap_validate <- function(result, min_rows = NULL, verbose = TRUE) {
   if (any(ok)) {
     # seit 1.6.5: Laenge nur fuer Matrizen/Tabellen (bis 1.6.4 Rohfehler bei einem Vektor als Pfad)
     len <- vapply(P, function(p) if (is.matrix(p) || is.data.frame(p)) nrow(p) else NA_integer_, 0L)
-    mode_len <- .research_vec(56L, as.double(len[ok]), 2, 1L)   # seit 1.7.0 im Kern (op 56 Art 2): haeufigste Laenge
+    mode_len <- .Call(C_boo_mode_len, as.double(len[ok]), 1L)   # seit 1.7.0 im Kern (boo_mode_len): haeufigste Laenge
     ok <- ok & len == mode_len
     if (!is.null(min_rows)) ok <- ok & len >= min_rows
   }
   if (!any(ok)) stop(chk_msg("b1.m_bootstrap_validate"))
   if (verbose && any(!ok)) cat(sprintf("%d von %d Pfaden entfernt\n", sum(!ok), length(ok)))
   result$paths <- P[ok]
-  if (!is.null(result$weights)) {   # seit 1.7.0 im Kern (op 56 Art 0)
-    w <- result$weights[ok]; w[] <- .research_vec(56L, as.double(w), 0, length(w)); result$weights <- w
+  if (!is.null(result$weights)) {   # seit 1.7.0 im Kern (boo_weights)
+    w <- result$weights[ok]; w[] <- .Call(C_boo_weights, as.double(w), length(w)); result$weights <- w
   }
   if (!is.null(result$param_values)) result$param_values <- result$param_values[ok]
   if (verbose) cat(sprintf("%d valide Pfade, je %d Zeilen\n", length(result$paths), nrow(result$paths[[1]])))
@@ -1669,9 +1671,9 @@ bootstrap_probability <- function(study, ..., thresholds = NULL) {
     cl <- if (!is.null(thresholds[[s]])) thresholds[[s]] else conds
     do.call(rbind, lapply(names(cl), function(cn) {
       v <- as.logical(eval(cl[[cn]], d, env))
-      # seit 1.7.0 im Kern (research_vec op 33): p, effektive Pfadzahl, Standardfehler mit R's Index-Regeln
+      # seit 1.7.0 im Kern (boo_wprob, boo_wprob_paired): p, effektive Pfadzahl, Standardfehler mit R's Index-Regeln
       # seit 1.7.0 mit Wilson-Intervall 95 % (intervall 1): lower, upper
-      r <- .research_vec(33L, c(as.double(v), as.double(d$weight)), c(0, length(v), nrow(d), 0, 1), 8L)
+      r <- .Call(C_boo_wprob, c(as.double(v), as.double(d$weight)), length(v), nrow(d), 0, 1, 8L)
       if (r[6L] != 0) warning(simpleWarning("longer object length is not a multiple of shorter object length",
                                             quote(w[ok] * v[ok])))
       if (r[5L] != 0) warning(simpleWarning("NaNs produced", quote(sqrt(p * (1 - p)/neff))))

@@ -1,5 +1,107 @@
 /* r/src/b_kon.cpp -- .Call-Hüllen des Bereichs KON (Registrierung in init.cpp). */
 
+#include "simlev_capi.h"
+#include "slk_kon_research.h"
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_kon_research.h), je Rechenart bzw. Unterform
+// eine .Call-Huelle mit benannten Argumenten (Rahmen sl::rv_call in simlev_capi.h; registriert in init.cpp; R-Seite
+// in R/pla_sensitivity.R, R/kon_planning.R, R/abh_dependence.R, R/kon_data_prep.R, R/kon_backcast.R
+// und R/por_scenarios.R)
+// ---------------------------------------------------------------------------
+
+// Zusammenfassung von planning_lumpsum_vs_dca (op 40, .ls_summary): x = adv (n Werte), tol -> out 6
+extern "C" SEXP C_kon_ls_summary(SEXP s_x, SEXP s_n, SEXP s_tol, SEXP s_nout) {
+  return sl::rv_call("kon_ls_summary", 40, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[2] = {sl::as_double(s_n), sl::as_double(s_tol)};
+    return simlev::rv_op_40(nx, x, 2, par, nout, out, nullptr);
+  });
+}
+
+// order(x) (stabil, fehlende zuletzt; op 58 Art 12) -> out nx (1-basiert)
+extern "C" SEXP C_kon_order_stable(SEXP s_x, SEXP s_nout) {
+  return sl::rv_call("kon_order_stable", 58, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[1] = {12};
+    return simlev::rv_dep_12(nx, x, 1, par, nout, out);
+  });
+}
+
+// Zeitraum von series_align (op 59 Art 5): x = (Anfaenge (k), Enden (k), start (ns), end (ne)), common 0/1, mit_start
+// 0/1, mit_end 0/1 -> out 2 (von, bis)
+extern "C" SEXP C_kon_align_period(SEXP s_x, SEXP s_k, SEXP s_ns, SEXP s_ne, SEXP s_common, SEXP s_mit_start,
+                                   SEXP s_mit_end, SEXP s_nout) {
+  return sl::rv_call("kon_align_period", 59, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[7] = {5, sl::as_double(s_k), sl::as_double(s_ns), sl::as_double(s_ne), sl::as_double(s_common), sl::as_double(s_mit_start), sl::as_double(s_mit_end)};
+    return simlev::rv_da_5(nx, x, 7, par, nout, out);
+  });
+}
+
+// Bezugszeile von series_deflate (op 59 Art 6): x = (Werte (n), Tage (n), Bezugstag (nb, 0 oder 1)) -> out 2 (erste
+// Zeile mit Wert, Bezugszeile; 1-basiert)
+extern "C" SEXP C_kon_deflate_ref(SEXP s_x, SEXP s_n, SEXP s_nb, SEXP s_nout) {
+  return sl::rv_call("kon_deflate_ref", 59, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[3] = {6, sl::as_double(s_n), sl::as_double(s_nb)};
+    return simlev::rv_da_6(nx, x, 3, par, nout, out);
+  });
+}
+
+// Preisindex vor seinem ersten Datum NA (op 59 Art 7): x = (Werte (n), Tage (n), Tage des Index (m)) -> out n + 2
+// (Werte, erster und letzter Tag des Index)
+extern "C" SEXP C_kon_index_before(SEXP s_x, SEXP s_n, SEXP s_m, SEXP s_nout) {
+  return sl::rv_call("kon_index_before", 59, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[3] = {7, sl::as_double(s_n), sl::as_double(s_m)};
+    return simlev::rv_da_7(nx, x, 3, par, nout, out);
+  });
+}
+
+// length(b) > 0 && mean(b) >= schwelle (op 59 Art 10): x = b (0/1) -> out 1 (1/0)
+extern "C" SEXP C_kon_share_true(SEXP s_x, SEXP s_schwelle, SEXP s_nout) {
+  return sl::rv_call("kon_share_true", 59, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[2] = {10, sl::as_double(s_schwelle)};
+    return simlev::rv_da_10(nx, x, 2, par, nout, out);
+  });
+}
+
+// a * b (op 63 Art 0): x = (a (n), b (n oder 1)) -> out n
+extern "C" SEXP C_kon_mul(SEXP s_x, SEXP s_n, SEXP s_nout) {
+  return sl::rv_call("kon_mul", 63, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[2] = {0, sl::as_double(s_n)};
+    return simlev::rv_bcsc_0(nx, x, 2, par, nout, out);
+  });
+}
+
+// Werte <= 0 als NA, NA/NaN bleiben (op 63 Art 1) -> out nx
+extern "C" SEXP C_kon_nonpos_na(SEXP s_x, SEXP s_nout) {
+  return sl::rv_call("kon_nonpos_na", 63, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[1] = {1};
+    return simlev::rv_bcsc_1(nx, x, 1, par, nout, out);
+  });
+}
+
+// r_squared (op 63 Art 2): x = (Korrelation c), m -> out 1 (c * c bei m - 1 > 2, sonst NA)
+extern "C" SEXP C_kon_r_squared(SEXP s_x, SEXP s_m, SEXP s_nout) {
+  return sl::rv_call("kon_r_squared", 63, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[2] = {2, sl::as_double(s_m)};
+    return simlev::rv_bcsc_2(nx, x, 2, par, nout, out);
+  });
+}
+
+// drag_per_day (op 63 Art 3): x = (drag) -> out 1 (drag / 100 / 365 * 100)
+extern "C" SEXP C_kon_drag_day(SEXP s_x, SEXP s_nout) {
+  return sl::rv_call("kon_drag_day", 63, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[1] = {3};
+    return simlev::rv_bcsc_3(nx, x, 1, par, nout, out);
+  });
+}
+
+// erste Stelle mit Wert (op 63 Art 4) -> out 1 (1-basiert, 0 = keine)
+extern "C" SEXP C_kon_first_valid(SEXP s_x, SEXP s_nout) {
+  return sl::rv_call("kon_first_valid", 63, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[1] = {4};
+    return simlev::rv_bcsc_4(nx, x, 1, par, nout, out);
+  });
+}
+
 #include <R.h>
 #include <Rinternals.h>
 
@@ -319,7 +421,8 @@ SEXP C_sl_kal_umrechnen(SEXP x, SEXP f, SEXP modus, SEXP fb)
 
 #include <R_ext/Utils.h>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
+#include "slc_models.h"
 
 /* .Call-Huellen mit C-Bindung (Registrierung in init.cpp) */
 extern "C" {

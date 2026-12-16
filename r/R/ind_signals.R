@@ -21,10 +21,10 @@
   .Call(C_ind_run, 5L, if (ema) 4L else 1L, x, NULL, NULL, par, c(1L, 1L))$out
 }
 .sig_sma <- function(x, n) .sig_kern_ma(as.numeric(x), as.numeric(n), FALSE)
-# seit 1.7.0 im Kern (research_vec op 62 Art 0, dieselben Bits wie der Indikatorkern bzw. .ema)
+# seit 1.7.0 im Kern (ind_sig_ema, dieselben Bits wie der Indikatorkern bzw. .ema)
 .sig_ema <- function(x, n) {
   x <- as.numeric(x)
-  .tsp_rv(0, x, c(as.numeric(n), 0), length(x))
+  .Call(C_ind_sig_ema, x, as.numeric(n), 0, length(x))
 }
 
 # Hinweis bei fehlenden Kursen fuer den exponentiellen Durchschnitt (seit 1.6.5): fuehrende NA werden
@@ -139,8 +139,8 @@
     # seit 1.7.0 ist eine Zeile ohne Kurs (NA, NaN) kein Handelstag (Regel "nur mit Wert"), mit Hinweis
     mk <- .Call(C_gka_mask, xv, .ind_filled(data, column, day), day, .IND_MASK[["auto"]], .HANDEL[["wert"]])
     # seit 1.6.6 Hinweis bei auffaellig vielen Werktagen mit unveraendertem Kurs (ruhige Reihe; Ergebnis unveraendert)
-    # seit 1.7.0 Werktage und Bedingung im Kern (research_vec op 62 Art 1); nur fuer eine Spalte ohne Rolle
-    k <- mk$counts[3L]; h <- .tsp_rv(1, day, c(0, k, 0, 0), 3L)
+    # seit 1.7.0 Werktage und Bedingung im Kern (gnu_werktage); nur fuer eine Spalte ohne Rolle
+    k <- mk$counts[3L]; h <- .Call(C_gnu_werktage, as.double(day), 0, k, 0, 0, 3L)
     if (h[1L] == 1 && is.na(.sl_rolle(data, column))) message(chk_msg("bs.hinweis_ruhig", fn, column, k, as.integer(h[2L])))
     if (mk$counts[6L] > 0) message(chk_msg("i1a.hinweis_ohne_kurs", fn, column, mk$counts[6L]))
     return(list(mask = mk$mask, ppy = mk$ppy, muster = NA))
@@ -151,8 +151,8 @@
     return(list(mask = trading, ppy = NA_real_, muster = NA))
   }
   mk <- .Call(C_gka_mask, xv, NULL, NULL, .IND_MASK[["vektor"]], 0L)
-  # seit 1.7.0 Bedingung im Kern (research_vec op 62 Art 1)
-  h <- .tsp_rv(1, NULL, c(1, 0, mk$counts[4L], mk$counts[5L]), 3L)
+  # seit 1.7.0 Bedingung im Kern (gnu_werktage)
+  h <- .Call(C_gnu_werktage, numeric(0), 1, 0, mk$counts[4L], mk$counts[5L], 3L)
   if (h[1L] == 1) message(chk_msg("i1a.hinweis_muster", fn, mk$counts[4L], mk$counts[5L]))
   # muster: Wochenendmuster erkannt (TRUE), sicher keins (FALSE, ab 4 Wochen), sonst NA
   list(mask = NULL, ppy = NA_real_, muster = if (is.na(h[3L])) NA else h[3L] == 1)

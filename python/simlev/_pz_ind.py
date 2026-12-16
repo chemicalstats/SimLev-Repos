@@ -8,7 +8,6 @@ from ._gfe_signals_core import roll_mean_core
 from ._gnu_indicators import _HANDEL
 from ._gnu_indicators import _MASK
 from ._ind_indicators import _mask
-from ._ind_signals import _tsp_rv
 from ._ipr_pruefen import quiet_fp
 from ._kon_data_prep import _as_numeric
 from ._pz_gfe import roll_cov_core
@@ -19,11 +18,12 @@ __all__ = [
 
 
 def _sa_lrv(a, b, L):
-    """Langfristige Kovarianz mit Bartlett-Gewichten (R ``.sa_lrv``, seit 1.6.5; seit 1.7.0 im Kern, research_vec op 11)."""
-    from ._gnu_signals_core import research_vec
+    """Langfristige Kovarianz mit Bartlett-Gewichten (R ``.sa_lrv``, seit 1.6.5; seit 1.7.0 im Kern, ind_sa_lrv)."""
     a = np.atleast_1d(np.asarray(a, dtype=np.float64)).ravel()
     b = np.atleast_1d(np.asarray(b, dtype=np.float64)).ravel()
-    return float(research_vec(11, np.concatenate([a, b]), [float(a.size), float(L)], 1)[0])
+    out = np.empty(1)
+    _ext.ind_sa_lrv(np.ascontiguousarray(np.concatenate([a, b])), float(a.size), float(L), out)
+    return float(out[0])
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -32,13 +32,14 @@ def _sa_lrv(a, b, L):
 
 def _hac_cov(Y, lag=None):
     """Newey-West-Kovarianz mit Bartlett-Kern (``.hac_cov``)."""
-    # seit 1.7.0 im Kern (research_vec op 12); ab trunc(lag) >= T der Abbruch von R
-    from ._gnu_signals_core import research_vec
+    # seit 1.7.0 im Kern (ind_hac_cov); ab trunc(lag) >= T der Abbruch von R
     Y = np.asarray(Y, dtype=np.float64)
     if Y.ndim == 1:
         Y = Y.reshape(-1, 1)
     Tn, k = Y.shape
-    o = research_vec(12, Y.ravel(order="F"), [float(Tn), float(k), math.nan if lag is None else float(lag)], k * k + 1)
+    o = np.empty(k * k + 1)
+    _ext.ind_hac_cov(np.ascontiguousarray(Y.ravel(order="F")), float(Tn), float(k),
+                     math.nan if lag is None else float(lag), o)
     if o[k * k] == 1:
         raise ValueError("subscript out of bounds")
     return o[:k * k].reshape(k, k, order="F")
@@ -73,9 +74,11 @@ def _roll_cov(x, y, n):
 
 def _ema(x, n):
     """Exponentieller gleitender Durchschnitt (Start mit dem einfachen Mittel der ersten ``n`` Werte; seit 1.6.5
-    nach führenden NA; seit 1.7.0 im Kern, research_vec op 62 Art 0)."""
+    nach führenden NA; seit 1.7.0 im Kern, ind_sig_ema)."""
     x = np.asarray(x, dtype=np.float64)
-    return _tsp_rv(0, x, [float(int(n)), 1.0], x.size)
+    out = np.empty(x.size)
+    _ext.ind_sig_ema(np.ascontiguousarray(x.ravel()), float(int(n)), 1.0, out)
+    return out
 
 
 def _sig_clean(v):

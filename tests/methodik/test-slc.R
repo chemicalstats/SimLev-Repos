@@ -385,3 +385,20 @@ tabelle("slc: Modelle (GARCH/GJR, GPD, DCC, MS-GARCH/HMM, Bootstrap-Kerne) auf P
       quelle = "4 / sqrt(5 * 5), korrekt gerundet"))
   succeed()
 })
+
+test_that("slc: paarweise Rangkorrelation mit fehlenden Werten wird gespiegelt (Handrechnung und stats::cor)", {
+  # Spearman je Spaltenpaar über die gemeinsam vorhandenen Zeilen, rho = 1 - 6 sum(d^2) / (n (n^2 - 1)):
+  # a, b: Zeilen 1 bis 3, Ränge (1, 2, 3) und (1, 3, 2), d^2 = (0, 1, 1): 1 - 12 / 24 = 0,5
+  # a, c: Zeilen 1 und 2, Ränge (1, 2) und (2, 1), d^2 = (1, 1): 1 - 12 / 6 = -1
+  # b, c: Zeilen 1, 2, 4, Ränge (1, 2, 3) und (2, 1, 3), d^2 = (1, 1, 0): 1 - 12 / 24 = 0,5
+  X <- cbind(a = c(1, 2, 3, NA), b = c(1, 3, 2, 5), c = c(2, 1, NA, 4))
+  r <- sl$.sl_cor(X, use = "pairwise.complete.obs", method = "spearman")
+  soll <- matrix(c(1, 0.5, -1, 0.5, 1, 0.5, -1, 0.5, 1), 3, dimnames = list(c("a", "b", "c"), c("a", "b", "c")))
+  tabelle("Rangkorrelation paarweise",
+    wert(r, soll, tol = 1e-15, quelle = "Handrechnung (Herleitung im Test)"),
+    ident(r, t(r), quelle = "Korrelationsmatrix ist symmetrisch"),
+    ident(r, stats::cor(X, use = "pairwise.complete.obs", method = "spearman"), quelle = "stats::cor"),
+    ident(sl$.sl_cor(X, use = "pairwise.complete.obs", method = "kendall"),
+          stats::cor(X, use = "pairwise.complete.obs", method = "kendall"), quelle = "stats::cor"))
+  succeed()
+})

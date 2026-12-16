@@ -10,7 +10,7 @@ Diese Datei enthält:
   _plot_goalplan()
   _goal_keep()
   _goal_grid()  Vermögensgitter als Zahlen (``DA._f64(x$grid)``).
-Hüllen im Modul simlev._ext: src/_ext_iba.cpp (research_vec).
+Hüllen im Modul simlev._ext: src/_ext_pla_research.cpp (Rechenarten des Bereichs).
 """
 from __future__ import annotations
 
@@ -26,7 +26,6 @@ from . import _gzu_lib as _sl_gzu
 from ._r.rlist import RList
 from ._r.stats_sort import _warn as _rwarn
 from . import _pla_dependence_core as _dcore
-from ._gnu_signals_core import research_vec as _rvec
 from ._ind_util import _is_num_scalar
 from ._ind_deep_analysis import _sp
 from . import _ext as _cx
@@ -201,8 +200,9 @@ def planning_goal(returns, start_value, goal, horizon, *, contributions=0, n_gri
     # seit 1.7.0 mit den Zahlungen: folgt einer Einzahlung später eine Entnahme, reicht das Raster bis 20 max(goal,
     # start, Summe der Entnahmen) und über ihm gilt der Wert am oberen Rand (bis 1.6.6 1); letzter Wert: 1 = weniger
     # als 100 Szenariozeilen
-    gg = _rvec(46, np.concatenate((np.ravel(R, order="F"), cf)), [S, K, start_value, goal, ngr, 0, horizon],
-               3 + ngr + 2 + K + 1)
+    gg = np.empty(int(3 + ngr + 2 + K + 1))
+    x_gg = np.ascontiguousarray(np.asarray(np.concatenate((np.ravel(R, order="F"), cf)), dtype=np.float64).ravel())
+    _cx.pla_goal_grid(x_gg, float(S), float(K), float(start_value), float(goal), float(ngr), 0.0, float(horizon), gg)
     wmin, wmax, ng = float(gg[0]), float(gg[1]), int(gg[2])
     grid = np.array(gg[3:3 + ng], dtype=np.float64)
     risk_rank = gg[3 + ngr + 2:3 + ngr + 2 + K]
@@ -312,12 +312,12 @@ def _plot_goalplan(x):
 
 
 def _goal_keep(g, goal, start_value):
-    """Gezeichnete Gitterwerte (seit 1.7.0, im Kern research_vec op 55 Art 13): von min(goal / 20, start_value / 2)
+    """Gezeichnete Gitterwerte (seit 1.7.0, im Kern pla_goal_keep): von min(goal / 20, start_value / 2)
     bis max(3 goal, 2 start_value), bei goal <= 0 am Startwert (start_value / 20 bis 3 start_value); nur Werte > 0;
     ohne Wert im Ausschnitt alle > 0."""
     gv = np.ascontiguousarray(np.asarray(g, dtype=np.float64))
     o = np.empty(gv.size)
-    _cx.research_vec(55, gv, np.array([13.0, float(gv.size), float(goal), float(start_value)]), o)
+    _cx.pla_goal_keep(gv, float(gv.size), float(goal), float(start_value), o)
     return [i for i, v in enumerate(o.tolist()) if v == 1]
 
 

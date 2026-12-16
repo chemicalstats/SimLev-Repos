@@ -32,7 +32,8 @@
   if (is.data.frame(x) && "date" %in% names(x)) {
     if (nrow(x) < 2L) chk_stop("e4.wenige", fn)                   # seit 1.6.4 (0 oder 1 Zeile)
     rd <- .dep_returns(x, assets, states, frequency)
-    for (a in assets) rd[[a]] <- .bcs_rv(5, rd[[a]])               # Renditen in Prozent (seit 1.7.0 im Kern)
+    # Renditen in Prozent (seit 1.7.0 im Kern)
+    for (a in assets) rd[[a]] <- .Call(C_abh_pct_returns, as.numeric(rd[[a]]), length(rd[[a]]))
     rd <- rd[stats::complete.cases(rd), , drop = FALSE]
     if (nrow(rd) < 2L) chk_stop("e4.wenige", fn)
     return(rd)
@@ -229,7 +230,7 @@ scenario_copula <- function(x, assets, n = 10000L, family = c("t", "gaussian"), 
   sm <- m$summ; nmv <- function(v) stats::setNames(v, assets)
   if (m$sd0) .sl_st_warn(gettext("the standard deviation is zero", domain = "stats"), quote(stats::cor(Y)))
   C <- m$C; dimnames(C) <- list(assets, assets)
-  pr <- rep(.bcs_rv(7, numeric(0), n, 1L), n)                    # gleiche Gewichte (seit 1.7.0 im Kern)
+  pr <- rep(.Call(C_abh_equal_w, n, 1L), n)                      # gleiche Gewichte (seit 1.7.0 im Kern)
   structure(list(scenarios = out, prob = pr, prior = pr, assets = assets, states = NULL,
                  effective_n = n, copula = cop, stress = stress,
                  summary = data.frame(var = assets, mean_prior = nmv(sm[, 1]), mean_post = nmv(sm[, 2]),
@@ -316,7 +317,8 @@ scenario_copula <- function(x, assets, n = 10000L, family = c("t", "gaussian"), 
   if (length(st) > 1L && r[[3]] > 100 * n)
     message(chk_msg("co2.copula_treffer", sprintf("%.1e", n / r[[3]]), sprintf("%.0e", r[[3]]), n))
   if (isTRUE(r[[4]])) message(chk_msg("co2.vine_umkehr", fn))
-  R <- fit$tau; R[] <- .bcs_rv(8, fit$tau)                        # Korrelation aus Kendalls tau (seit 1.7.0 im Kern)
+  # Korrelation aus Kendalls tau (seit 1.7.0 im Kern)
+  R <- fit$tau; R[] <- .Call(C_abh_tau_cor, as.numeric(fit$tau), length(fit$tau))
   cop <- if (k == 2L) list(family = fit$pairs$family[1], correlation = R, df = NA_real_, pair = fit$pairs,
                            criterion = fit$criterion)
          else list(family = fit$structure, correlation = R, df = NA_real_, vine = fit)

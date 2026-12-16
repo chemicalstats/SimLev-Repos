@@ -332,9 +332,9 @@ sensitivity_rebalancing <- function(data, strategy,
   tab
 }
 
-# Bester Hebel (seit 1.7.0 im Kern, research_vec op 61 Art 7): which.max (0 = kein Wert) und 1 = mehrere Werte
+# Bester Hebel (seit 1.7.0 im Kern, stu_lev_best): which.max (0 = kein Wert) und 1 = mehrere Werte
 # gleichauf mit dem besten (Regel .near_eq, NA zaehlt nicht)
-.lev_best <- function(v) .of_rv(7, v, 1e-12, 2L)
+.lev_best <- function(v) .Call(C_stu_lev_best, as.numeric(v), 1e-12, 2L)
 
 #' Kennzahlen ueber den Hebel
 #'
@@ -450,8 +450,8 @@ sensitivity_leverage <- function(data, index, leverages = seq(0.5, 4, by = 0.25)
   fl <- fl[zr, , drop = FALSE]
   run <- function(L) {
     df <- data.frame(date = dd[zr], LEV = .lev_reihe(data, index, L, rate, expense, spread, 100, hd)[zr])
-    # seit 1.7.0 im Kern (op 61 Art 8): Werte <= 0 als 1e-8, dazu 1 = Knock-out (ein Wert <= 0)
-    lv <- .of_rv(8, df$LEV, NULL, nrow(df) + 2L)
+    # seit 1.7.0 im Kern (stu_lev_series): Werte <= 0 als 1e-8, dazu 1 = Knock-out (ein Wert <= 0)
+    lv <- .Call(C_stu_lev_series, as.numeric(df$LEV), nrow(df) + 2L)
     if (lv[nrow(df) + 1L] == 1)
       stop(simpleError("missing value where TRUE/FALSE needed", quote(if (any(df$LEV <= 0)) df$LEV[df$LEV <= 0] <- 1e-08)))
     ko <- lv[nrow(df) + 2L] == 1

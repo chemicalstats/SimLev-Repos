@@ -3,8 +3,8 @@
 Diese Datei enthält:
   bw_silverman()  Bandbreite nach Silvermans Faustregel (wie bw.nrd0).
   kde()  density(x): Gauß-Kern, n Gitterpunkte von min(x) - cut bw bis max(x) + cut bw.
-Hüllen im Modul simlev._ext: src/_ext_gmo.cpp (slc_kde, slc_kde_bw); Rechnung in slc_gla_linalg.h, slc_gmo_kde.cpp
-  (src/core/, Kopien von core/).
+Hüllen im Modul simlev._ext: src/_ext_gmo.cpp (slc_kde, slc_kde_bw, gmo_kde_range); Rechnung in slc_gla_linalg.h,
+  slc_gmo_kde.cpp und slk_gmo_research.h (src/core/, Kopien von core/).
 """
 from __future__ import annotations
 
@@ -28,9 +28,10 @@ def kde(x, bw=None, n=512, from_=None, to=None, cut=3, weights=None):
     if bw is None:
         bw = bw_silverman(xv)
     # Bereich min(x) - cut bw bis max(x) + cut bw, ohne Werte oder mit nicht endlichem Wert 0 bis 1 (dann meldet der
-    # Kern den Fehler); seit 1.7.0 im Kern (research_vec op 63 Art 13)
+    # Kern den Fehler); seit 1.7.0 im Kern (gmo_kde_range)
     if from_ is None or to is None:
-        ft = bcs_rv(13, xv, [cut, bw], 2)
+        ft = np.empty(2)
+        _ext.gmo_kde_range(np.ascontiguousarray(np.asarray(xv, dtype=np.float64).ravel()), float(cut), float(bw), ft)
         if from_ is None:
             from_ = float(ft[0])
         if to is None:
@@ -49,4 +50,4 @@ def kde(x, bw=None, n=512, from_=None, to=None, cut=3, weights=None):
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._gla_lib_linalg import _vec, bcs_rv  # noqa: E402
+from ._gla_lib_linalg import _vec  # noqa: E402

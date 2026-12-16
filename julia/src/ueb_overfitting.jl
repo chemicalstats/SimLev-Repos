@@ -36,12 +36,11 @@ function _print_df(df; row_names = false)
 end
 
 # (colSums, rowMeans, cumprod und rowsum der Walk-Forward- und PBO-Rechnung seit 1.7.0 im Kern, slk_por_research.h)
-"""Rechnungen von overfitting, param_search und sensitivity im Kern (seit 1.7.0, research_vec op 61; Arten in
-core/slk_iba_verteiler.h)."""
-_of_rv(art, x, par, nout) = SL.SignalsCore.research_vec(61, Float64[Float64(v) for v in x], Float64[art; Float64.(par)], nout)
-"`order(v, decreasing, na.last)` im Kern (op 61 Art 6, `sl_r_order`; stabil, NA/NaN fehlend, -0 == 0); 1-basiert; `na_last = nothing` entfernt NA."
+"`order(v, decreasing, na.last)` im Kern (ueb_order, `sl_r_order`; stabil, NA/NaN fehlend, -0 == 0); 1-basiert; `na_last = nothing` entfernt NA."
 function _of_order(v::AbstractVector; decreasing::Bool = false, na_last = true)
-    o = _of_rv(6, Float64[_f64(e) for e in v], [decreasing ? 1 : 0, na_last === nothing ? -1 : na_last ? 1 : 0], length(v) + 2)
+    x_or = Float64[Float64(e) for e in Float64[_f64(e) for e in v]]; o = Vector{Float64}(undef, length(v) + 2)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ueb_order(x_or, length(x_or), Float64(decreasing ? 1 : 0),
+                                                     Float64(na_last === nothing ? -1 : na_last ? 1 : 0), o, length(o)))
     return Int[Int(i) for i in o[3:end][1:Int(o[1])]]
 end
 
@@ -141,8 +140,10 @@ function _rr(x, frequency, dates = nothing, risk_free = 0, fn = "overfit_reality
     end
     cn === nothing && (cn = ["p$j" for j in 1:size(R, 2)])
     cn = collect(String, cn)
-    # seit 1.7.0 im Kern (research_vec op 61 Art 0): Spalten mit mindestens einem endlichen Wert
-    kc = _of_rv(0, vec(Matrix{Float64}(R)), [size(R, 1), size(R, 2)], size(R, 2) + 1)
+    # seit 1.7.0 im Kern (ueb_finite_cols): Spalten mit mindestens einem endlichen Wert
+    x_fc = Float64[Float64(e) for e in vec(Matrix{Float64}(R))]; kc = Vector{Float64}(undef, size(R, 2) + 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ueb_finite_cols(x_fc, length(x_fc), Float64(size(R, 1)), Float64(size(R, 2)),
+                                                           kc, length(kc)))
     cols = Int[Int(j) for j in kc[2:end][1:Int(kc[1])]]
     R = R[:, cols]
     cn = cn[cols]
@@ -176,7 +177,10 @@ function _rr(x, frequency, dates = nothing, risk_free = 0, fn = "overfit_reality
     else
         Dict("day" => 252.0, "week" => 52.0, "month" => 12.0)[frequency]
     end
-    R = reshape(_of_rv(1, vec(R), [Float64(risk_free), ppy], length(R)), size(R))   # R - risk_free / 100 / ppy (op 61 Art 1)
+    x_ex = Float64[Float64(e) for e in vec(R)]; o_ex = Vector{Float64}(undef, length(R))
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ueb_excess(x_ex, length(x_ex), Float64(risk_free), Float64(ppy), o_ex,
+                                                      length(o_ex)))
+    R = reshape(o_ex, size(R))   # R - risk_free / 100 / ppy (ueb_excess)
     return _RR(R, cn, rn, dts, ppy, cols)
 end
 
@@ -193,17 +197,16 @@ function _of_returns(x, frequency, dates = nothing, risk_free = 0)
                     "ppy" => rr.ppy, "cols" => SL.RVector(rr.cols; names = rr.cn))
 end
 
-# Hilfskerne (core/slk_iba_verteiler.h, research_vec; seit 1.7.0 auch die Statistik-Helfer dieses Moduls)
-_rv(op, x, par, nout) = SL.SignalsCore.research_vec(op, x, Float64.(par), nout)
-
 "Kennzahl aus Summen-Statistiken (elementweise, auch Matrizen; `.of_metric`)."
 
 "Kennzahl je Spalte einer Renditematrix (`.of_col_metric`)."
 function _of_col_metric(R::AbstractMatrix{Float64}, metric)
     code = metric == "sharpe" ? 0 : metric == "sortino" ? 1 : metric == "geometric" ? 2 : metric == "mean" ? 3 :
            SL.chk_stop("b2b.m_flat_na")
-    n, N = size(R)                                       # seit 1.7.0 im Kern (research_vec op 16)
-    o = _rv(16, vec(R), [0, n, N, code], N + 2)
+    n, N = size(R)                                       # seit 1.7.0 im Kern (ueb_col_metric, ueb_of_metric)
+    x_cm = Vector{Float64}(vec(R)); o = Vector{Float64}(undef, N + 2)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ueb_col_metric(x_cm, length(x_cm), Float64(n), Float64(N), Float64(code), o,
+                                                          length(o)))
     o[N + 1] > 0 && @warn "NaNs produced"                # wie log1p(R) bis 1.6.6
     return o[1:N]
 end
@@ -216,8 +219,11 @@ _of_col_metric(R::AbstractVector, metric) = _of_col_metric(reshape(_tofloat(R), 
 
 "Spalten ohne Schwankung (Sharpe Ratio nicht definiert) ausschließen."
 function _of_drop_flat(rr::_RR, what)
-    N = size(rr.R, 2)                                    # seit 1.7.0 sd und Schwelle im Kern (research_vec op 17)
-    flat = findall(==(1.0), _rv(17, vec(Matrix{Float64}(rr.R)), [size(rr.R, 1), N], 2 * N)[N+1:end])
+    N = size(rr.R, 2)                                    # seit 1.7.0 sd und Schwelle im Kern (ueb_col_sd)
+    x_sd = Vector{Float64}(vec(Matrix{Float64}(rr.R))); o_sd = Vector{Float64}(undef, 2 * N)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ueb_col_sd(x_sd, length(x_sd), Float64(size(rr.R, 1)), Float64(N), o_sd,
+                                                      length(o_sd)))
+    flat = findall(==(1.0), o_sd[N+1:end])
     isempty(flat) && return rr
     length(flat) == size(rr.R, 2) &&
         SL.chk_stop("b2b.m_of_drop_flat", what)
@@ -360,10 +366,12 @@ function overfit_pbo(x; S = 16, metric = nothing, frequency = nothing, dates = n
     bl = Tn ÷ S
     bl < 4 && SimLev.chk_stop("rs.pbo_beob", fn, Tn, Int(S))
     R = R[(Tn - bl * S + 1):Tn, :]
-    # Blocksummen und ihre Spaltensummen (seit 1.7.0 im Kern, research_vec op 54; double in Zeilenfolge wie rowsum);
+    # Blocksummen und ihre Spaltensummen (seit 1.7.0 im Kern, ueb_pbo_blocks; double in Zeilenfolge wie rowsum);
     # seit 1.6.5: Totalverluste (<= -1) je Block gezählt, log1p ohne sie; bei "geometric" Zähler im 5. Block
     mc = findfirst(==(metric), ["sharpe", "sortino", "geometric", "mean"]) - 1
-    BT = _rv(54, vec(R), [bl * S, N, S, mc], 5 * S * N + 5 * N)
+    x_bt = Vector{Float64}(vec(R)); BT = Vector{Float64}(undef, 5 * S * N + 5 * N)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ueb_pbo_blocks(x_bt, length(x_bt), Float64(bl * S), Float64(N), Float64(S),
+                                                          Float64(mc), BT, length(BT)))
     Bs = [reshape(BT[(b * S * N + 1):((b + 1) * S * N)], S, N) for b in 0:4]
     Ts = [BT[(5 * S * N + b * N + 1):(5 * S * N + (b + 1) * N)] for b in 0:4]
     combos = _combn(S, S ÷ 2)
@@ -371,14 +379,18 @@ function overfit_pbo(x; S = 16, metric = nothing, frequency = nothing, dates = n
     # seit 1.6.5: Zufallsauswahl von n_splits Aufteilungen ohne Zurücklegen
     if n_splits !== nothing && n_splits < C_all
         st = SL.SLib.main_stream(seed, fn)
-        idx = _of_rv(5, Float64.(SL.SLib.sample(C_all, Int(n_splits); stream = st)), Float64[], Int(n_splits))   # sort() im Kern
+        x_so = Float64[Float64(e) for e in Float64.(SL.SLib.sample(C_all, Int(n_splits); stream = st))]
+        idx = Vector{Float64}(undef, Int(n_splits))
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_ueb_sort(x_so, length(x_so), idx, length(idx)))   # sort() im Kern
         combos = combos[:, Int.(idx)]
     end
     C = size(combos, 2); half = bl * S / 2
     # je Aufteilung im Kern (core/slk_por_research.h, pbo_cscv; bis 1.4.3 hier in Julia)
     lam, isb, oosb, oosm = SL.DependenceCore.pbo_cscv(Bs, Ts, combos, half, metric, S, N)
-    # seit 1.7.0 im Kern (research_vec op 61 Art 2): Paare ohne NA, Aufteilungen ohne Kennzahl, PBO und Verlustanteil
-    pz = _of_rv(2, vcat(Float64.(lam), Float64.(isb), Float64.(oosb)), [length(lam)], 4)
+    # seit 1.7.0 im Kern (ueb_pbo_stats): Paare ohne NA, Aufteilungen ohne Kennzahl, PBO und Verlustanteil
+    x_ps = Float64[Float64(e) for e in vcat(Float64.(lam), Float64.(isb), Float64.(oosb))]
+    pz = Vector{Float64}(undef, 4)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ueb_pbo_stats(x_ps, length(x_ps), Float64(length(lam)), pz, length(pz)))
     # seit 1.6.5: ohne zwei gültige Paare keine Regression
     intercept, slope = pz[1] == 1 ? _lm_coef(isb, oosb) : (NA, NA)
     # seit 1.6.5: PBO und Verlustanteil über die Aufteilungen mit Kennzahl, Warnung mit deren Zahl
@@ -393,10 +405,12 @@ function overfit_pbo(x; S = 16, metric = nothing, frequency = nothing, dates = n
 end
 
 function _print_pbo(io::IO, x)
-    # seit 1.7.0 im Kern (research_vec op 61 Art 3): Standardfehler, Median der Logits, Anteil OOS vor Median
+    # seit 1.7.0 im Kern (ueb_pbo_print): Standardfehler, Median der Logits, Anteil OOS vor Median
     lam = Float64[_f64(e) for e in collect(x["lambda"])]
     ob = Float64[_f64(e) for e in collect(x["oos_best"])]; om = Float64[_f64(e) for e in collect(x["oos_median"])]
-    pz = _of_rv(3, vcat(lam, ob, om), [length(lam), length(ob), Float64(x["pbo"]), Float64(x["n_combos"])], 3)
+    x_pp = Float64[Float64(e) for e in vcat(lam, ob, om)]; pz = Vector{Float64}(undef, 3)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ueb_pbo_print(x_pp, length(x_pp), Float64(length(lam)), Float64(length(ob)),
+                                                         Float64(x["pbo"]), Float64(x["n_combos"]), pz, length(pz)))
     print(io, "Probability of Backtest Overfitting (PBO, CSCV)\n")
     print(io, _spf("  %d Punkte, %d Beobachtungen (%s), S = %d Blöcke, %d Aufteilungen, Kennzahl %s\n",
                    x["n_points"], x["n_obs"], x["frequency"], x["S"], x["n_combos"], x["metric"]))
@@ -418,9 +432,10 @@ end
 function _plot_pbo(x; kw...)
     f = _res_fig(900, 400)
     lam = filter(isfinite, Float64.(collect(x["lambda"])))
-    # Klassen und Anzahlen im Kern (seit 1.7.0, research_vec op 61 Art 4): 40 gleich breite Klassen über min … max
+    # Klassen und Anzahlen im Kern (seit 1.7.0, ueb_logit_hist): 40 gleich breite Klassen über min … max
     nb = 40
-    hz = _of_rv(4, lam, [nb], 4 + nb)
+    x_lh = Float64[Float64(e) for e in lam]; hz = Vector{Float64}(undef, 4 + nb)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ueb_logit_hist(x_lh, length(x_lh), Float64(nb), hz, length(hz)))
     lo, hi, bw, ymax = hz[1], hz[2], hz[3], Int(hz[4])
     cnt = Int[Int(c) for c in hz[5:end]]
     p = _res_panel(f, 60, 40, 360, 300, (lo, hi), (0.0, ymax * 1.05);
@@ -497,8 +512,11 @@ function sharpe_probabilistic(r; benchmark = 0, ppy = 52)
     r = SL.DataPrep._e5_numvec(r, fn, "r")
     benchmark = chk_num1(benchmark, fn, "benchmark")
     ppy = chk_num1(ppy, fn, "ppy"; lo = 0, lo_open = true)
-    # seit 1.6.4 mindestens zwei endliche Werte mit Schwankung; seit 1.7.0 Prüfung und PSR im Kern (research_vec op 14)
-    o = _rv(14, _tofloat(r isa AbstractVector ? r : [r]), [benchmark, ppy, 1], 2)   # seit 1.7.0 Schwelle 1e-10
+    # seit 1.6.4 mindestens zwei endliche Werte mit Schwankung; seit 1.7.0 Prüfung und PSR im Kern (ueb_sharpe_psr)
+    x_ps = Vector{Float64}(_tofloat(r isa AbstractVector ? r : [r])); o = Vector{Float64}(undef, 2)
+    SimLev.DependenceCore._cabi_ctx() do cx                  # seit 1.7.0 Schwelle 1e-10
+        SimLev.SLib.simlev_c_ueb_sharpe_psr(x_ps, length(x_ps), Float64(benchmark), Float64(ppy), 1.0, o, length(o), cx)
+    end
     o[2] == 1 && chk_stop("e5.renditen_kurz", fn, "r")
     return o[1]
 end
@@ -614,17 +632,24 @@ function sharpe_deflated(x; id = nothing, n_trials = nothing, effective = false,
         jj = findfirst(==(Float64(id)), Float64.(rr.cols))
         jj === nothing && SimLev.chk_stop("rs.id_punkt", fn)
     end
-    # seit 1.7.0 im Kern (research_vec op 21): Sharpe je Spalte, rho, n_eff, Varianz, erwartetes Maximum (seit 1.6.5
+    # seit 1.7.0 im Kern (ueb_sharpe_deflated): Sharpe je Spalte, rho, n_eff, Varianz, erwartetes Maximum (seit 1.6.5
     # exakt, mit expected_max = "bailey" die Näherung von Bailey & López de Prado 2014), sr0, PSR und DSR
     effective && n_trials === nothing && SimLev._experimentell("sharpe_deflated(effective)")   # seit 1.7.1 (Standard false)
-    o = _rv(21, vec(Matrix{Float64}(R)), [size(R, 1), N, jj, n_trials === nothing ? NaN : n_trials, effective ? 1 : 0,
-                                          rho_method == "linear" ? 1 : 0, expected_max == "bailey" ? 1 : 0, rr.ppy,
-                                          var_sr === nothing ? NaN : Float64(var_sr), 1], 11)
+    x_dsr = Vector{Float64}(vec(Matrix{Float64}(R))); o = Vector{Float64}(undef, 11)
+    SimLev.DependenceCore._cabi_ctx() do cx
+        SimLev.SLib.simlev_c_ueb_sharpe_deflated(x_dsr, length(x_dsr), Float64(size(R, 1)), Float64(N), Float64(jj),
+                                                 Float64(n_trials === nothing ? NaN : n_trials),
+                                                 Float64(effective ? 1 : 0), Float64(rho_method == "linear" ? 1 : 0),
+                                                 Float64(expected_max == "bailey" ? 1 : 0), Float64(rr.ppy),
+                                                 Float64(var_sr === nothing ? NaN : Float64(var_sr)), 1.0, o, length(o),
+                                                 cx)
+    end
     o[10] == 1 && SL.RStats.cor(R)                         # Warnung von cor (Standardabweichung null) wie bisher
     # seit 1.7.0: eine Spalte, aber mehrere Versuche, ohne var_sr -> Ersatzvarianz 1 / (T - 1) im Kern, Warnung
     o[11] != 0 && var_sr === nothing && @warn SL.chk_msg("k.dsr_ersatz", chk_fmt(o[6]), Int(o[11]))
     j = Int(o[1]); rho = o[8]; n_eff = o[7]
-    rz = _of_rv(11, Float64[], [rho], 2)                 # seit 1.7.0 im Kern (op 61 Art 11): rho fehlt, rho < 0
+    rz = Vector{Float64}(undef, 2)                       # seit 1.7.0 im Kern (ueb_dsr_rho): rho fehlt, rho < 0
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ueb_dsr_rho(Float64(rho), rz, length(rz)))
     rz[1] == 1 && error("missing value where TRUE/FALSE needed")      # R: if (rho < 0) mit NaN
     rz[2] == 1 && (n_eff = N)
     Nt = n_trials !== nothing ? n_trials : (effective ? n_eff : N)
@@ -1111,9 +1136,15 @@ function sharpe_haircut(x; n_obs = nothing, n_tests = nothing, frequency = nothi
     # seit 1.6.5: Standard t-Verteilung mit T - 1 Freiheitsgraden in beiden Richtungen
     distribution == "t" && Tn < 2 && chk_stop("b2.haircut_t", fn)
     # seit 1.6.5 t-Verteilung mit T - 1 Freiheitsgraden bzw. normal, wo p unterläuft (p < 1e-290) im Log-Maßstab;
-    # seit 1.7.0 die ganze Rechnung samt Reihenfolge der Zeilen im Kern (research_vec op 22)
+    # seit 1.7.0 die ganze Rechnung samt Reihenfolge der Zeilen im Kern (ueb_sharpe_haircut)
     k = length(sr)
-    o = reshape(_rv(22, sr, [Tn, ppy, M, distribution == "normal" ? 1 : 0, ann], 13 * k), k, 13)
+    x_hc = Vector{Float64}(sr); o_hc = Vector{Float64}(undef, 13 * k)
+    SimLev.DependenceCore._cabi_ctx() do cx
+        SimLev.SLib.simlev_c_ueb_sharpe_haircut(x_hc, length(x_hc), Float64(Tn), Float64(ppy), Float64(M),
+                                                Float64(distribution == "normal" ? 1 : 0), Float64(ann), o_hc,
+                                                length(o_hc), cx)
+    end
+    o = reshape(o_hc, k, 13)
     out = SL.RFrame("id" => ids, "sharpe" => o[:, 1], "t" => o[:, 2], "p" => o[:, 3])
     for (m, nm) in enumerate(("bonferroni", "holm", "bhy"))
         out["p_" * nm] = o[:, 3m + 1]

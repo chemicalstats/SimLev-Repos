@@ -59,10 +59,13 @@ function result_index(x; base = 100)
     fls = Vector{Float64}[_dvec(_get(a, "flows")) for a in _report_items(_get(x, "report"))]
     twr = _get(x, "twr_index")
     tw = twr !== nothing && _len(twr) == n ? _dvec(twr) : Float64[]
-    # seit 1.7.0 im Kern (research_vec op 37): Summe der Zahlungen je Tag (long double wie R), Index der Engine bzw. bei
+    # seit 1.7.0 im Kern (aus_twr): Summe der Zahlungen je Tag (long double wie R), Index der Engine bzw. bei
     # älteren Ergebnissen ohne twr_index Zahlung zum Tagesende, base * Index
     F = isempty(fls) ? Float64[] : reduce(vcat, fls)
-    o = SimLev.SignalsCore.research_vec(37, vcat(w, F, tw), Float64[n, length(fls), length(tw), 0, Float64(base)], 2n)
+    xtw = Vector{Float64}(vcat(w, F, tw))
+    o = Vector{Float64}(undef, 2n)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_aus_twr(xtw, length(xtw), Float64(n), Float64(length(fls)), Float64(length(tw)), 0.0,
+                                                   Float64(base), o, length(o)))
     idx = o[1:n]; fl = o[n+1:2n]
     dts = _get(x, "dates")
     dts = eltype(dts) <: Integer ? [Date(1970, 1, 1) + Day(d) for d in dts] : _todate(dts, "dates")

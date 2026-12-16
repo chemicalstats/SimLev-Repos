@@ -41,13 +41,13 @@ chk_msg <- function(key, ...) {
 # Abbruch mit einem Text der Tabelle eingabe (ohne Aufruf: der Text beginnt mit dem Funktionsnamen)
 chk_stop <- function(key, ...) stop(chk_msg(key, ...), call. = FALSE)
 
-# Reihen ohne Schwankung (seit 1.7.0 eine Pruefung fuer alle Funktionen im Kern, research_vec op 66: Standardabweichung
+# Reihen ohne Schwankung (seit 1.7.0 eine Pruefung fuer alle Funktionen im Kern, ind_flach: Standardabweichung
 # der endlichen Renditen <= 1e-10 je Periode, mindestens zwei Werte): Namen der Spalten von X (Renditen; kurse = TRUE:
 # Kurse, gerechnet auf den einfachen Renditen aufeinanderfolgender endlicher Werte)
 .flach_spalten <- function(X, namen = colnames(X), kurse = FALSE) {
   X <- as.matrix(X)
   if (!length(X)) return(character(0))
-  namen[.research_vec(66L, X, c(nrow(X), ncol(X), if (isTRUE(kurse)) 1 else 0), ncol(X)) != 0]
+  namen[.Call(C_ind_flach, as.numeric(X), nrow(X), ncol(X), if (isTRUE(kurse)) 1 else 0, ncol(X)) != 0]
 }
 # Abbruch mit Funktions- und Spaltennamen (Meldung k.flach), wenn eine Spalte ohne Schwankung ist
 .flach_stop <- function(fn, X, namen = colnames(X), kurse = FALSE) {

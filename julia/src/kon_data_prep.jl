@@ -198,7 +198,9 @@ function _num_text_cols(x, exclude = String[])
         s = [e for e in _chr_vals(_col(x, k)) if e !== nothing && e != ""]
         isempty(s) && continue
         hit = Float64[(occursin(_RX_NUMTXT, e) && !occursin(_RX_DOTDATE, e)) ? 1.0 : 0.0 for e in s]
-        _da_rv(10, hit, [0.9], 1)[1] == 1 && push!(out, k)   # Anteil >= 90 % seit 1.7.0 im Kern (op 59 Art 10)
+        st = Vector{Float64}(undef, 1)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_kon_share_true(hit, length(hit), 0.9, st, length(st)))
+        st[1] == 1 && push!(out, k)   # Anteil >= 90 % seit 1.7.0 im Kern (kon_share_true)
     end
     return out
 end
@@ -389,9 +391,12 @@ function series_align(args...; calendar = ("day", "union", "intersect"), range =
     any(isnan, first_) && error("missing value where TRUE/FALSE needed")
     s0 = start === nothing ? Float64[] : _days(_to_date(start, "series_align: start"))
     e0 = end_ === nothing ? Float64[] : _days(_to_date(end_, "series_align: end"))
-    # Zeitraum seit 1.7.0 im Kern (research_vec op 59 Art 5; max()/min() wie R)
-    lo, hi = _da_rv(5, vcat(Float64.(first_), Float64.(last_), s0, e0),
-                    [length(first_), length(s0), length(e0), rng == "common", start !== nothing, end_ !== nothing], 2)
+    # Zeitraum seit 1.7.0 im Kern (kon_align_period; max()/min() wie R)
+    xz = Float64[Float64(v) for v in vcat(Float64.(first_), Float64.(last_), s0, e0)]; z = Vector{Float64}(undef, 2)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_kon_align_period(xz, length(xz), Float64(length(first_)), Float64(length(s0)),
+                                                       Float64(length(e0)), Float64(rng == "common"), Float64(start !== nothing),
+                                                       Float64(end_ !== nothing), z, length(z)))
+    lo, hi = z
     (isnan(lo) || isnan(hi)) && error("missing value where TRUE/FALSE needed")
     lo > hi && chk_stop("a.m_series_align")
     # seit 1.7.0 Rollen je Spalte (Prüfung gegen die Spalten aller Quellen vor dem Rechnen)
@@ -959,10 +964,11 @@ function _cpi_level(cpi, data, dts, what)
     end
     v = SimLev.Backcast._resolve_series(cpi, RFrame("date" => _as_dates(dd)), what)
     if fd !== nothing
-        # seit 1.7.0 im Kern (research_vec op 59 Art 7): vor dem ersten Datum des Preisindex NA (Tage ohne NA, min und
+        # seit 1.7.0 im Kern (kon_index_before): vor dem ersten Datum des Preisindex NA (Tage ohne NA, min und
         # max wie min(fd, na.rm = TRUE) bzw. max()), letztes Datum für die Warnung
         n = length(v)
-        z = _da_rv(7, vcat(Vector{Float64}(v), Vector{Float64}(dd), Vector{Float64}(fd)), [n, length(fd)], n + 2)
+        xz = vcat(Vector{Float64}(v), Vector{Float64}(dd), Vector{Float64}(fd)); z = Vector{Float64}(undef, n + 2)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_kon_index_before(xz, length(xz), Float64(n), Float64(length(fd)), z, length(z)))
         v = z[1:n]; last_ = z[n + 2]
     end
     _cpi_end_warn(last_, dd, what)
@@ -1040,10 +1046,11 @@ function series_deflate(data, columns, cpi; base_date = nothing, suffix = "_real
     # seit 1.6.5: Preisindex endlich und > 0
     ib = findfirst(v -> !isnan(v) && (isinf(v) || v <= 0), c0)
     ib === nothing || chk_stop("a.werte_positiv", fn, "cpi", ib)
-    # erste Zeile mit Preisindex und Bezugszeile (which.min des Abstands zu base_date) seit 1.7.0 im Kern (research_vec
-    # op 59 Art 6; 0 = keine)
+    # erste Zeile mit Preisindex und Bezugszeile (which.min des Abstands zu base_date) seit 1.7.0 im Kern (kon_deflate_ref;
+    # 0 = keine)
     bd = base_date === nothing ? Float64[] : _days(_to_date(base_date, "base_date"))[1:1]
-    z = _da_rv(6, vcat(Vector{Float64}(c0), Vector{Float64}(dts), bd), [length(c0), length(bd)], 2)
+    xz = Float64[Float64(v) for v in vcat(Vector{Float64}(c0), Vector{Float64}(dts), bd)]; z = Vector{Float64}(undef, 2)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_kon_deflate_ref(xz, length(xz), Float64(length(c0)), Float64(length(bd)), z, length(z)))
     k1, b = Int(z[1]), Int(z[2])
     k1 == 0 && chk_stop("a.m_series_deflate")
     k1 > 1 && message("Hinweis: series_deflate: Preisindex erst ab $(_date_str(dts[k1])) bekannt; $(k1 - 1) Zeilen davor bleiben NA.")

@@ -21,7 +21,7 @@ from ._ipr_pruefen import chk_msg   # seit 1.6.5
 from ._r.rformat import r_sprintf
 from ._r.rnum import NA_REAL
 from ._sim_util import _na as _isnan
-from ._gnu_signals_core import research_vec as _rvec
+from . import _ext as _cext
 from ._iau_svg import (SimLevPlot, _MONATE_KURZ, _Canvas, _Panel, _alpha, _area, _check_svg_file, _col, _col2rgba,
                   _date_ticks, _decimate, _empty_panel, _frame, _line, _polyline, _px, _py, _r_ramp_rgb, _r_range, _rect,
                   _c, _svg, _svg_close, _svg_open, _svgcol, _svgop, _text, _title, _to_days,
@@ -145,18 +145,23 @@ def _dashboard_returns(x: Any) -> dict:
     n = w.size
     report = _get(x, "report") or {}
     # Zahlungen je Tag als Summe über die Anlagen (andere Länge als n: keine) und Sparplan-Kennung älterer Ergebnisse
-    # seit 1.7.0 im Kern (research_vec op 55 Art 0); unpassende Längen (ungleich und nicht 1, nur in von Hand
+    # seit 1.7.0 im Kern (dsh_flows_tag); unpassende Längen (ungleich und nicht 1, nur in von Hand
     # veränderten Ergebnissen) seit 1.7.0 mit der Meldung c.dash_flows in allen Sprachen (bis 1.6.6 Fehler von numpy)
     fl = [np.asarray(_get(a, "flows"), dtype=float).ravel() for a in report.values()]
     _chk_flows([f.size for f in fl])
-    oz = _rvec(55, np.concatenate(fl) if fl else np.zeros(0), [0, n, len(fl)] + [f.size for f in fl], n + 2)
+    x_oz = np.concatenate(fl) if fl else np.zeros(0)
+    x_oz = np.ascontiguousarray(np.asarray(x_oz, dtype=np.float64).ravel())
+    oz = np.empty(int(n + 2))
+    _cext.dsh_flows_tag(x_oz, float(n), float(len(fl)), np.asarray([f.size for f in fl], dtype=np.float64), oz)
     flows = oz[:n]
     twr_x = _get(x, "twr_index")
     has_twr = _len(twr_x) == n
-    # seit 1.7.0 im Kern (research_vec op 37): Tagesrenditen aus twr_index bzw. alter Form, Einzahlungssumme, Index
+    # seit 1.7.0 im Kern (aus_twr): Tagesrenditen aus twr_index bzw. alter Form, Einzahlungssumme, Index
     tw = np.asarray(twr_x, dtype=float).ravel() if has_twr else np.zeros(0)
     nr = max(n - 1, 0)
-    o = _rvec(37, np.concatenate([w, flows, tw]), [n, 1, tw.size, 1, 1], nr + 2 * n)
+    o = np.empty(nr + 2 * n)
+    _cext.aus_twr(np.ascontiguousarray(np.concatenate([w, flows, tw]), dtype=np.float64), float(n), 1.0, float(tw.size), 1.0,
+                 1.0, o)
     all_r = o[:nr]
     fx = _get(x, "filled")
     filled = np.asarray(fx, dtype=bool).ravel() if _len(fx) == n else np.zeros(n, dtype=bool)
@@ -184,18 +189,21 @@ def _dashboard_returns(x: Any) -> dict:
 
 def _chk_flows(sizes: list[int]) -> None:
     """Längen der Zahlungen je Anlage: zusammenfassbar wie bisher (der Reihe nach gleich oder 1; Prüfung im Kern,
-    research_vec op 65 Art 3), sonst seit 1.7.0 die Meldung c.dash_flows wie R und Julia (bis 1.6.6 Fehler von numpy)."""
-    if not _rvec(65, np.zeros(0), [3] + list(sizes), 1)[0]:
+    dsh_flows_ok), sonst seit 1.7.0 die Meldung c.dash_flows wie R und Julia (bis 1.6.6 Fehler von numpy)."""
+    o_fo = np.empty(1)
+    _cext.dsh_flows_ok(np.asarray(list(sizes), dtype=np.float64), o_fo)
+    if not o_fo[0]:
         _stop(chk_msg("c.dash_flows", ", ".join(str(k) for k in sizes)))
 
 
 def _format_amount(x: Any, signif3: bool = False) -> list[str]:
     """``format_amount``: Beträge in Tsd. bzw. Mio. (Achsenwerte exakt, Endwert mit 3 Stellen; seit 1.6.5 erreicht der
-    gerundete Betrag 1000, die nächste Einheit). Einheit und Stellen seit 1.7.0 aus dem Kern (research_vec op 55 Art 10);
+    gerundete Betrag 1000, die nächste Einheit). Einheit und Stellen seit 1.7.0 aus dem Kern (dsh_amount);
     seit 1.7.0 erscheint ein fehlender Betrag als „NA“, ein unendlicher als „Inf Mio.“ (bis 1.6.6 Abbruch)."""
     z = np.atleast_1d(np.asarray(x, dtype=float)).ravel()
     n = z.size
-    o = _rvec(55, z, [10, 1 if signif3 else 0], 4 * n)
+    o = np.empty(int(4 * n))
+    _cext.dsh_amount(np.ascontiguousarray(np.asarray(z, dtype=np.float64).ravel()), 1.0 if signif3 else 0.0, o)
     out = []
     for i in range(n):
         if o[3 * n + i] == 1:
@@ -214,24 +222,32 @@ def _dates_of(x: Any, n: int) -> np.ndarray:
 
 
 def _tot_ret(r: Any) -> float:
-    """Gesamtrendite (mit Sparplan aus dem zeitgewichteten Index); seit 1.7.0 im Kern (research_vec op 55 Art 1)."""
+    """Gesamtrendite (mit Sparplan aus dem zeitgewichteten Index); seit 1.7.0 im Kern (dsh_total_return)."""
     f = _dashboard_returns(r)
     w = np.asarray(_get(r, "worth"), dtype=float)
-    return float(_rvec(55, np.zeros(0), [1, 1 if f["external_flows"] else 0, float(f["twr_index"][-1]), float(w[0]),
-                                         float(w[-1])], 1)[0])
+    o_tr = np.empty(1)
+    _cext.dsh_total_return(1.0 if f["external_flows"] else 0.0, float(f["twr_index"][-1]), float(w[0]),
+                           float(w[-1]), o_tr)
+    return float(o_tr[0])
 
 
 def _ann_vol(r: Any) -> float:
-    """Volatilität p. a. (sd mal Wurzel der Perioden je Jahr); seit 1.7.0 im Kern (research_vec op 55 Art 2)."""
+    """Volatilität p. a. (sd mal Wurzel der Perioden je Jahr); seit 1.7.0 im Kern (dsh_ann_vol)."""
     sd = _get(r, "statistics")["sd"]
     if _isnan(sd):
         return NA_REAL                     # seit 1.6.4 NA wie R und Julia („NA%“; bis 1.6.3 NaN)
-    return float(_rvec(55, np.zeros(0), [2, sd, _dashboard_returns(r)["ppy"]], 1)[0])
+    o_av = np.empty(1)
+    _cext.dsh_ann_vol(float(sd), float(_dashboard_returns(r)["ppy"]), o_av)
+    return float(o_av[0])
 
 
 def _max_r(v: Any) -> float:
-    """``max(v)`` wie R (Kern, research_vec op 55 Art 3)."""
-    return float(_rvec(55, np.asarray(v, dtype=float).ravel(), [3], 2)[0])
+    """``max(v)`` wie R (Kern, dsh_max_r)."""
+    x_mx = np.asarray(v, dtype=float).ravel()
+    x_mx = np.ascontiguousarray(np.asarray(x_mx, dtype=np.float64).ravel())
+    o_mx = np.empty(2)
+    _cext.dsh_max_r(x_mx, o_mx)
+    return float(o_mx[0])
 
 
 def _stats_sections(x: Any, compare: Any = None) -> dict[str, list[str]]:
@@ -244,11 +260,13 @@ def _stats_sections(x: Any, compare: Any = None) -> dict[str, list[str]]:
     dd = np.asarray(_get(x, "drawdowns"), dtype=float)
     inv = _get(x, "invested")
     if _len(inv) == n_days:
-        # Startkapital: invested[1] ohne die Zahlungen des Starttags (seit 1.7.0 im Kern, research_vec op 55 Art 4)
+        # Startkapital: invested[1] ohne die Zahlungen des Starttags (seit 1.7.0 im Kern, dsh_start_capital)
         f0 = [float(np.asarray(_get(a, "flows"), dtype=float)[0]) if _len(_get(a, "flows")) == n_days else 0.0
               for a in (_get(x, "report") or {}).values()]
-        start = r_sprintf("Startkapital: %.2f EUR", float(_rvec(55, np.asarray(f0, dtype=float),
-                                                                 [4, float(np.asarray(inv, dtype=float)[0])], 1)[0]))
+        x_sc = np.ascontiguousarray(np.asarray(np.asarray(f0, dtype=float), dtype=np.float64).ravel())
+        o_sc = np.empty(1)
+        _cext.dsh_start_capital(x_sc, float(np.asarray(inv, dtype=float)[0]), o_sc)
+        start = r_sprintf("Startkapital: %.2f EUR", float(o_sc[0]))
     else:
         start = r_sprintf("Depotwert Starttag: %.2f EUR", float(worth[0]))
     depot = [start, r_sprintf("Endwert: %.2f EUR", float(worth[-1]))]
@@ -288,11 +306,13 @@ def _comparison_rows(x: Any, compare: Any, colors: dict | None = None) -> list[d
     ext_any = _dashboard_returns(x)["external_flows"] or _dashboard_returns(compare)["external_flows"]
     metrics = ["CAGR (MWR)" if ext_any else "CAGR", "Max. DD (TWR)" if ext_any else "Max. DD", "Volatilität", "Sharpe"]
 
-    # Werte (Prozent außer Sharpe), Differenz und Wertung seit 1.7.0 im Kern (research_vec op 55 Art 11): Max. DD und
+    # Werte (Prozent außer Sharpe), Differenz und Wertung seit 1.7.0 im Kern (dsh_compare): Max. DD und
     # Volatilität kleiner ist besser; 0 neutral (Differenz 0 auf zwei Stellen oder nicht endlich), 1 besser, 2 schlechter
     def vals(r):
         return [_get(r, "cagr"), _max_r(_get(r, "drawdowns")), _ann_vol(r), _get(r, "statistics")["sharpe"]]
-    cv = _rvec(55, np.asarray(vals(x) + vals(compare), dtype=float), [11], 16)
+    x_cv = np.ascontiguousarray(np.asarray(np.asarray(vals(x) + vals(compare), dtype=float), dtype=np.float64).ravel())
+    cv = np.empty(16)
+    _cext.dsh_compare(x_cv, cv)
     rows = []
     for i, m in enumerate(metrics):
         code = cv[12 + i]
@@ -308,10 +328,12 @@ def _rolling_returns(x: Any, rolling_window: float = 1) -> dict | None:
     worth = np.asarray(_get(x, "worth"), dtype=float)
     n_days = worth.size
     dates = _dates_of(x, n_days).astype(np.int64)
-    # seit 1.7.0 im Kern (research_vec op 55 Art 5): Fenster in Kalendertagen, erste Zeile, Zahl der Werte, Werte
+    # seit 1.7.0 im Kern (dsh_rolling): Fenster in Kalendertagen, erste Zeile, Zahl der Werte, Werte
     # (bis 1.6.6 fest bis zu 30 Zeilen)
-    ro = _rvec(55, np.concatenate([_dashboard_returns(x)["all_returns"], dates.astype(np.float64)]),
-               [5, n_days, float(rolling_window)], n_days + 5)
+    x_ro = np.concatenate([_dashboard_returns(x)["all_returns"], dates.astype(np.float64)])
+    x_ro = np.ascontiguousarray(np.asarray(x_ro, dtype=np.float64).ravel())
+    ro = np.empty(int(n_days + 5))
+    _cext.dsh_rolling(x_ro, float(n_days), float(rolling_window), ro)
     window = int(ro[0])
     cnt = int(ro[2])
     titel = _roll_title(ro[3], ro[4])
@@ -322,19 +344,21 @@ def _rolling_returns(x: Any, rolling_window: float = 1) -> dict | None:
 
 
 def _roll_title(zahl, einheit) -> str:
-    """Titel des Felds rollierende Renditen (seit 1.7.0): Zahl und Einheit aus dem Kern (research_vec op 55 Art 5:
+    """Titel des Felds rollierende Renditen (seit 1.7.0): Zahl und Einheit aus dem Kern (dsh_rolling:
     0 Kalendertage, 1 ganze Monate, 2 ganze Jahre)."""
     return r_sprintf("Rollierende %.0f-%s-Renditen (annualisiert)", float(zahl), ("Tage", "Monats", "Jahres")[int(einheit)])
 
 
 def _sign_lines(xs, vals) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Linien je Vorzeichen (seit 1.7.0, research_vec op 55 Art 12): x, Werte >= 0, Werte < 0 mit NaN-Lücken, am
+    """Linien je Vorzeichen (seit 1.7.0, dsh_sign_lines): x, Werte >= 0, Werte < 0 mit NaN-Lücken, am
     Vorzeichenwechsel ein Punkt auf der Nulllinie in beiden."""
     xs = np.asarray(xs, dtype=float)
     vals = np.asarray(vals, dtype=float)
     n = vals.size
     n_platz = 2 * n - 1 if n else 0
-    o = _rvec(55, np.concatenate([xs, vals]), [12, n], 1 + 3 * n_platz)
+    x_sl = np.ascontiguousarray(np.asarray(np.concatenate([xs, vals]), dtype=np.float64).ravel())
+    o = np.empty(int(1 + 3 * n_platz))
+    _cext.dsh_sign_lines(x_sl, float(n), o)
     k = int(o[0])
     return o[1:1 + k], o[1 + n_platz:1 + n_platz + k], o[1 + 2 * n_platz:1 + 2 * n_platz + k]
 
@@ -345,9 +369,11 @@ def _monthly_matrix(x: Any) -> tuple[list[str], np.ndarray]:
     ds = [str(d) for d in _dates_of(x, worth.size)]
     yy = [int(d[:4]) for d in ds]
     ny = len(set(yy))
-    # seit 1.7.0 im Kern (research_vec op 55 Art 6): Jahre und Matrix (fehlende Monate NA)
-    mo = _rvec(55, np.concatenate([[0.0], _dashboard_returns(x)["all_returns"], yy, [int(d[5:7]) for d in ds]]),
-               [6, worth.size, ny], 13 * ny)
+    # seit 1.7.0 im Kern (dsh_monthly): Jahre und Matrix (fehlende Monate NA)
+    x_mo = np.concatenate([[0.0], _dashboard_returns(x)["all_returns"], yy, [int(d[5:7]) for d in ds]])
+    x_mo = np.ascontiguousarray(np.asarray(x_mo, dtype=np.float64).ravel())
+    mo = np.empty(int(13 * ny))
+    _cext.dsh_monthly(x_mo, float(worth.size), float(ny), mo)
     return [str(int(y)) for y in mo[:ny]], mo[ny:].reshape(ny, 12)
 
 
@@ -363,8 +389,10 @@ def _correlation(x: Any, compare: Any) -> dict | None:
     ok = ~(fill_of(x) | fill_of(compare))
     rx, ry = rc_x[ok], rc_c[ok]
     m = rx.size
-    # seit 1.7.0 im Kern (research_vec op 55 Art 7): Fenster, zeichenbar, Gesamtkorrelation und Werte
-    co = _rvec(55, np.concatenate([rx, ry]), [7, m], m + 3)
+    # seit 1.7.0 im Kern (dsh_rolling_cor): Fenster, zeichenbar, Gesamtkorrelation und Werte
+    x_co = np.ascontiguousarray(np.asarray(np.concatenate([rx, ry]), dtype=np.float64).ravel())
+    co = np.empty(int(m + 3))
+    _cext.dsh_rolling_cor(x_co, float(m), co)
     k = int(co[0])
     if co[1] != 1:
         return None
@@ -456,16 +484,20 @@ def _panel_distribution(c, cell, x, dash):
     if len(dash["returns"]) < 3:
         _empty_panel(c, _Panel(*cell, 0, 1, 0, 1), "Verteilung der Tagesrenditen")
         return _frame_of(**{"return": np.zeros(0)})
-    # seit 1.7.0 im Kern (research_vec op 55 Arten 8 und 9): Renditen in Prozent, Klassen wie hist() (rechts
+    # seit 1.7.0 im Kern (dsh_daily_pct, dsh_distribution): Renditen in Prozent, Klassen wie hist() (rechts
     # geschlossen, seit 1.6.4 mit der Toleranz von hist.default), Mittel, Standardabweichung, Normaldichte über
     # 100 Stützstellen wie seq() mit der Klassenbreite der Balken (bis 1.6.3 (hi - lo) / 50)
     n = len(dash["returns"])
-    o8 = _rvec(55, dash["returns"], [8, n], n + 2)
+    x_o8 = np.ascontiguousarray(np.asarray(dash["returns"], dtype=np.float64).ravel())
+    o8 = np.empty(int(n + 2))
+    _cext.dsh_daily_pct(x_o8, float(n), o8)
     rets = o8[:n]
     br = [float(v) for v in r_pretty(float(o8[n]), float(o8[n + 1]), 50, min_n=1)]
     nb = len(br)
     nbe = max(nb, 2)
-    o9 = _rvec(55, np.concatenate([rets, br]), [9, n, nb], 2 * nbe + 203)
+    x_o9 = np.ascontiguousarray(np.asarray(np.concatenate([rets, br]), dtype=np.float64).ravel())
+    o9 = np.empty(int(2 * nbe + 203))
+    _cext.dsh_distribution(x_o9, float(n), float(nb), o9)
     br = o9[4:4 + nbe].tolist()
     counts = [int(v) for v in o9[4 + nbe:3 + 2 * nbe]]
     ymax = max(counts) * 1.04

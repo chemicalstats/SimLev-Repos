@@ -429,7 +429,11 @@ function scenario_entropy_pooling(x, assets, views; states = nothing, frequency 
                     sv = S[vn]
                     # seit 1.7.0: Spalte ohne Zahlen in allen Sprachen mit derselben Meldung abgelehnt
                     _zahlenspalte(sv) || chk_stop("c.m_sd_of", vn)
-                    _bcs_rv(6, _fvec(sv), [mu])
+                    let x_sv = Float64[Float64(e) for e in _fvec(sv)], f_sv = Vector{Float64}(undef, length(x_sv))
+                        SimLev.CAbi.check(SimLev.SLib.simlev_c_por_sq_dev(x_sv, length(x_sv), Float64(mu), f_sv,
+                                                                        length(f_sv)))
+                        f_sv
+                    end
                 end
             else
                 Float64[]
@@ -444,7 +448,12 @@ function scenario_entropy_pooling(x, assets, views; states = nothing, frequency 
         end
         val0 = _vget(v, "value")
         t == "vol" && !(_is_num_scalar(val0) && val0 >= 0) && chk_stop("c.m_sd_of_2")
-        val = t == "vol" && a == 0 ? _bcs_rv(0, [Float64(val0), Float64(val0)], [1], 1)[1] : Float64(val0)
+        val = Float64(val0)
+        if t == "vol" && a == 0
+            vv = Vector{Float64}(undef, 1); mx = Float64[Float64(val0), Float64(val0)]
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_kon_mul(mx, length(mx), 1.0, vv, length(vv)))
+            val = vv[1]
+        end
         sd1, sd2 = t == "cor" ? (sd_of(String(_vget(v, "var")[1])), sd_of(String(_vget(v, "var")[2]))) : (0.0, 0.0)
         sg = Dict("=" => 0, "<=" => 1, ">=" => -1)[_vget(v, "op")]
         if a == 0

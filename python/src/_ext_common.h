@@ -267,6 +267,23 @@ inline PyObject* new_doubles(Py_ssize_t n, double** ptr) {
     return ba;
 }
 
+/* Bindungen je Rechenart der Research-Koepfe (python/src/_ext_<ber>.cpp): x (double-Puffer,
+ * lesend; ox nullptr: Rechenart ohne x) und out (double-Puffer, schreibbar, Laenge vom Aufrufer) holen, f(nx, x, nout,
+ * out) legt par[] aus den benannten Argumenten an und rechnet ohne GIL; false (Rechnung scheitert) ist die
+ * Meldung "<Name der Bindung>: Abmessungen passen nicht" (ValueError). Rueckgabe None. */
+template <class F> PyObject* rv_call(const char* fn, int /* op */, PyObject* ox, PyObject* oout, F f) {
+    Buf x, out;
+    if ((ox && !get(ox, x, 'd', false, fn, "x")) || !get(oout, out, 'd', true, fn, "out")) return nullptr;
+    bool ok = true;
+    const double* xp = ox ? (const double*) x.d() : nullptr;
+    if (!run([&] { ok = f((int64_t) x.n, xp, (int64_t) out.n, out.d()); })) return nullptr;
+    if (!ok) {
+        PyErr_Format(PyExc_ValueError, "%s: Abmessungen passen nicht", fn);
+        return nullptr;
+    }
+    Py_RETURN_NONE;
+}
+
 }  // namespace ext
 
 /* Python als Host der gemeinsamen Kerne (Schnittstelle in slk_iho_core.h; Gegenstueck
@@ -304,18 +321,26 @@ extern "C" PyMethodDef simlev_ext_kon_methods[];   /* _ext_kon.cpp */
 extern "C" PyMethodDef simlev_ext_idx_methods[];   /* _ext_idx.cpp */
 extern "C" PyMethodDef simlev_ext_ind_methods[];   /* _ext_ind.cpp */
 extern "C" PyMethodDef simlev_ext_sim_methods[];   /* _ext_sim.cpp */
+extern "C" PyMethodDef simlev_ext_sim_research_methods[];   /* _ext_sim_research.cpp */
 extern "C" PyMethodDef simlev_ext_aus_methods[];   /* _ext_aus.cpp */
 extern "C" PyMethodDef simlev_ext_gmo_methods[];   /* _ext_gmo.cpp */
 extern "C" PyMethodDef simlev_ext_boo_methods[];   /* _ext_boo.cpp */
+extern "C" PyMethodDef simlev_ext_boo_research_methods[];   /* _ext_boo_research.cpp */
+extern "C" PyMethodDef simlev_ext_stu_methods[];   /* _ext_stu.cpp */
 extern "C" PyMethodDef simlev_ext_abh_methods[];   /* _ext_abh.cpp */
 extern "C" PyMethodDef simlev_ext_reg_methods[];   /* _ext_reg.cpp */
 extern "C" PyMethodDef simlev_ext_por_methods[];   /* _ext_por.cpp */
+extern "C" PyMethodDef simlev_ext_por_research_methods[];   /* _ext_por_research.cpp */
 extern "C" PyMethodDef simlev_ext_tak_methods[];   /* _ext_tak.cpp */
 extern "C" PyMethodDef simlev_ext_ent_methods[];   /* _ext_ent.cpp */
+extern "C" PyMethodDef simlev_ext_ent_research_methods[];   /* _ext_ent_research.cpp */
 extern "C" PyMethodDef simlev_ext_pla_methods[];   /* _ext_pla.cpp */
+extern "C" PyMethodDef simlev_ext_pla_research_methods[];   /* _ext_pla_research.cpp */
 extern "C" PyMethodDef simlev_ext_sze_methods[];   /* _ext_sze.cpp */
 extern "C" PyMethodDef simlev_ext_ueb_methods[];   /* _ext_ueb.cpp */
-extern "C" PyMethodDef simlev_ext_iba_methods[];   /* _ext_iba.cpp */
+extern "C" PyMethodDef simlev_ext_ueb_research_methods[];   /* _ext_ueb_research.cpp */
+extern "C" PyMethodDef simlev_ext_dsh_methods[];   /* _ext_dsh.cpp */
+extern "C" PyMethodDef simlev_ext_iau_methods[];   /* _ext_iau.cpp */
 extern "C" PyMethodDef simlev_ext_prn_methods[];   /* _ext_prn.cpp */
 
 #endif

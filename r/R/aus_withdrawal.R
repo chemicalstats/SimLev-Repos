@@ -44,8 +44,8 @@ result_index <- function(x, base = 100) {
   # (bis 1.6.4 eine Zeile je Asset)
   fl <- vapply(x$report, function(a) as.numeric(a$flows), numeric(n))
   tw <- if (length(x$twr_index) == n) as.numeric(x$twr_index) else numeric(0)   # zeitgewichteter Index der Engine
-  # seit 1.7.0 im Kern (research_vec op 37): Summe der Zahlungen je Tag, Index der Engine bzw. bei aelteren Ergebnissen
+  # seit 1.7.0 im Kern (aus_twr): Summe der Zahlungen je Tag, Index der Engine bzw. bei aelteren Ergebnissen
   # ohne twr_index Zahlung zum Tagesende (ohne Kaufkosten exakt), base * Index
-  o <- .research_vec(37L, c(w, fl, tw), c(n, length(fl) %/% max(n, 1L), length(tw), 0, base), 2 * n)
+  o <- .Call(C_aus_twr, as.double(c(w, fl, tw)), n, length(fl) %/% max(n, 1L), length(tw), 0, base, 2 * n)
   data.frame(date = as.Date(x$dates), value = o[seq_len(n)], worth = w, flows = o[n + seq_len(n)])
 }

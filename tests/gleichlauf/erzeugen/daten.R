@@ -491,7 +491,7 @@ result = [DP.series_align_macro(dts, c29; transform = "yoy"), DP.series_align_ma
     r"(d1 = DP.series_align_macro(d, cpi, name='cpi'); result = DP.series_deflate(d1, ['depot', 'd2'], cpi='cpi', suffix='_r'))",
     r"(d1 = DP.series_align_macro(d, cpi; name = "cpi")
 result = DP.series_deflate(d1, ["depot", "d2"], "cpi"; suffix = "_r"))", inp = ein("data_prep/df_macro", c("d", "cpi")))))
-# Preisindex vor seinem ersten Datum, Bezugszeile und Zeitraum (seit 1.7.0 im Kern, research_vec op 59 Art 5 bis 7)
+# Preisindex vor seinem ersten Datum, Bezugszeile und Zeitraum (seit 1.7.0 im Kern, kon_align_period, kon_deflate_ref, kon_index_before)
 ua <- data.frame(date = as.Date("2024-01-01") + 0:9, A = 1:10); ub <- data.frame(date = as.Date("2024-01-04") + 0:9, B = 11:20)
 SZ("deflation_restrechnungen", "series_deflate mit Preisindex als Tabelle (später Beginn), Bezugsdatum, benanntem Vektor und Vektor mit Bezugsdatum nach dem Ende; series_align mit gemeinsamem Zeitraum und start/end", vor = VOR, teile = list(
   df_dfcpi = teil(

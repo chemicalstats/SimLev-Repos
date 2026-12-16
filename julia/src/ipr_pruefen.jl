@@ -72,7 +72,7 @@ end
 chk_stop(key::AbstractString, args...) = error(chk_msg(key, args...))
 
 """
-Reihen ohne Schwankung (seit 1.7.0 eine Prüfung für alle Funktionen im Kern, research_vec op 66: Standardabweichung
+Reihen ohne Schwankung (seit 1.7.0 eine Prüfung für alle Funktionen im Kern, ind_flach: Standardabweichung
 der endlichen Renditen <= 1e-10 je Periode, mindestens zwei Werte): Namen der Spalten von X (Renditen; `kurse = true`:
 Kurse, gerechnet auf den einfachen Renditen aufeinanderfolgender endlicher Werte).
 """
@@ -80,7 +80,8 @@ function flach_spalten(X, namen; kurse::Bool = false)
     A = X isa AbstractVector ? reshape(Float64.(X), :, 1) : Matrix{Float64}(X)
     n, d = size(A)
     n * d == 0 && return String[]
-    o = SimLev.SignalsCore.research_vec(66, vec(A), Float64[n, d, kurse ? 1 : 0], d)
+    av = vec(A); o = Vector{Float64}(undef, d)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_ind_flach(av, length(av), Float64(n), Float64(d), kurse ? 1.0 : 0.0, o, length(o)))
     return String[string(namen[j]) for j in 1:d if o[j] != 0]
 end
 

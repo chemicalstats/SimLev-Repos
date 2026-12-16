@@ -2,6 +2,7 @@
  * Rechenwege von SimLev 1.6.6 (R signal_analysis, .sl_welch_test, .sl_poly_fit, .of_returns), Ausdruck für Ausdruck.
  */
 #include "slc_ind_ana.h"
+#include "slc_gsp_special.h"
 #include "slc_gkx_internal.h"
 #include "slc_gka_kal.h"
 #include "slc_gla_linalg.h"

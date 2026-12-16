@@ -34,7 +34,8 @@
 // und Julia (julia/deps/build.jl) uebersetzen damit und setzen SIMLEV_FP_CONTRACT_BY_FLAG.
 
 #include "slk_iho_core.h"
-#include "slc_gkx_internal.h"   // mit slc.h: sl_roll_mean (slc_gfe_msgarch.cpp)
+#include "slc_gkx_internal.h"
+#include "slc_gfe_boot.h"   // sl_roll_mean (slc_gfe_msgarch.cpp)
 #include "slk_gnu_la.h"
 
 #include <vector>
@@ -105,7 +106,7 @@ static inline int roll_max_core(int64_t m, const double* x, int64_t w, int zero,
 // Zwei Durchgaenge je Fenster (erst Mittelwerte, dann zentrierte Produkte):
 // vermeidet die Ausloeschung von E[xy] - E[x]E[y]. Aufwand O(n * Fenster).
 // Fenster mit nicht endlichen Werten ergeben NA.
-// Seit 1.7.0 die Rechnung auf Zeigern (roll_cov_p; auch fuer research_vec op 48), roll_cov_core ist die Huelle des
+// Seit 1.7.0 die Rechnung auf Zeigern (roll_cov_p; auch fuer abh_dep_rollcor), roll_cov_core ist die Huelle des
 // Hosts. out m Werte, vorher mit NA belegt; Fenster ausserhalb 1 .. m: alle NA. y muss so lang sein wie x, sonst
 // Fehler mit dem Text der R-Huelle (in allen drei Sprachen gleich).
 static void roll_cov_p(int64_t m, const double* x, const double* y, int n, double* out) {

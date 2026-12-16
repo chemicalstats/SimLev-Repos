@@ -43,7 +43,6 @@ core/slk_ent_research.h	research_core.cpp	// der damaligen R-Huelle research_cor
 core/slk_ent_withdrawal.h	withdrawal_core.cpp	// der damaligen R-Huelle withdrawal_core.cpp
 core/slk_gfe_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
 core/slk_gnu_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
-core/slk_iba_verteiler.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
 core/slk_ind_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
 core/slk_kon_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
 core/slk_pla_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
@@ -64,8 +63,8 @@ r/src/huelle_r.h	slc_r_models.cpp	* slc_r_linalg.cpp, slc_r_models.cpp
 r/src/huelle_r.h	slc_r_opt.cpp	* slc_r_linalg.cpp, slc_r_models.cpp, slc_r_opt.cpp
 r/src/huelle_r.h	slc_r_opt.cpp	leich als int1 in den damaligen Huellen slc_r_opt.cpp
 r/src/huelle_r.h	slc_r_models.cpp	* slc_r_models.cpp
-r/src/huelle_r.h	slc_r.cpp	ier; bis 1.6.3 in den damaligen Huellen slc_r.cpp
-r/src/huelle_r.h	slc_r_models.cpp	* gleichwertig in slc_r_models.cpp
+r/src/b_gzu.h	slc_r.cpp	ier; bis 1.6.3 in den damaligen Huellen slc_r.cpp
+r/src/b_gzu.h	slc_r_models.cpp	* gleichwertig in slc_r_models.cpp
 core/slc_gnu_rbase_clust.cpp	stats_cluster.jl	 *                     und julia/src/r/stats_cluster.jl
 julia/COPYRIGHTS.md	stats_optim.jl	| `pz_irn_rstats.jl`, Teil `optimize` (vorher `stats_optim.jl
 julia/COPYRIGHTS.md	stats_cluster.jl	| `pz_irn_rstats.jl`, Teil `dist`, `as.dist`, `hclust` (vorher `stats_cluster.jl

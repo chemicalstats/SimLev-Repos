@@ -27,8 +27,7 @@ from ._gnu_util import _message
 from ._kon_data_prep import _as_numeric, _e5_names
 from ._gnu_data_prep import _days
 from ._ind_data_prep import _e5_data_dates, _e5_numcols
-from ._ind_signals import _isna1, _sig_win, _sig_x, _tsp_rv
-from ._gnu_signals_core import research_vec as _rvec   # seit 1.7.0 (op 65)
+from ._ind_signals import _isna1, _sig_win, _sig_x
 
 __all__ = [
     "indicator_adx", "indicator_aroon", "indicator_atr", "indicator_bands", "indicator_cci", "indicator_connors_rsi",
@@ -56,9 +55,11 @@ def _filled(data, col, day=None):
     if col not in [str(c) for c in f.columns]:
         if day is None or len(day) != len(data) or not len(data):
             return None
-        # Wochentag (floor(day) + 4) %% 7 (0 Sonntag … 6 Samstag) seit 1.7.0 im Kern (research_vec op 65 Art 1)
+        # Wochentag (floor(day) + 4) %% 7 (0 Sonntag … 6 Samstag) seit 1.7.0 im Kern (gnu_weekend)
         dv = np.asarray(day, dtype=np.float64).ravel()
-        return _rvec(65, dv, [1.0], dv.size).astype(bool).view(_Ergaenzt)
+        o = np.empty(dv.size)
+        _ext.gnu_weekend(np.ascontiguousarray(dv), o)
+        return o.astype(bool).view(_Ergaenzt)
     v = f[col]
     if v.dtype != bool:
         return None
@@ -104,7 +105,8 @@ def _hinweis_werktage(fn, col, k, day, ruhig=True):
     """Hinweis zu Werktagen mit unverändertem Kurs (Stufe 3; R ``.ind_hinweis_werktage``): seit 1.6.6 bei mehr als 5 %
     der Werktage ein eigener Hinweis auf eine ruhige Reihe (seit 1.7.0 mit ``series_roles()``, nur für eine Spalte
     ohne Rolle: ``ruhig``)."""
-    h = _tsp_rv(1, day, [0, k, 0, 0], 3)   # seit 1.7.0 Werktage und Bedingung im Kern (op 62 Art 1 wie in signals)
+    h = np.empty(3)   # seit 1.7.0 Werktage und Bedingung im Kern (gnu_werktage wie in signals)
+    _ext.gnu_werktage(np.ascontiguousarray(np.asarray(day, dtype=np.float64).ravel()), 0.0, float(k), 0.0, 0.0, h)
     if ruhig and h[0] == 1:
         _message(chk_msg("bs.hinweis_ruhig", fn, col, k, int(h[1])))
     else:
@@ -411,7 +413,8 @@ def _ind_call(fn, x, wahl, vals, trading=None, data=None, columns=None, trading_
             _positiv_i2(xv, fn, "x")
         if trading is None and trading_days == "auto":
             _, cn, _ = _mask(xv, None, None, _MASK["vektor"])
-            h = _tsp_rv(1, [], [1, 0, cn[3], cn[4]], 3)   # Bedingung seit 1.7.0 im Kern (op 62 Art 1 wie in signals)
+            h = np.empty(3)   # Bedingung seit 1.7.0 im Kern (gnu_werktage wie in signals)
+            _ext.gnu_werktage(np.zeros(0), 1.0, 0.0, float(cn[3]), float(cn[4]), h)
             if h[0] == 1:
                 _message(chk_msg("i1a.hinweis_muster", fn, cn[3], cn[4]))
         if mask is not None and k > 1:

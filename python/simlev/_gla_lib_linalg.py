@@ -1,7 +1,7 @@
 """Hüllen der C-Bibliothek slc (SimLev core) für lineare Algebra und Glättung, Teilmodul.
 
 Diese Datei enthält: _arr(), _fmat(), _mat(), _is_mat(), matmul(), lsfit(), smspline_fit(), smspline_predict(),
-  _vec(), bcs_rv(), _err_mm();
+  _vec(), _err_mm();
   chol(), backsolve() und crossprod() stehen im Prüfzugang (_pz_gla.py).
 Hüllen im Modul simlev._ext: src/_ext_gla.cpp (slc_lsfit, slc_matmul, slc_smspline_fit, slc_smspline_predict);
   Rechnung in slc_gla_matmul.cpp, slc_gla_lsq.cpp, slc_gla_spline.cpp, slc_gla_linalg.h (src/core/, Kopien von
@@ -12,7 +12,6 @@ from __future__ import annotations
 import numpy as np
 
 from . import _ext
-from ._gnu_signals_core import research_vec as _research_vec
 
 __all__ = ["matmul", "lsfit", "smspline_fit", "smspline_predict"]
 
@@ -100,9 +99,10 @@ def lsfit(x, y, w=None, tol=1e-7, pivot=1):
         raise ValueError("lm: Längen von x und w passen nicht")
     coef, fit, perm = np.empty(n), np.empty(m), np.empty(n, dtype=np.int32)
     rank = _ext.slc_lsfit(a, yv, wv, m, n, float(tol), int(pivot), coef, fit, perm)
-    # Residuen seit 1.7.0 im Kern (research_vec op 63 Art 12)
-    return {"coefficients": coef, "fitted.values": fit, "rank": rank, "pivot": perm,
-            "residuals": bcs_rv(12, np.concatenate([yv, fit]), nout=fit.size)}
+    # Residuen seit 1.7.0 im Kern (gla_lsfit_resid)
+    res = np.empty(fit.size)
+    _ext.gla_lsfit_resid(np.ascontiguousarray(np.asarray(np.concatenate([yv, fit]), dtype=np.float64).ravel()), res)
+    return {"coefficients": coef, "fitted.values": fit, "rank": rank, "pivot": perm, "residuals": res}
 
 
 # ── Glättungsspline ────────────────────────────────────────────────────────
@@ -131,14 +131,6 @@ def smspline_predict(fit, x):
 
 def _vec(x):
     return np.ascontiguousarray(_arr(x).reshape(-1))
-
-
-def bcs_rv(art, x, par=(), nout=None):
-    """Rechnungen von backcast und scenarios und der Bindungshüllen im Kern (seit 1.7.0, ``research_vec`` op 63; Arten
-    in ``core/slk_iba_verteiler.h`` bei ``research_vec``)."""
-    xv = np.asarray(x, dtype=np.float64).ravel()
-    pv = np.concatenate([[float(art)], np.asarray(par, dtype=np.float64).ravel()])
-    return _research_vec(63, xv, pv, xv.size if nout is None else nout)
 
 
 def _err_mm():

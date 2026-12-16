@@ -298,7 +298,7 @@ inline double xirr(int64_t n, const double* t_in, const double* amount_in, doubl
 // Schleife ueber d = x - mean, q = d * d, Summanden q * d und q * q statt (x - mean)^3 und ^4 ueber pow (je
 // Auswertung von 30 Jahren rund 0,5 auf 0,07 ms); wie calculate_skewness/_kurtosis in R, Python und Julia
 // (gleiche Rechenfolge, untereinander bitgleich). Gegen den exakten Wert so genau wie pow.
-// Seit 1.7.0 die eine Fassung sl_num_moments (core/slc_gnu_num.h; auch research_vec op 38 und result_analysis()).
+// Seit 1.7.0 die eine Fassung sl_num_moments (core/slc_gnu_num.h; auch gnu_moments und result_analysis()).
 inline void moments(const std::vector<double>& x, double mean_x, double sd_x, double* skew, int* skew_lgl,
                     double* kurt, int* kurt_lgl) {
   std::vector<double> w(2 * x.size() + 1);

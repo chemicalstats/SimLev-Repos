@@ -169,9 +169,10 @@ def scenario_risk(x, weights, *, alpha=0.05):
     X = x["scenarios"][names].to_numpy(dtype=np.float64)
     q = np.asarray(x["prob"], dtype=np.float64)
     r = _matprod(X, w.reshape(-1, 1)).ravel()
-    # seit 1.7.0 im Kern (research_vec op 25; Quantile mit Toleranz, CVaR nach Rockafellar & Uryasev)
-    from ._gnu_signals_core import research_vec
-    o = research_vec(25, np.concatenate([r, q]), [float(r.size), float(alpha)], 8)
+    # seit 1.7.0 im Kern (sze_scenario_risk; Quantile mit Toleranz, CVaR nach Rockafellar & Uryasev)
+    o = np.empty(8)
+    x_rq = np.ascontiguousarray(np.asarray(np.concatenate([r, q]), dtype=np.float64).ravel())
+    _ext.sze_scenario_risk(x_rq, float(r.size), float(alpha), o)
     return pd.Series(dict(zip(["mean", "volatility", "var", "cvar", "q05", "q50", "q95", "prob_loss"], [float(v) for v in o])))
 
 

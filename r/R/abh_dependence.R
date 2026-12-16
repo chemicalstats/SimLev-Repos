@@ -27,7 +27,7 @@
 #   plot.SimLevTailRegression(), print.SimLevCoVaR(), plot.SimLevCoVaR().
 # .Call-Huellen: src/b_abh.cpp (C_sl_cop_fit, C_sl_dep_basis, C_sl_dep_boot, C_sl_dep_cond_stats, C_sl_dep_dcc,
 #   C_sl_dep_pair_stats, C_sl_dep_path_pick, C_sl_dep_paths_sum, C_sl_dep_regime_breaks, C_sl_dep_tail,
-#   C_tail_covar_boot, C_tail_reg_boot); src/b_gre.cpp (C_sl_ret_dep), registriert in src/init.cpp; Rechnung in
+#   C_tail_covar_boot, C_tail_reg_boot); src/b_gre.cpp (C_sl_ret_dep); src/b_kon.cpp (C_kon_order_stable), registriert in src/init.cpp; Rechnung in
 #   slc_abh_cop.cpp, slc_abh_cop.h, slc_abh_dep.cpp, slc_abh_dep.h, slc_gkx_ctx.cpp, slc_gre_ret.cpp, slc_gre_ret.h,
 #   slk_abh_research.h (Kopien von core/).
 # =============================================================================
@@ -125,8 +125,8 @@
 #' Pseudo-Beobachtungen (Raenge / (n + 1))
 #' @keywords internal
 #' @noRd
-# seit 1.7.0 im Kern (research_vec op 58 Art 0: rank(x, "average") / (n + 1), NA zuletzt wie rank)
-.pobs <- function(x) { r <- .dep_rv(0, x, numeric(0), length(x)); names(r) <- names(x); r }
+# seit 1.7.0 im Kern (abh_pobs: rank(x, "average") / (n + 1), NA zuletzt wie rank)
+.pobs <- function(x) { r <- .Call(C_abh_pobs, as.double(x), length(x)); names(r) <- names(x); r }
 
 
 # ── Familien im Kern (seit 1.6.6; core/slc_abh_cop.h) ──
@@ -151,8 +151,8 @@
 # Standardliste nach dem Vorzeichen von tau (seit 1.7.1 die sechs Familien der Vergleichspakete in der Reihenfolge des
 # Kerns, Familie und Drehung 0, 180, 90, 270; bis 1.7.0 dazu Galambos, tawn1, tawn2)
 .cop_default <- function(tau) {
-  if (.dep_rv(1, tau, c(0, 0), length(tau)) == 1) c("gaussian", "t", "clayton", "clayton_180", "gumbel", "gumbel_180",
-                                                    "frank", "joe", "joe_180")
+  if (.Call(C_abh_threshold, as.double(tau), 0, 0, length(tau)) == 1)
+    c("gaussian", "t", "clayton", "clayton_180", "gumbel", "gumbel_180", "frank", "joe", "joe_180")
   else c("gaussian", "t", "clayton_90", "clayton_270", "gumbel_90", "gumbel_270", "frank", "joe_90", "joe_270")
 }
 
@@ -443,12 +443,12 @@ copula_fit <- function(x, y, families = NULL, criterion = c("bic_aic", "aic", "b
   }
   out <- do.call(rbind, lapply(families, fit1))
   if (crit == "bic_aic") {
-    # seit 1.7.1 im Kern (op 58 Art 14): Unabhaengigkeit, wenn keine Familie ein BIC unter 0 hat; Reihenfolge nach AIC
-    o <- .dep_rv(14, c(out$aic, out$bic), nrow(out), nrow(out) + 1L)
+    # seit 1.7.1 im Kern (abh_bic_aic_order): Unabhaengigkeit, wenn keine Familie ein BIC unter 0 hat; Reihenfolge nach AIC
+    o <- .Call(C_abh_bic_aic_order, as.double(c(out$aic, out$bic)), nrow(out), nrow(out) + 1L)
     out <- out[o[-1L], , drop = FALSE]
     if (o[1L] == 1) out <- rbind(data.frame(family = "independence", par1 = NA_real_, par2 = NA_real_, loglik = 0, aic = 0,
                                             bic = 0, lambda_lower = 0, lambda_upper = 0, stringsAsFactors = FALSE), out)
-  } else out <- out[.dep_rv(12, out[[crit]], numeric(0), nrow(out)), , drop = FALSE]   # order() im Kern
+  } else out <- out[.Call(C_kon_order_stable, as.double(out[[crit]]), nrow(out)), , drop = FALSE]   # order() im Kern
   rownames(out) <- NULL
   attr(out, "tau") <- tau; attr(out, "n") <- n
   out
@@ -678,10 +678,10 @@ dependence_dcc <- function(R) {
     if (!is.finite(a)) sprintf("< %s", sf(b, dg)) else if (!is.finite(b)) sprintf(">= %s", sf(a, dg))
     else sprintf("%s bis %s", sf(a, dg), sf(b, dg))
   }, "")
-  # Einteilung wie cut(cv, breaks, labels = lab, right = FALSE) im Kern (seit 1.7.0, op 58 Art 2: sortierte Grenzen,
+  # Einteilung wie cut(cv, breaks, labels = lab, right = FALSE) im Kern (seit 1.7.0, abh_cut_code: sortierte Grenzen,
   # .bincode; Code 0 = NA)
   if (anyDuplicated(breaks)) stop("'breaks' are not unique")
-  code <- .dep_rv(2, c(cv, breaks), c(length(cv), length(breaks), 0, 0), length(cv))
+  code <- .Call(C_abh_cut_code, as.double(c(cv, breaks)), length(cv), length(breaks), 0, 0, length(cv))
   list(regime = factor(code, seq_along(lab), lab), breaks = breaks)
 }
 
@@ -921,10 +921,10 @@ dependence_analysis <- function(data, assets, conditions = NULL, frequency = c("
   # rollierende Korrelation
   roll <- NULL
   if (n > window) {
-    # seit 1.7.0 im Kern (research_vec op 48: cv / sqrt(pmax(vx vy, 1e-300)) je Paar aus der rollierenden Kovarianz);
+    # seit 1.7.0 im Kern (abh_dep_rollcor: cv / sqrt(pmax(vx vy, 1e-300)) je Paar aus der rollierenden Kovarianz);
     # Fenster ohne Schwankung (eine Reihe mit Standardabweichung <= 1e-10) NA mit Hinweis (regel 1, bis 1.6.6 0)
     roll <- data.frame(date = rd$date)
-    rc <- .research_vec(48L, X, c(n, ncol(X), as.integer(window), 1), n * nrow(pidx) + 1)
+    rc <- .Call(C_abh_dep_rollcor, as.numeric(X), n, ncol(X), as.integer(window), 1, n * nrow(pidx) + 1)
     for (i in seq_len(nrow(pidx))) roll[[pn[i]]] <- rc[(i - 1L) * n + seq_len(n)]
     nfl <- rc[[n * nrow(pidx) + 1L]]
     if (nfl > 0) message(chk_msg("k.flach_fenster", fn, as.integer(nfl), as.integer(nrow(pidx) * (n - window + 1L)),
@@ -936,8 +936,8 @@ dependence_analysis <- function(data, assets, conditions = NULL, frequency = c("
   if (length(conditions)) {
     if (is.null(block)) {
       # seit 1.6.5: Anlage ohne Schwankung -> klare Meldung (bis 1.6.4 je Sprache anders); seit 1.7.0 Pruefung und
-      # Blocklaenge (Politis-White auf scale(x) * scale(y), Maximum ueber die Paare) im Kern (research_vec op 49)
-      bk <- .research_vec(49L, X, c(n, ncol(X), 0), ncol(X) + 1)
+      # Blocklaenge (Politis-White auf scale(x) * scale(y), Maximum ueber die Paare) im Kern (abh_dep_block)
+      bk <- .Call(C_abh_dep_block, as.numeric(X), n, ncol(X), 0, ncol(X) + 1)
       flat <- assets[bk[seq_along(assets)] != 0]
       if (length(flat)) chk_stop("c.dep_konstant", fn, paste0("'", flat, "'", collapse = ", "))
       block <- bk[[length(assets) + 1L]]
@@ -955,9 +955,10 @@ dependence_analysis <- function(data, assets, conditions = NULL, frequency = c("
       tb <- cs$tab
       # tail_q als 1 x 1-Matrix: Meldung von tail_dependence wie bisher beim ersten Regime mit mindestens 20 Zeilen
       if (!is.null(dim(tail_q)) && any(tb[, 1L] >= 20)) td_fun(0, 0)
-      # Zeilen je Regime und Vorzeichen (tau unter 0) fuer die Familienwahl im Kern (seit 1.7.0, op 58 Art 3 und 1)
-      regimes[[cn]] <- data.frame(regime = lv, n = as.integer(.dep_rv(3, cd, nl, nl)), mean_state = stats::setNames(cs$mean_state, lv))
-      neg <- .dep_rv(1, tb[, 10L], c(0, 1), nrow(tb))
+      # Zeilen je Regime und Vorzeichen (tau unter 0) fuer die Familienwahl im Kern (seit 1.7.0, abh_class_rows, abh_threshold)
+      n_rg <- as.integer(.Call(C_abh_class_rows, as.double(cd), nl, nl))
+      regimes[[cn]] <- data.frame(regime = lv, n = n_rg, mean_state = stats::setNames(cs$mean_state, lv))
+      neg <- .Call(C_abh_threshold, as.double(tb[, 10L]), 0, 1, nrow(tb))
       rows <- list()
       for (i in seq_len(nrow(pidx))) for (jl in seq_len(nl)) {
         r <- (i - 1L) * nl + jl; l <- lv[jl]; ns <- tb[r, 1L]
@@ -1139,15 +1140,16 @@ plot.SimLevDependence <- function(x, type = c("overview", "rolling", "tail", "co
 
 # Zentrieren/Skalieren der Regressoren fuer quantile_regression (seit 1.6.5): Z = (X - m) / s je Spalte ausser der
 # Konstanten (erste Spalte bei intercept); m = Mittel (nur mit Konstante, sonst 0), s = Standardabweichung (0: max |x|)
-# (seit 1.7.0 im Kern, research_vec op 23; bis 1.6.6 hier)
+# (seit 1.7.0 im Kern, abh_qr_scale; bis 1.6.6 hier)
 .qr_scale <- function(X, intercept) {
   n <- nrow(X); p <- ncol(X)
-  o <- .research_vec(23L, X, c(n, p, intercept), n * p + 2 * p)
+  o <- .Call(C_abh_qr_scale, as.numeric(X), n, p, intercept, n * p + 2 * p)
   Z <- X; Z[] <- o[seq_len(n * p)]
   list(Z = Z, m = o[n * p + seq_len(p)], s = o[n * p + p + seq_len(p)])
 }
-# Rueckrechnung: Steigung g_j / s_j, Konstante g_0 - sum(g_j m_j / s_j) (seit 1.7.0 im Kern, research_vec op 24)
-.qr_unscale <- function(g, sx, intercept) .research_vec(24L, c(g, sx$m, sx$s), c(length(g), intercept), length(g))
+# Rueckrechnung: Steigung g_j / s_j, Konstante g_0 - sum(g_j m_j / s_j) (seit 1.7.0 im Kern, abh_qr_unscale)
+.qr_unscale <- function(g, sx, intercept) .Call(C_abh_qr_unscale, as.numeric(c(g, sx$m, sx$s)), length(g), intercept,
+                                                length(g))
 
 #' Lineare Quantilsregression
 #'
@@ -1267,7 +1269,7 @@ quantile_regression <- function(y, X = NULL, tau = 0.5, intercept = TRUE, tol = 
   sx <- .qr_scale(X, intercept)
   Z <- sx$Z
   beta <- .sl_lsfit(Z, y)$coefficients
-  sc <- .dep_rv(4, y, numeric(0), 1L)                         # max(sd(y), 1e-12) im Kern (seit 1.7.0, op 58 Art 4)
+  sc <- .Call(C_abh_qr_sd, as.double(y), 1L)                  # max(sd(y), 1e-12) im Kern (seit 1.7.0, abh_qr_sd)
   storage.mode(Z) <- "double"
   g <- .quantile_reg_core(y, Z, tau, as.numeric(beta), sc, tol, as.integer(maxit))
   if (!isTRUE(attr(g, "optimal")))
@@ -1358,7 +1360,8 @@ tail_regression <- function(data, asset, drivers, quantiles = c(0.05, 0.25, 0.5,
   se <- lo <- hi <- matrix(NA_real_, nrow(est), ncol(est))
   n_failed <- 0L
   if (B > 0) {
-    block <- block %||% .dep_rv(5, y, numeric(0), 1L)       # seit 1.7.0 im Kern (op 58 Art 5, Blocklaenge wie op 31)
+    # seit 1.7.0 im Kern (abh_tail_block, Blocklaenge wie boo_block_length)
+    block <- block %||% .Call(C_abh_tail_block, as.double(y), 1L)
     S <- .sl_main_stream(seed, "tail_regression")                                  # Hauptstrom
     # seit 1.7.0 im Kern (tail_reg_boot in core/slk_por_research.h; bis 1.6.6 hier mit einem Kernaufruf je Quantil und
     # Wiederholung): Treiber zentriert/skaliert wie die Punktschaetzung (.qr_scale(X1, TRUE)), Start bei der umgerechneten
@@ -1516,13 +1519,13 @@ tail_covar <- function(data, system, assets, state = NULL, q = 0.05, frequency =
   n <- nrow(rd); kc <- 2L + if (is.null(M)) 0L else ncol(M)
   if (n > 0L && n < kc + 1L) chk_stop("c.covar_perioden", fn, n, kc, kc + 1L)
   if (n > 0L && n * min(q, 1 - q) < 5) warning(chk_msg("c.covar_rand", fn, n, chk_fmt(q)), call. = FALSE)
-  # seit 1.7.0 im Kern (research_vec op 50): je Anlage die drei Quantilsregressionen (xi ~ M bei q und 0,5, ys ~ (xi, M)
+  # seit 1.7.0 im Kern (abh_tail_covar): je Anlage die drei Quantilsregressionen (xi ~ M bei q und 0,5, ys ~ (xi, M)
   # bei q), CoVaR und Delta-CoVaR je Periode und die Zusammenfassung. Meldet der Kern eine Regression (Warnung oder
   # Abbruch), ruft die Huelle quantile_regression mit denselben Argumenten fuer die Meldung an der bisherigen Stelle.
   XA <- vapply(assets, function(a) 100 * rd[[a]], numeric(n))
   m <- if (is.null(M)) 0L else ncol(M)
   L <- 8L + 3L * n
-  kc_out <- .research_vec(50L, c(ys, XA, if (m) M), c(n, length(assets), m, q, 0), length(assets) * L)
+  kc_out <- .Call(C_abh_tail_covar, as.numeric(c(ys, XA, if (m) M)), n, length(assets), m, q, 0, length(assets) * L)
   res <- lapply(seq_along(assets), function(k) {
     a <- assets[k]; o <- kc_out[(k - 1L) * L + seq_len(L)]
     xi <- 100 * rd[[a]]
@@ -1541,7 +1544,7 @@ tail_covar <- function(data, system, assets, state = NULL, q = 0.05, frequency =
   if (B > 0) {
     # seit 1.7.0 Bootstrap der Unsicherheit im Kern (covar_boot in core/slk_por_research.h): je Wiederholung eine
     # stationaere Ziehung der Perioden und dieselbe Rechnung; sd und 5-/95-%-Quantile von beta und delta_covar
-    block <- block %||% .dep_rv(5, ys, numeric(0), 1L)          # Blocklaenge wie tail_regression (op 58 Art 5)
+    block <- block %||% .Call(C_abh_tail_block, as.double(ys), 1L)   # Blocklaenge wie tail_regression (abh_tail_block)
     S <- .sl_main_stream(seed, fn)                               # Hauptstrom
     Mb <- if (is.null(M)) matrix(0, n, 0L) else M
     bo <- matrix(.sl_draw(C_tail_covar_boot, S, as.double(ys), XA, Mb, c(as.double(q), as.double(block), B))$out, 7L)
@@ -1655,8 +1658,8 @@ dependence_validate <- function(boot, data, agg = 5L, q = 0.10, max_paths = 200L
   if (length(cfg$index_names) < 2) stop(chk_msg("m.dependence_validate"))
   # seit 1.6.5: nur Zahlenspalten wie bootstrap(), Meldungen mit diesem Funktionsnamen
   .boot_numcols(data, cfg, fn)
-  hist <- .extract_returns(data, cfg, who = fn)$ret         # log() und diff(log()) seit 1.7.0 im Kern (op 58 Art 6)
-  hist[] <- .dep_rv(6, hist, c(NROW(hist), NCOL(hist), 0), length(hist))
+  hist <- .extract_returns(data, cfg, who = fn)$ret         # log() und diff(log()) seit 1.7.0 im Kern (abh_log_diff)
+  hist[] <- .Call(C_abh_log_diff, as.double(hist), NROW(hist), NCOL(hist), 0, length(hist))
   # seit 1.7.0 im Kern (core/slc_abh_dep.cpp): je Matrix Blocksummen und die Kennzahlen je Paar (sl_dep_pair_stats), die
   # Auswahl der Pfade (sl_dep_path_pick) und die Auswertung ueber die Pfade (sl_dep_paths_sum); Meldungen hier
   mn <- c("kendall", "pearson", "lambda_lower", "lambda_upper", "exceed_lower")
@@ -1681,7 +1684,7 @@ dependence_validate <- function(boot, data, agg = 5L, q = 0.10, max_paths = 200L
   paths <- boot$paths[.Call(C_sl_dep_path_pick, as.double(length(boot$paths)), as.double(max_paths), 1L)]
   P <- vapply(paths, function(p) {
     L <- as.matrix(p[, cfg$index_names, drop = FALSE]); nl <- max(nrow(L) - 1L, 0L)
-    stats_of(matrix(.dep_rv(6, L, c(nrow(L), ncol(L), 1), nl * ncol(L)), nl, ncol(L)))
+    stats_of(matrix(.Call(C_abh_log_diff, as.double(L), nrow(L), ncol(L), 1, nl * ncol(L)), nl, ncol(L)))
   }, numeric(length(h)))
   if (!is.matrix(P)) P <- matrix(P, nrow = length(h))
   sm <- .Call(C_sl_dep_paths_sum, P, as.double(h))

@@ -3,7 +3,7 @@
  *             Volatilitätssteuerungen, Risikoteil, Mischung, Glidepath, Gewichte und Termine von tactical_simulation).
  * Regeln:     eigener SimLev-Code, Regeln von SimLev 1.6.6 (R ist die Referenz); das Risikomaß je Zeile, der
  *             expandierende Median und das Drawdown-Polster sind die Fassungen von SimLev 1.6.6 (bis 1.6.6
- *             slk_por_research.h, research_vec op 3 bis 5), unverändert übernommen.
+ *             slk_por_research.h, op 3 bis 5), unverändert übernommen.
  * Prüfung:    Gleichlauf tests/werkzeuge/gleichlauf/tac_fuzz.R gegen R 1.6.6, Katalog planung.
  */
 #include <math.h>
@@ -16,7 +16,7 @@
 #include <climits>
 #include <vector>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
 #include "slc_tak_tac.h"
 #include "slc_gkx_internal.h"
 #include "slk_gnu_la.h"

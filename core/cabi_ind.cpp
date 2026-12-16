@@ -1,6 +1,7 @@
 /* core/cabi_ind.cpp – exportierte Funktionen simlev_c_* der Julia-Bindung, Bereich IND (Rahmen core/cabi_iho.h) */
 #include "cabi_iho.h"
 #include "slk_ind_core.h"
+#include "slk_ind_research.h"
 
 /* Eine Methode: X (m x k, spaltenweise), trading (m x k, 0/1) oder NULL, day (m) oder NULL, par (n_par, NaN = nicht
  * gesetzt) -> out (m x n_out), info (4: Anlauf, laengster Abschnitt, ppy, seit 1.6.6 Zeilen
@@ -44,4 +45,63 @@ SIMLEV_C_EXPORT int simlev_c_ind_rotvol(const double* x, int64_t n, const int32_
         if (n < 0) cabi::badcall("ind_rotvol: Laenge negativ");
         simlev::ind::rot_vol(x, n, n_handel, handel, nwin, vol, neg);
     });
+}
+
+/* Rechenarten des Bereichs, je Rechenart bzw. Unterform eine Funktion mit benannten
+ * Argumenten (Kern in core/slk_ind_research.h, par[] in der Belegung aus core/README.md). Laengen hinter dem Feld: n_x,
+ * cap_out (Laenge von out); die Abmessungen prueft der Kern (interner Fehler, Code 1). */
+
+/* Langfristige Varianz (op 11, .sa_lrv): x = (a, b) je n Werte, L (Lag, ohne Pruefung) -> out 1 */
+SIMLEV_C_EXPORT int simlev_c_ind_sa_lrv(const double* x, int64_t n_x, double n, double L, double* out, int64_t cap_out) {
+    const double par[2] = {n, L};
+    return cabi::rv_run("ind_sa_lrv", 11, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_op_11(n_x, x, 2, par, cap_out, out, nullptr); });
+}
+
+/* Newey-West-Kovarianz (op 12, .hac_cov): x = Y (T x k), lag (NaN = Standard) -> out k k + 1 (zuletzt 1 = trunc(lag) >=
+ * T) */
+SIMLEV_C_EXPORT int simlev_c_ind_hac_cov(const double* x, int64_t n_x, double T, double k, double lag, double* out,
+                                         int64_t cap_out) {
+    const double par[3] = {T, k, lag};
+    return cabi::rv_run("ind_hac_cov", 12, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_op_12(n_x, x, 3, par, cap_out, out, nullptr); });
+}
+
+/* Spalten ohne Schwankung (op 66): x = X (n x d), kurse 0 Werte (Renditen) / 1 Kurse -> out d (1 = ohne Schwankung) */
+SIMLEV_C_EXPORT int simlev_c_ind_flach(const double* x, int64_t n_x, double n, double d, double kurse, double* out,
+                                       int64_t cap_out) {
+    const double par[3] = {n, d, kurse};
+    return cabi::rv_run("ind_flach", 66, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_op_66(n_x, x, 3, par, cap_out, out, nullptr); });
+}
+
+/* Klassen von cut(seq_len(T), k) (op 58 Art 11): T, k -> out T + 1 (zuletzt 1 = cut scheitert) */
+SIMLEV_C_EXPORT int simlev_c_ind_cut_seq(double T, double k, double* out, int64_t cap_out) {
+    const double par[3] = {11, T, k};
+    return cabi::rv_run("ind_cut_seq", 58, false, nullptr, 0, out, cap_out,
+                        [&] { return simlev::rv_dep_11(0, nullptr, 3, par, cap_out, out); });
+}
+
+/* min(x) bzw. max(x) wie R (op 58 Art 13): is_max 0 min / 1 max -> out 1 */
+SIMLEV_C_EXPORT int simlev_c_ind_rminmax(const double* x, int64_t n_x, double is_max, double* out, int64_t cap_out) {
+    const double par[2] = {13, is_max};
+    return cabi::rv_run("ind_rminmax", 58, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_dep_13(n_x, x, 2, par, cap_out, out); });
+}
+
+/* Bereiche wie cutb() von signal_analysis (op 60 Art 1): x = (Signal (n), Grenzen (nb)), k Klassen -> out 3 + 2 n + nb
+ * */
+SIMLEV_C_EXPORT int simlev_c_ind_cutb(const double* x, int64_t n_x, double n, double k, double nb, double* out,
+                                      int64_t cap_out) {
+    const double par[4] = {1, n, k, nb};
+    return cabi::rv_run("ind_cutb", 60, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_optat_1(n_x, x, 4, par, cap_out, out); });
+}
+
+/* EMA der Signale (op 62 Art 0): x = v, n, wie_ema 0 .sig_ema / 1 .ema -> out nx */
+SIMLEV_C_EXPORT int simlev_c_ind_sig_ema(const double* x, int64_t n_x, double n, double wie_ema, double* out,
+                                         int64_t cap_out) {
+    const double par[3] = {0, n, wie_ema};
+    return cabi::rv_run("ind_sig_ema", 62, true, x, n_x, out, cap_out,
+                        [&] { return simlev::rv_tsp_0(n_x, x, 3, par, cap_out, out); });
 }

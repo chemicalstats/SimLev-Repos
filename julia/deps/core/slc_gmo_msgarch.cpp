@@ -77,6 +77,7 @@
  *             Gradient gegen zentrale Differenzen; SimLev 1.1.0.
  */
 #include "slc_gkx_internal.h"
+#include "slc_models.h"
 #include "slk_gnu_la.h"
 #include "slc_gop_opt.h"
 #include "slc_constants.h"

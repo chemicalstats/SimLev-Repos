@@ -199,15 +199,16 @@
   open_tax_debt <- ev$open_tax_debt; statistics <- ev$statistics
   buys <- ev$buys; sells <- ev$sells; undefined_metrics <- ev$undefined_metrics
 
-  # Zahlen des Steuerberichts im Kern (seit 1.7.0, research_vec op 64 Art 0): 100 * bonus je Asset (nur tax_mode =
+  # Zahlen des Steuerberichts im Kern (seit 1.7.0, sim_tax_report): 100 * bonus je Asset (nur tax_mode =
   # "person"), Ersparnis des Pauschbetrags, im Folgejahr genutzter Pauschbetrag, Saldo der privaten Veraeusserungen
   tt <- sim_mem[["totals"]]
   bon <- if (tax_mode == "person")
     vapply(flag_assets, function(nm) sim_mem[["assets"]][[nm]][["bonus"]], numeric(1), USE.NAMES = FALSE) else numeric(0)
   nb <- length(bon)
-  tz <- .eng_rv(0, c(bon, tt[["sparer_pauschbetrag_used_total"]], effective_tax_rate, tt[["sparer_pauschbetrag_annual"]],
-                     tt[["sparer_pauschbetrag_remaining"]], tt[["private_sale_gains_ytd"]] %||% 0,
-                     tt[["private_sale_losses_ytd"]] %||% 0), nb, nb + 3L)
+  tz <- .Call(C_sim_tax_report, as.double(c(bon, tt[["sparer_pauschbetrag_used_total"]], effective_tax_rate,
+                                             tt[["sparer_pauschbetrag_annual"]], tt[["sparer_pauschbetrag_remaining"]],
+                                             tt[["private_sale_gains_ytd"]] %||% 0, tt[["private_sale_losses_ytd"]] %||% 0)),
+              nb, nb + 3L)
   tk <- tail(tz, 3L)
 
   #--------> E: offene Lots am letzten Tag (Grundlage fuer Steuerrechnungen nach dem Ende; nur tax_mode = "person")

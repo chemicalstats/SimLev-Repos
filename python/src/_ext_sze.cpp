@@ -1,5 +1,39 @@
 /* python/src/_ext_sze.cpp -- Hüllen des Bereichs SZE im Modul simlev._ext (Methodentabelle simlev_ext_sze_methods am Ende, zusammengeführt in _ext.cpp). */
 
+#include "_ext_common.h"
+/* slk_sze_research.h nur fuer die Rechenart des Bereichs: die uebrigen statischen Kerne (auch aus
+ * slk_gnu_research.h) bleiben hier ungenutzt (ohne Warnung) */
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#include "core/slk_sze_research.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_sze_research.h), je Rechenart eine Funktion
+// mit benannten Argumenten (Rahmen ext::rv_call in _ext_common.h; Python-Seite in _sze_scenarios.py)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// sze_scenario_risk(x, n, alpha, out): Risikokennzahlen von scenario_risk (op 25): x = (r, q) je n, Quantile mit
+// Toleranz, CVaR nach Rockafellar und Uryasev -> out 8 (rv_scen_risk)
+PyObject* py_sze_scenario_risk(PyObject*, PyObject* args) {
+    PyObject *ox, *oout;
+    double n, alpha;
+    if (!PyArg_ParseTuple(args, "OddO:sze_scenario_risk", &ox, &n, &alpha, &oout)) return nullptr;
+    const double par[2] = {n, alpha};
+    return ext::rv_call("sze_scenario_risk", 25, ox, oout,
+                        [&](int64_t nx, const double* x, int64_t nout, double* out) {
+        return simlev::rv_op_25(nx, x, 2, par, nout, out, nullptr);
+    });
+}
+
+}  // namespace
+
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 
@@ -62,6 +96,7 @@ extern "C" {
 PyMethodDef simlev_ext_sze_methods[] = {
     {"slc_scen_crisis", slc_scen_crisis, METH_VARARGS,
      "slc_scen_crisis(P, n, k, day, w, cs, ce, rebalance, ok, se, res)  (seit 1.7.0)"},
+    {"sze_scenario_risk", py_sze_scenario_risk, METH_VARARGS, "sze_scenario_risk(x, n, alpha, out): op 25"},
     {NULL, NULL, 0, NULL}
 };
 

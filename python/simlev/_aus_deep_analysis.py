@@ -11,8 +11,9 @@ Diese Datei enthält: _NA, _MONTH_ABB, _fmt_date1(), _is_result(), _rget(), _col
   _da_rolling(), _is_list_like(), _PCT, _LABELS, _SHOW, _BAR, _da_fmt(), _fmtc_w(), _rows_text(),
   _nchar(), SimLevAnalysis(), _COLS, _plot_analysis().
 Hüllen im Modul simlev._ext: src/_ext_aus.cpp (slc_da_benchmark, slc_da_cor, slc_da_drawdowns, slc_da_metrics,
-  slc_da_periods, slc_da_reihe, slc_da_rf, slc_da_rolling); Rechnung in slc_aus_da.cpp, slc_aus_da.h,
-  slc_gkx_ctx.cpp (src/core/, Kopien von core/).
+  slc_da_periods, slc_da_reihe, slc_da_rf, slc_da_rolling; aus_da_deflate, aus_da_mwrr, aus_da_trades,
+  aus_season_means, aus_dd_line); Rechnung in slc_aus_da.cpp, slc_aus_da.h, slc_gkx_ctx.cpp, slk_aus_research.h
+  (src/core/, Kopien von core/).
 """
 from __future__ import annotations
 
@@ -37,7 +38,6 @@ from . import _ext as _cext
 from ._gnu_util import _ext
 from ._kon_util import _kal_ppy
 from ._ind_util import _is_num_scalar
-from ._kon_util import _da_rv
 from ._aus_util import _fp_quiet
 from ._idx_backcast import _fill_na
 from ._ipr_pruefen import SL_MAX_JAHRE, chk_fmt, chk_is_factor, chk_max, chk_msg, chk_num1, chk_scalar, chk_stop
@@ -236,14 +236,17 @@ def _da_deflate(s, inflation):
     else:
         cpi = np.asarray(_ext("_kon_data_prep", "_cpi_level")(inflation, pd.DataFrame({"date": _dates(d)}), _dates(d),
                                                          "inflation"), dtype=np.float64)
-    # seit 1.7.0 im Kern (research_vec op 59 Art 0): Faktor (1 + inflation / 100)^(Tage / 365.25) bzw. Preisindex /
+    # seit 1.7.0 im Kern (aus_da_deflate): Faktor (1 + inflation / 100)^(Tage / 365.25) bzw. Preisindex /
     # erster Stand, Wert, Depotwert und Zahlungen in Kaufkraft des Startdatums; NA im Preisindex mit erster Zeile mit Wert
     w, fl = s.get("worth"), s.get("flows")
     w = np.zeros(0) if w is None else np.asarray(w, dtype=np.float64)
     fl = np.zeros(0) if fl is None else np.asarray(fl, dtype=np.float64)
     n, nw, nf = len(d), len(w), len(fl)
-    z = _da_rv(0, np.concatenate([np.asarray(d, dtype=np.float64), cpi, np.asarray(s["value"], dtype=np.float64), w, fl]),
-               [n, len(cpi), nw, nf, float(inflation) if scalar else 0.0], 2 + 2 * n + nw + nf)
+    z = np.empty(2 + 2 * n + nw + nf)
+    _cext.aus_da_deflate(np.ascontiguousarray(np.concatenate([np.asarray(d, dtype=np.float64), cpi,
+                                                             np.asarray(s["value"], dtype=np.float64), w, fl]),
+                                              dtype=np.float64),
+                         float(n), float(len(cpi)), float(nw), float(nf), float(inflation) if scalar else 0.0, z)
     if z[0] == 1:
         k = int(z[1])
         raise ValueError(chk_msg("m.da_deflate", _fmt_date1(d[k - 1]) if k else "NA", s["name"], _fmt_date1(d[0])))
@@ -288,10 +291,12 @@ def _da_mwrr(s):
     fl = np.asarray(s["flows"], dtype=np.float64) if s.get("flows") is not None else np.zeros(0)
     sg = s.get("start_gross")
     start = sg if sg is not None else float(w[0])   # Start brutto wie cagr der Engine
-    # seit 1.7.0 im Kern (research_vec op 59 Art 1): Jahre seit Beginn (Kalendertage / 365,25), Zahlungen nach dem
+    # seit 1.7.0 im Kern (aus_da_mwrr): Jahre seit Beginn (Kalendertage / 365,25), Zahlungen nach dem
     # Starttag (NA wie 0); ohne sie _cagr_q(Endwert / start, horizon), wenn start > 0, horizon > 0 und Endwert >= 0 (seit
     # 1.6.5 Startbetrag brutto; eine fehlende Angabe: seit 1.7.0 Paketmeldung mwrr_na), sonst die Eingaben von _xirr_rate
-    z = _da_rv(1, np.concatenate([np.asarray(s["date"], dtype=np.float64), w, fl]), [n, len(fl), float(start)], 5 + 2 * n)
+    z = np.empty(5 + 2 * n)
+    _cext.aus_da_mwrr(np.ascontiguousarray(np.concatenate([np.asarray(s["date"], dtype=np.float64), w, fl]), dtype=np.float64),
+                      float(n), float(len(fl)), float(start), z)
     if z[0] == 3:
         chk_stop("mwrr_na")
     if z[0] < 2:
@@ -378,7 +383,9 @@ def _da_metrics(s, rate, ppy, var_levels, dd_memo=None):
         tx = _rget(tr, "total_taxes_paid") if tr is not None else None
         out["taxes"] = float(tx) if tx is not None else 0.0
         b, se = _vals_any(_rget(res, "buys")), _vals_any(_rget(res, "sells"))
-        out["trades_per_year"] = float(_da_rv(2, np.concatenate([b, se]), [b.size], 1)[0])   # seit 1.7.0 im Kern
+        tz = np.empty(1)
+        _cext.aus_da_trades(np.ascontiguousarray(np.concatenate([b, se]), dtype=np.float64), float(b.size), tz)
+        out["trades_per_year"] = float(tz[0])   # seit 1.7.0 im Kern
     else:
         out["taxes"] = _NA
         out["trades_per_year"] = _NA
@@ -756,9 +763,14 @@ def result_analysis(x, *, benchmark=None, risk_free=0, rolling_years=3, var_leve
         return np.array([yv[pos[y]] if y in pos else _NA for y in yrs_all], dtype=np.float64)
 
     annual = pd.DataFrame({k: _year_col(monthly[k]) for k in order}, index=yrs_all, columns=order)
-    # colMeans(M[, 1:12], na.rm = TRUE) seit 1.7.0 im Kern (research_vec op 59 Art 3)
-    seasonality = pd.DataFrame({k: _da_rv(3, monthly[k].iloc[:, :12].to_numpy(dtype=np.float64).ravel(order="F"),
-                                          [len(monthly[k])], 12) for k in order}, index=_MONTH_ABB, columns=order)
+    # colMeans(M[, 1:12], na.rm = TRUE) seit 1.7.0 im Kern (aus_season_means)
+    def _season(M):
+        o = np.empty(12)
+        _cext.aus_season_means(np.ascontiguousarray(M.iloc[:, :12].to_numpy(dtype=np.float64).ravel(order="F")),
+                               float(len(M)), o)
+        return o
+
+    seasonality = pd.DataFrame({k: _season(monthly[k]) for k in order}, index=_MONTH_ABB, columns=order)
     dds = {k: _da_drawdowns(ser[k]["date"], ser[k]["value"], top_drawdowns) for k in order}
     w = int(_fmt.r_round(12 * float(rolling_years)))
     rolling = {}
@@ -993,7 +1005,9 @@ def _plot_analysis(x, type=("overview", "growth", "drawdown", "rolling", "annual
         dd = []
         for k in snames:
             v = sers[k]["value"].to_numpy(dtype=np.float64)
-            dd.append(_da_rv(4, v, [], len(v)))            # v / cummax(v) - 1 im Kern (op 59 Art 4)
+            o = np.empty(len(v))
+            _cext.aus_dd_line(np.ascontiguousarray(v, dtype=np.float64), o)   # v / cummax(v) - 1 im Kern (aus_dd_line)
+            dd.append(o)
         ys = [100 * d for d in dd]
         ds = [_days(sers[k]["date"].to_numpy()) for k in snames]
         alld = np.concatenate(ds)

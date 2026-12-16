@@ -15,6 +15,7 @@
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
+#include "slk_ind_research.h"
 #include <vector>
 
 // logisch bzw. ganzzahlig (0/1) -> int32 (NA ist ein Fehlaufruf)
@@ -129,6 +130,63 @@ extern "C" SEXP C_ind_rotvol(SEXP s_x, SEXP s_handel, SEXP s_n) {
 
 #undef SIMLEV_IND_VIEW
 #undef SIMLEV_IND_PTR
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_ind_research.h), je Rechenart bzw. Unterform
+// eine .Call-Huelle mit benannten Argumenten (Rahmen sl::rv_call in simlev_capi.h; registriert in init.cpp; R-Seite
+// in R/ind_analysis_tests.R, R/pz_ind.R, R/ipr_pruefen.R, R/ind_signals.R, R/reg_regimes.R und
+// R/por_optimize.R)
+// ---------------------------------------------------------------------------
+
+// Langfristige Varianz (op 11, .sa_lrv): x = (a, b) je n Werte, L (Lag, ohne Pruefung) -> out 1
+extern "C" SEXP C_ind_sa_lrv(SEXP s_x, SEXP s_n, SEXP s_L, SEXP s_nout) {
+  return sl::rv_call("ind_sa_lrv", 11, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[2] = {sl::as_double(s_n), sl::as_double(s_L)};
+    return simlev::rv_op_11(nx, x, 2, par, nout, out, nullptr);
+  });
+}
+
+// Newey-West-Kovarianz (op 12, .hac_cov): x = Y (T x k), lag (NaN = Standard) -> out k k + 1 (zuletzt 1 = trunc(lag) >=
+// T)
+extern "C" SEXP C_ind_hac_cov(SEXP s_x, SEXP s_T, SEXP s_k, SEXP s_lag, SEXP s_nout) {
+  return sl::rv_call("ind_hac_cov", 12, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[3] = {sl::as_double(s_T), sl::as_double(s_k), sl::as_double(s_lag)};
+    return simlev::rv_op_12(nx, x, 3, par, nout, out, nullptr);
+  });
+}
+
+// Spalten ohne Schwankung (op 66): x = X (n x d), kurse 0 Werte (Renditen) / 1 Kurse -> out d (1 = ohne Schwankung)
+extern "C" SEXP C_ind_flach(SEXP s_x, SEXP s_n, SEXP s_d, SEXP s_kurse, SEXP s_nout) {
+  return sl::rv_call("ind_flach", 66, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[3] = {sl::as_double(s_n), sl::as_double(s_d), sl::as_double(s_kurse)};
+    return simlev::rv_op_66(nx, x, 3, par, nout, out, nullptr);
+  });
+}
+
+// Klassen von cut(seq_len(T), k) (op 58 Art 11): T, k -> out T + 1 (zuletzt 1 = cut scheitert)
+extern "C" SEXP C_ind_cut_seq(SEXP s_T, SEXP s_k, SEXP s_nout) {
+  return sl::rv_call("ind_cut_seq", 58, s_nout,
+                     [&](int64_t /* nx */, const double* /* x */, int64_t nout, double* out) {
+    const double par[3] = {11, sl::as_double(s_T), sl::as_double(s_k)};
+    return simlev::rv_dep_11(0, nullptr, 3, par, nout, out);
+  });
+}
+
+// Bereiche wie cutb() von signal_analysis (op 60 Art 1): x = (Signal (n), Grenzen (nb)), k Klassen -> out 3 + 2 n + nb
+extern "C" SEXP C_ind_cutb(SEXP s_x, SEXP s_n, SEXP s_k, SEXP s_nb, SEXP s_nout) {
+  return sl::rv_call("ind_cutb", 60, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[4] = {1, sl::as_double(s_n), sl::as_double(s_k), sl::as_double(s_nb)};
+    return simlev::rv_optat_1(nx, x, 4, par, nout, out);
+  });
+}
+
+// EMA der Signale (op 62 Art 0): x = v, n, wie_ema 0 .sig_ema / 1 .ema -> out nx
+extern "C" SEXP C_ind_sig_ema(SEXP s_x, SEXP s_n, SEXP s_wie_ema, SEXP s_nout) {
+  return sl::rv_call("ind_sig_ema", 62, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[3] = {0, sl::as_double(s_n), sl::as_double(s_wie_ema)};
+    return simlev::rv_tsp_0(nx, x, 3, par, nout, out);
+  });
+}
 
 #include <R.h>
 #include <Rinternals.h>

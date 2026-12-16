@@ -14,8 +14,6 @@
 # `Dependence._eval_condition` mit dem gemeinsamen Auswerter `SimLev.RExpr`
 # (R-Syntax, Vorrang und NA-Logik wie R; freie Variablen aus `env`).
 
-_bcs_rv(art, x, par = Float64[], nout = length(x)) = SimLev.SLib.bcs_rv(art, x, par, nout)   # research_vec op 63
-
 "Szenario-Tabelle aus Daten (Renditen in Prozent je Periode, Zustände verzögert) oder `as.data.frame(x)`."
 function _scen_frame(x, assets, states, frequency, fn)
     D = _D()
@@ -43,7 +41,9 @@ function _scen_frame(x, assets, states, frequency, fn)
         SimLev.nrow(D._as_frame(x)) < 2 && SimLev.chk_stop("e4.wenige", fn)   # seit 1.6.4 (0 oder 1 Zeile)
         rd = D._dep_returns(x, assets, states, frequency)
         for a in D._as_names(assets)
-            rd[a] = _bcs_rv(5, _fvec(rd[a]))   # Renditen in Prozent (seit 1.7.0 im Kern)
+            xa = Float64[Float64(v) for v in _fvec(rd[a])]; pa = Vector{Float64}(undef, length(xa))
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_pct_returns(xa, length(xa), pa, length(pa)))
+            rd[a] = pa                         # Renditen in Prozent (seit 1.7.0 im Kern)
         end
         ok = D._complete_rows((rd[c] for c in names(rd))...)
         count(ok) < 2 && SimLev.chk_stop("e4.wenige", fn)
@@ -232,7 +232,9 @@ function _scen_cop_out(X, Z, n, art, nu, th, assets, frequency, stress_out, cop)
     k = length(assets)
     out = RList(; class = ["SimLevScenarios"])
     out["scenarios"] = RFrame((assets[j] => Y[:, j] for j in 1:k)...)
-    w1 = _bcs_rv(7, Float64[], [n], 1)[1]                       # gleiche Gewichte (seit 1.7.0 im Kern)
+    ew = Vector{Float64}(undef, 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_equal_w(Float64(n), ew, length(ew)))
+    w1 = ew[1]                                                  # gleiche Gewichte (seit 1.7.0 im Kern)
     out["prob"] = fill(w1, n)
     out["prior"] = fill(w1, n)
     out["assets"] = assets
@@ -350,7 +352,9 @@ function _scen_copula_vine(x, assets, n, family, stress, frequency, seed, famili
         D.message(chk_msg("co2.copula_treffer", D._sprintf("%.1e", n / drawn), D._sprintf("%.0e", drawn), n))
     flag && D.message(chk_msg("co2.vine_umkehr", fn))
     tauM = _fmat(fit["tau"])
-    R = NamedMat(reshape(_bcs_rv(8, tauM), size(tauM)); rownames = assets, colnames = assets)   # seit 1.7.0 im Kern
+    xt = Float64[Float64(v) for v in tauM]; tc = Vector{Float64}(undef, length(tauM))
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_abh_tau_cor(xt, length(xt), tc, length(tc)))
+    R = NamedMat(reshape(tc, size(tauM)); rownames = assets, colnames = assets)   # seit 1.7.0 im Kern
     cop = k == 2 ? RList("family" => collect(fit["pairs"]["family"])[1], "correlation" => R, "df" => _NA,
                          "pair" => fit["pairs"], "criterion" => fit["criterion"]) :
           RList("family" => fit["structure"], "correlation" => R, "df" => _NA, "vine" => fit)

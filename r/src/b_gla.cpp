@@ -1,12 +1,30 @@
 /* r/src/b_gla.cpp -- .Call-Hüllen des Bereichs GLA (Registrierung in init.cpp). */
 
+#include "simlev_capi.h"
+#include "slk_gla_research.h"
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (core/slk_gla_research.h), je Rechenart bzw. Unterform
+// eine .Call-Huelle mit benannten Argumenten (Rahmen sl::rv_call in simlev_capi.h; registriert in init.cpp; R-Seite
+// in R/gla_slc_linalg.R)
+// ---------------------------------------------------------------------------
+
+// Residuen a - b (op 63 Art 12): x = (a, b) -> out nx / 2
+extern "C" SEXP C_gla_lsfit_resid(SEXP s_x, SEXP s_nout) {
+  return sl::rv_call("gla_lsfit_resid", 63, s_x, s_nout, [&](int64_t nx, const double* x, int64_t nout, double* out) {
+    const double par[1] = {12};
+    return simlev::rv_bcsc_12(nx, x, 1, par, nout, out);
+  });
+}
+
 #include <R.h>
 #include <Rinternals.h>
 #include <R_ext/Utils.h>
 
 #include <string.h>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
+#include "slc_gla_linalg.h"
 
 /* .Call-Huellen mit C-Bindung (Registrierung in init.cpp) */
 extern "C" {

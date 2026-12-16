@@ -6,7 +6,8 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "core/slc.h"
+#include "core/slc_gkx_ctx.h"
+#include "core/slc_gzu_rng.h"
 
 /* Methodentabelle mit C-Bindung (Deklaration in _ext_common.h) */
 extern "C" {

@@ -32,7 +32,7 @@ extern "C" SEXP C_pbo_cscv(SEXP s_B, SEXP s_T, SEXP s_combos, SEXP s_half, SEXP 
 // ---------------------------------------------------------------------------
 // Seit 1.7.0: sharpe_test, overfit_reality_check und der Bootstrap von tail_regression (slk_por_research.h).
 // Zufallszustand raw(32) wie die slc-Huellen (huelle_r.h): Rechnung auf einer Kopie, Rueckgabe list(Ergebnis, Zustand)
-// nur bei Erfolg (R-Seite .sl_draw). Warnungen des Kontexts nach der Rechnung wie C_research_vec.
+// nur bei Erfolg (R-Seite .sl_draw). Warnungen des Kontexts nach der Rechnung (Rf_warningcall).
 // ---------------------------------------------------------------------------
 
 static void rng_get(SEXP s, sl_rng* r) {
@@ -229,6 +229,7 @@ extern "C" SEXP C_wf_series(SEXP s_R, SEXP s_day, SEXP s_rows, SEXP s_sel, SEXP 
 extern "C" {
 
 #include "huelle_r.h"   /* Kontext, Rueckmeldungen, Argumentpruefungen */
+#include "b_gzu.h"   /* Zufallszustand raw(32), Paar list(Ergebnis, Zustand) */
 
 static void bad(const char *what) { Rf_errorcall(R_NilValue, "interner Fehler: %s", what); }
 

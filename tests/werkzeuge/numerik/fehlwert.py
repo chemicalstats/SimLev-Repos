@@ -5,7 +5,7 @@
 
 Regel 6: Im Kern ist ein Gleitkommawert eine Zahl oder fehlend (``x != x``); der Kern unterscheidet nicht zwischen NA
 und NaN, sagt im Inneren kein Bitmuster zu und rechnet nach IEEE. Genau ein Bitmuster setzt der Auslass
-(``sl_na_auslass``, ``core/slc_gkx_ctx.cpp``; Muster ``SL_NA_BITS`` in ``core/slc.h``).
+(``sl_na_auslass``, ``core/slc_gkx_ctx.cpp``; Muster ``SL_NA_BITS`` in ``core/slc_gkx_ctx.h``).
 
 Durchsucht alle Kerndateien (``core/*.h``, ``core/*.cpp``) auf dem Quelltext ohne Kommentare und Zeichenketten
 (Präprozessorzeilen eingeschlossen) nach:
@@ -17,7 +17,7 @@ Durchsucht alle Kerndateien (``core/*.h``, ``core/*.cpp``) auf dem Quelltext ohn
   nutzlast  Zahlen, die die NA-Nutzlast prüfen oder bilden: ``1954``, Sechzehnerzahlen mit dem unteren Wort ``7A2``
             (z. B. ``0x7FF00000000007A2``) und das Ruhe-Bit ``0x0008000000000000``
 
-Erlaubt ist allein die Definition des Auslass-Musters (``#define SL_NA_BITS`` in ``core/slc.h``).
+Erlaubt ist allein die Definition des Auslass-Musters (``#define SL_NA_BITS`` in ``core/slc_gkx_ctx.h``).
 ``--check``: Ende 0, wenn nichts gefunden wird („… 0 Hilfen übrig“), sonst 1 mit Liste. ``--liste``: alle Fundstellen
 mit Datei, Zeile, Funktion und Art. Ohne Schalter: Zählung je Datei. Nur Standardbibliothek; liest den Quelltext über
 tests/werkzeuge/numerik/numerik.py, baut und startet nichts.
@@ -39,7 +39,7 @@ HILFEN = ("slc_lnan", "slc_quiet", "simlev_nan2_", "simlev_quiet_", "simlev_bits
           "nan_pick_")
 HILFE_RX = re.compile(r"\b(%s)\b" % "|".join(HILFEN))
 NUTZLAST_RX = re.compile(r"\b(1954[uUlL]*|0[xX][0-9A-Fa-f]*7[aA]2[uUlL]*|0[xX]0*8000000000000[uUlL]*)\b")
-ERLAUBT = {("core/slc.h", "SL_NA_BITS")}
+ERLAUBT = {("core/slc_gkx_ctx.h", "SL_NA_BITS")}
 DEF_RX = re.compile(r"#\s*define\s+(\w+)")
 
 

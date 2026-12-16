@@ -18,9 +18,6 @@
 # NamedTuple oder Dict, Voreinstellung `Main`). Alternativ eine Julia-Funktion
 # `RFrame -> Vektor`.
 
-# Hilfsrechnungen im Kern (core/slk_iba_verteiler.h, research_vec ops 31–34, 42; seit 1.7.0)
-_rv(op, x, par, nout) = SimLev.SignalsCore.research_vec(op, x, Float64.(par), nout)
-
 "`as.character` einer Zahl (15 signifikante Stellen)."
 function _as_char(x)
     r = SimLev.RFmt.as_character(x)
@@ -523,7 +520,7 @@ const _ESS_PAR = Dict("stationary" => ("L", 20.0), "block" => ("block_length", 2
                       "ms_garch" => ("ms_n_regimes", 2.0), "ms_ar_garch_m" => ("ms_ar_n_regimes", 2.0),
                       "tvtp_ms_garch" => ("tvtp_n_regimes", 2.0))
 
-"Effektive Stichprobengröße je Konfiguration (R: `.calculate_ess`; seit 1.7.0 im Kern, research_vec op 42)."
+"Effektive Stichprobengröße je Konfiguration (R: `.calculate_ess`; seit 1.7.0 im Kern, boo_ess)."
 function _calculate_ess(n, method, params, info = nothing)
     q = Float64[]
     if haskey(_ESS_PAR, method)
@@ -538,7 +535,11 @@ function _calculate_ess(n, method, params, info = nothing)
         d = Float64[T[i, i] for i in 1:min(size(T)...)]
     end
     code = something(findfirst(==(method), _ESS_METHODS), 0)
-    return _rv(42, vcat(q, d), [code, Float64(n), length(q), length(d), tr === nothing ? 0 : 1], 1)[1]
+    x_ess = Vector{Float64}(vcat(q, d)); o_ess = Vector{Float64}(undef, 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_ess(x_ess, length(x_ess), Float64(code), Float64(n), Float64(length(q)),
+                                                   Float64(length(d)), Float64(tr === nothing ? 0 : 1), o_ess,
+                                                   length(o_ess)))
+    return o_ess[1]
 end
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -616,10 +617,13 @@ function bootstrap_block_length(x, transform_ = nothing; transform = nothing)
         cols = x isa NamedMat ? x.colnames : nothing
         M = _mat(x)
     end
-    # seit 1.7.0 im Kern (research_vec op 31: je Spalte endliche Werte, Umformung, Politis-White)
+    # seit 1.7.0 im Kern (boo_block_length: je Spalte endliche Werte, Umformung, Politis-White)
     tr = findfirst(==(transform), ("none", "abs", "squared")) - 1
     M = Matrix{Float64}(M)
-    res = permutedims(reshape(_rv(31, vec(M), [size(M, 1), size(M, 2), tr, 1], 2 * size(M, 2)), 2, size(M, 2)))
+    x_bl = Vector{Float64}(vec(M)); o_bl = Vector{Float64}(undef, 2 * size(M, 2))
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_block_length(x_bl, length(x_bl), Float64(size(M, 1)),
+                                                            Float64(size(M, 2)), Float64(tr), 1.0, o_bl, length(o_bl)))
+    res = permutedims(reshape(o_bl, 2, size(M, 2)))
     rn = cols !== nothing ? cols : ["V$j" for j in 1:size(M, 2)]
     return NamedMat(res; rownames = rn, colnames = ["stationary", "circular"])
 end
@@ -637,10 +641,14 @@ function _resolve_auto(params, returns, method = nothing, skip = String[])
         nm in skip && continue
         v = _get(params, nm)
         if v isa AbstractString && v == "auto"
-            # seit 1.7.0 im Kern (research_vec op 56 Art 5): log, Politis-White ohne Umformung und mit Betrag, Maximum
+            # seit 1.7.0 im Kern (boo_auto_block): log, Politis-White ohne Umformung und mit Betrag, Maximum
             # über Reihen und beide Formen der Spalte stationary bzw. circular, gerundet, mindestens 1
             R = Matrix{Float64}(_mat(returns))
-            params[nm] = _rv(56, vec(R), [5, size(R, 1), size(R, 2), nm == "L" ? 0 : 1], 1)[1]
+            x_ab = Vector{Float64}(vec(R)); o_ab = Vector{Float64}(undef, 1)
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_auto_block(x_ab, length(x_ab), Float64(size(R, 1)),
+                                                                  Float64(size(R, 2)), Float64(nm == "L" ? 0 : 1), o_ab,
+                                                                  length(o_ab)))
+            params[nm] = o_ab[1]
             _message(@sprintf("Automatische Blocklänge (%s, Politis-White, max. über Reihen und |r|): %d", nm, Int(params[nm])))
         end
     end
@@ -675,7 +683,7 @@ function _garch_warnung(f)
 end
 
 """Nicht-Referenzreihen als GARCH(1,1) modellieren (R: `.fit_cross`); `base` 1-basiert. Seit 1.7.0 `drift = "sample"`:
-mu je Reihe = Stichprobenmittel (Kern, research_vec op 56 Art 6) statt ML-mu; seit 1.7.1 `resid = "raw"`: rohe Residuen je
+mu je Reihe = Stichprobenmittel (Kern, boo_mean_sample) statt ML-mu; seit 1.7.1 `resid = "raw"`: rohe Residuen je
 Reihe (wie params `garch_resid`)."""
 function _fit_cross(returns, config, base, drift = "model", resid = "normalized")
     R = _mat(returns)
@@ -691,7 +699,11 @@ function _fit_cross(returns, config, base, drift = "model", resid = "normalized"
     for j in others
         e = ratio ? SimLev.SLib.ret_paar(R[:, j], R[:, base], 0) : R[:, j] .- 1   # Verhältnis im Kern
         f = _fit_garch11(e; gjr = false, quiet = true, raw = resid == "raw")
-        drift == "sample" && (f["mu"] = _rv(56, Float64.(e), [6], 1)[1])
+        if drift == "sample"
+            x_mu = Vector{Float64}(Float64.(e)); o_mu = Vector{Float64}(undef, 1)
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_mean_sample(x_mu, length(x_mu), o_mu, length(o_mu)))
+            f["mu"] = o_mu[1]
+        end
         _message(_sp("  Kopplung %s (%s): mu=%.2e, omega=%.2e, alpha=%.4f, beta=%.4f [%s]",
                      inames[j], config["cross"], f["mu"], f["omega"], f["alpha"], f["beta"], f["method"]))
         push!(fits, f)
@@ -819,7 +831,11 @@ function _prepare_method_info(returns, config, method, params, cores = 1, day = 
         f = _fit_garch11(br .- 1; gjr = method == "gjr_garch", raw = gr == "raw")
         # seit 1.7.0: Drift wahlweise das Stichprobenmittel (params garch_drift = "sample"; Standard "model" = ML-mu)
         gd = p["garch_drift"]; gd = gd isa AbstractVector ? first(gd) : gd
-        gd == "sample" && (f["mu"] = _rv(56, Float64.(br .- 1), [6], 1)[1])
+        if gd == "sample"
+            x_mu = Vector{Float64}(Float64.(br .- 1)); o_mu = Vector{Float64}(undef, 1)
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_mean_sample(x_mu, length(x_mu), o_mu, length(o_mu)))
+            f["mu"] = o_mu[1]
+        end
         _message(_sp("%s(1,1) [%s]: mu=%.2e, omega=%.2e, alpha=%.4f, beta=%.4f, gamma=%.4f, Persistenz=%.4f",
                      uppercase(method), f["method"], f["mu"], f["omega"], f["alpha"], f["beta"], f["gamma"], f["persistence"]))
         # seit 1.7.1 eine Warnung aus den Merkern des Kerns (Persistenz ab 0,99 bzw. ab 1, Langfrist-Volatilität außerhalb
@@ -1079,10 +1095,12 @@ function _check_boot_params(method, p, n_obs, who = "bootstrap", n_days = nothin
 end
 
 """Seit 1.7.0 (R: `.reset_pruefen`): reset spiegelt um das Spaltenmittel; eine Bruttorendite >= 2 oder ein Spiegelbild
-<= 0 ist ein Fehler (Prüfung im Kern, research_vec op 56 Art 7)."""
+<= 0 ist ein Fehler (Prüfung im Kern, boo_reset_check)."""
 function _reset_pruefen(ex, config, who)
     R = _mat(ex["ret"])
-    r = _rv(56, vec(R), [7, size(R, 1), size(R, 2)], 3)
+    x_rc = Vector{Float64}(vec(R)); r = Vector{Float64}(undef, 3)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_reset_check(x_rc, length(x_rc), Float64(size(R, 1)), Float64(size(R, 2)),
+                                                           r, length(r)))
     if r[1] != 0
         i = Int(r[2]); j = Int(r[3])
         chk_stop("b2.reset_wert", who, SimLev.chk_fmt(R[i, j]), Int(ex["src_rows"][i]), _cfg_list(config, "index_names")[j],
@@ -1232,7 +1250,10 @@ function _boot_setup(data, config, method, n, params, ess, ess_grid, path_length
         push!(infos, info)
     end
     weights = design === nothing ? ones(n_paths) : design["weight"][combo_of_path]
-    weights = _rv(56, Float64.(weights), [0], length(weights))   # seit 1.7.0 im Kern (op 56 Art 0)
+    x_w = Vector{Float64}(Float64.(weights)); o_w = Vector{Float64}(undef, length(weights))
+    # seit 1.7.0 im Kern (boo_weights)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_weights(x_w, length(x_w), o_w, length(o_w)))
+    weights = o_w
     return RList("ex" => ex, "n_obs" => n_obs, "n_out" => n_out, "design" => design, "combos" => combos, "base_p" => base_p,
                  "cal" => kal === nothing ? nothing : kal.cal,
                  "infos" => infos, "combo_of_path" => combo_of_path, "n_paths" => n_paths, "weights" => weights,
@@ -1521,8 +1542,9 @@ function bootstrap(data, config, method_pos = nothing; method = "stationary", n 
         i -> _draw_path(setup, i, streams[i], config, method, max_tries), cores)
     ok = Bool[r.path !== nothing for r in res]
     tries = Float64[r.tries for r in res]
-    # seit 1.7.0 im Kern (research_vec op 56 Art 1): Versuche, Erfolge, ungültige, Anteil ungültiger Versuche, Prozent
-    ks = _rv(56, vcat(tries, Float64.(ok)), [1, length(ok)], 5)
+    # seit 1.7.0 im Kern (boo_tries): Versuche, Erfolge, ungültige, Anteil ungültiger Versuche, Prozent
+    x_ks = Vector{Float64}(vcat(tries, Float64.(ok))); ks = Vector{Float64}(undef, 5)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_tries(x_ks, length(x_ks), Float64(length(ok)), ks, length(ks)))
     st = ks[1]; nok = Int(ks[2])
     any(r -> r.hoch === true, res) && _warn(SimLev.chk_msg("b1.ms_pfad_hoch", "bootstrap"))
     if !any(ok)
@@ -1530,7 +1552,9 @@ function bootstrap(data, config, method_pos = nothing; method = "stationary", n 
         _stop(SimLev.chk_msg("m.bootstrap", Int(st), last === nothing ? "unbekannt" : last))
     end
     w = Float64.(setup["weights"][ok])
-    w = _rv(56, w, [0], length(w))   # Gewichte (op 56 Art 0)
+    x_w = Vector{Float64}(w); o_w = Vector{Float64}(undef, length(w))
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_weights(x_w, length(x_w), o_w, length(o_w)))   # Gewichte (boo_weights)
+    w = o_w
     progress && _message(_sp("Bootstrap '%s': %d Pfade x %d Tage in %.1f s (Knockout-Rate %.2f %%).",
                              method, nok, setup["n_out"], time() - t0, ks[5]))
     design = setup["design"]
@@ -1602,8 +1626,10 @@ function bootstrap_validate(result; min_rows = nothing, verbose = true)
     ok = Bool[valid(p) for p in P]
     if any(ok)
         ln = [p === nothing ? nothing : _nrow(p) for p in P]
-        # seit 1.7.0 im Kern (research_vec op 56 Art 2): häufigste Länge, bei Gleichstand die kleinste
-        best = _rv(56, Float64[v for (v, o) in zip(ln, ok) if o], [2], 1)[1]
+        # seit 1.7.0 im Kern (boo_mode_len): häufigste Länge, bei Gleichstand die kleinste
+        x_ml = Vector{Float64}(Float64[v for (v, o) in zip(ln, ok) if o]); o_ml = Vector{Float64}(undef, 1)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_mode_len(x_ml, length(x_ml), o_ml, length(o_ml)))
+        best = o_ml[1]
         ok = ok .& Bool[v !== nothing && v == best for v in ln]
         min_rows === nothing || (ok = ok .& Bool[v !== nothing && v >= min_rows for v in ln])
     end
@@ -1613,7 +1639,10 @@ function bootstrap_validate(result; min_rows = nothing, verbose = true)
     out["paths"] = P[ok]
     if _get(result, "weights") !== nothing
         w = _dvec(result["weights"])[ok]
-        out["weights"] = _rv(56, w, [0], length(w))   # seit 1.7.0 im Kern (op 56 Art 0)
+        x_w = Vector{Float64}(w); o_w = Vector{Float64}(undef, length(w))
+        # seit 1.7.0 im Kern (boo_weights)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_weights(x_w, length(x_w), o_w, length(o_w)))
+        out["weights"] = o_w
     end
     pv = _get(result, "param_values")
     pv === nothing || (out["param_values"] = collect(Any, pv)[ok])
@@ -1819,10 +1848,12 @@ function bootstrap_probability(study, conds...; thresholds = nothing, env = Main
         for (cn, ce) in cl
             v = _eval_condition(ce, d, env)
             w = _dvec(d["weight"])
-            # seit 1.7.0 im Kern (research_vec op 33): R's Index- und Recycling-Regeln von w[ok] * v[ok]
+            # seit 1.7.0 im Kern (boo_wprob, boo_wprob_paired): R's Index- und Recycling-Regeln von w[ok] * v[ok]
             vd = Float64[z === missing ? NaN : (z === true ? 1.0 : 0.0) for z in v]
             # seit 1.7.0 mit Wilson-Intervall 95 % (intervall 1): lower, upper
-            r = _rv(33, vcat(vd, w), [0, length(vd), length(w), 0, 1], 8)
+            x_wp = Vector{Float64}(vcat(vd, w)); r = Vector{Float64}(undef, 8)
+            SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_wprob(x_wp, length(x_wp), Float64(length(vd)),
+                                                             Float64(length(w)), 0.0, 1.0, r, length(r)))
             r[6] != 0 && _warn(_R_LAENGE)
             r[5] != 0 && _warn("NaNs produced")
             push!(s_out, s); push!(c_out, string(cn)); push!(p_out, r[1])

@@ -58,6 +58,7 @@
  */
 #define SLC_NEED_GAMMA_TABLES
 #include "slc_gkx_internal.h"
+#include "slc_gsp_special.h"
 #include "slk_gnu_la.h"
 #include "slc_constants.h"
 

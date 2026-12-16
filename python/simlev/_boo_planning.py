@@ -22,7 +22,6 @@ from . import _gzu_lib as _sl_gzu
 from ._r.rnum import r_sum
 from ._gnu_util import _ext
 from . import _ext as _cx
-from ._ind_signals import _tsp_rv   # seit 1.7.0: übrige Rechnungen im Kern (research_vec op 62)
 from ._ipr_pruefen import chk_df, chk_int1, chk_max, chk_name1, chk_nofactor, chk_num1, chk_range_text, chk_stop
 from ._ipr_pruefen import SL_MAX_JAHRE, SL_MAX_N, chk_jahre  # seit 1.6.4
 
@@ -216,10 +215,14 @@ def bootstrap_pooled(datasets, columns, *, weights=None, inflation=None, frequen
             g = np.ascontiguousarray(Gall[:, ci[k]])
             _cx.slc_ret_target(g, float(t), float(ppy), lens, cwv)
             Gall[:, ci[k]] = g
-    # seit 1.7.0 im Kern (research_vec op 62 Art 4): L (Standard 10 ppy), Pfadlänge, Ländergewichte / Summe
+    # seit 1.7.0 im Kern (boo_pooled_setup): L (Standard 10 ppy), Pfadlänge, Ländergewichte / Summe
     nc = len(G)
-    lp = _tsp_rv(4, [] if country_weights is None else np.asarray(country_weights, dtype=np.float64).ravel(),
-                 [nc, years, ppy, math.nan if periods is None else periods, math.nan if L is None else L], nc + 2)
+    lp = np.empty(int(nc + 2))
+    _cx.boo_pooled_setup(np.ascontiguousarray(np.asarray([] if country_weights is None else
+                                                         np.asarray(country_weights, dtype=np.float64).ravel(),
+                                                         dtype=np.float64).ravel()),
+                         float(nc), float(years), float(ppy), float(math.nan if periods is None else periods),
+                         float(math.nan if L is None else L), lp)
     L = float(lp[0])
     nper = int(lp[1])
     cw = np.array(lp[2:])

@@ -60,6 +60,7 @@
  *             Plausibilität).
  */
 #include "slc_gkx_internal.h"
+#include "slc_gla_linalg.h"
 #include "slk_gnu_la.h"
 #include "slc_constants.h"
 

@@ -57,6 +57,7 @@
  *             n > 49 weniger Knoten).
  */
 #include "slc_gkx_internal.h"
+#include "slc_gla_linalg.h"
 #include "slk_gnu_la.h"
 
 #include <stdlib.h>

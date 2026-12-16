@@ -17,7 +17,7 @@ from ._kon_util import _kal_add_months
 
 __all__ = [
     "_bc_loss", "_BC_LOSS", "_bc_metric_table", "_bc_rprob", "_bc_errors", "_bc_objective", "_add_months",
-    "backcast_err", "backcast_loss", "backcast_metric_table", "_P39_1", "_num39_1", "_pow1m1"
+    "backcast_err", "backcast_loss", "backcast_metric_table", "_pow1m1"
 ]
 
 
@@ -111,15 +111,8 @@ def backcast_metric_table(err):
     return _ext.slc_backcast_metric_table(np.ascontiguousarray(e.ravel(order="F")), n, G)
 
 
-_P39_1 = np.array([1.0, 1.0, 1.0, 0.0])
-
-
-def _num39_1(par, a, b):
-    """Einzelwert (dieselbe Rechnung wie _num39, weniger Aufwand je Aufruf)."""
-    out = np.empty(1)
-    _cext.research_vec(39, np.array([a, b], dtype=np.float64), par, out)
-    return float(out[0])
-
-
 def _pow1m1(x, e):
-    return _num39_1(_P39_1, x, e)
+    """Einzelwert ``(1 + x)^e - 1`` im Kern (gnu_pow1m)."""
+    out = np.empty(1)
+    _cext.gnu_pow1m(np.array([x, e], dtype=np.float64), 1.0, 1.0, 0.0, out)
+    return float(out[0])

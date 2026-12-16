@@ -14,8 +14,6 @@
 #
 # Diese Datei enthaelt:
 #   .sl_next_seed()
-#   .bcs_rv()
-#   .research_vec()
 
 
 .sl_state <- new.env(parent = emptyenv())
@@ -27,14 +25,3 @@
   .sl_state$rng <- res[[2L]]
   res[[1L]]
 }
-
-# Rechnungen von backcast und scenarios und der Bindungshuellen im Kern (seit 1.7.0, research_vec op 63; Arten in
-# core/slk_iba_verteiler.h bei research_vec)
-.bcs_rv <- function(art, x, par = numeric(0), nout = length(x)) .research_vec(63L, x, c(art, par), nout)
-
-# Hilfskerne seit 1.6.5 (core/slk_iba_verteiler.h, research_vec; Python _signals_core.research_vec, Julia
-# SignalsCore.research_vec): 1 erwartetes Maximum von N Standardnormalen, 2 sum(1 / (1:n)) wie R, 3 Risikozustand der
-# Zielvolatilitaet, 4 expandierender Median, 5 Drawdown-Polster; seit 1.7.0 die Statistik-Helfer (ops 11-22, 39; Liste
-# im Kern). Warnungen der Verteilungsbausteine gibt die Huelle wie bei .sl_pt aus.
-.research_vec <- function(op, x, par, nout)
-  .Call(C_research_vec, as.integer(op), as.numeric(x), as.numeric(par), as.numeric(nout))

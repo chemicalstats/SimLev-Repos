@@ -8,7 +8,9 @@
 
 "R's `which.min` wie [`_which_max`](@ref)."
 function _which_min(v)
-    k = Int(_da_rv(8, Float64[Float64(v[i]) for i in eachindex(v)], [0], 1)[1])
+    x_v = Float64[Float64(v[i]) for i in eachindex(v)]; o = Vector{Float64}(undef, 1)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_por_which_minmax(x_v, length(x_v), 0.0, o, length(o)))
+    k = Int(o[1])
     k == 0 ? nothing : k
 end
 

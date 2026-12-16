@@ -234,10 +234,10 @@
 bootstrap_study_metrics <- function(res) {
   if (!inherits(res, "SimLevResult")) chk_stop("klasse", "bootstrap_study_metrics", "res", "simulation()")   # seit 1.6.4
   s <- res$statistics
-  # seit 1.7.0 im Kern (research_vec op 56 Art 3): Quantile der Drawdowns, Kaeufe plus Verkaeufe
+  # seit 1.7.0 im Kern (stu_study_dq): Quantile der Drawdowns, Kaeufe plus Verkaeufe
   dd <- as.double(res$drawdowns); b <- as.double(unlist(res$buys, use.names = FALSE))
   sl <- as.double(unlist(res$sells, use.names = FALSE))
-  dq <- .research_vec(56L, c(dd, b, sl), c(3, length(dd), length(b), length(sl)), 4L)
+  dq <- .Call(C_stu_study_dq, c(dd, b, sl), length(dd), length(b), length(sl), 4L)
   if (dq[4L] != 0) stats::quantile(res$drawdowns, c(0.5, 0.9), names = FALSE)   # NA/NaN: Fehler von quantile wie bisher
   c(cagr = res$cagr, ttwror = res$ttwror, final_value = utils::tail(res$worth, 1),
     max_drawdown = s$max_drawdown, avg_drawdown = s$average_drawdown, dd_q50 = dq[1], dd_q90 = dq[2],
@@ -567,9 +567,9 @@ bootstrap_study <- function(data, config, method = "stationary", n = 1000, strat
   # bisher die Niveau-Variante (Attribut aux_level), da Originalwerte an Blockgrenzen springen
   rate_aux <- intersect(keep_aux, names(which((config$aux_type %||% character(0))[config$aux_type_set %||% character(0)] == "rate")))
   day_sim <- as.double(dates[sim_rows])
-  aux_level_of <- function(P, a) {   # Rate seit 1.7.0 im Kern (research_vec op 56 Art 4)
+  aux_level_of <- function(P, a) {   # Rate seit 1.7.0 im Kern (stu_rate_level)
     if (a %in% rate_aux)
-      return(.research_vec(56L, c(as.double(P[sim_rows[-1], a]), day_sim), c(4, length(day_sim) - 1L), length(day_sim)))
+      return(.Call(C_stu_rate_level, c(as.double(P[sim_rows[-1], a]), day_sim), length(day_sim) - 1L, length(day_sim)))
     if (isTRUE(config$aux_type[[a]] == "level")) P[sim_rows, a] else attr(P, "aux_level")[sim_rows, a]
   }
 
@@ -819,10 +819,11 @@ summary.SimLevBootstrapStudy <- function(object, metrics = c("cagr", "ttwror", "
       mm <- merge(d, b, by = "path", suffixes = c("", ".bench"))
       do.call(rbind, lapply(seq_along(metrics), function(k) {
         m <- metrics[k]
-        # seit 1.7.0 im Kern (research_vec op 33, art 1): Differenz, Anteil besser, Standardfehler, Quantile der Differenz
+        # seit 1.7.0 im Kern (boo_wprob_paired): Differenz, Anteil besser, Standardfehler, Quantile der Differenz
         # seit 1.7.0 mit Wilson-Intervall (intervall 1) und Richtung 2 (neutral: Anteil der Pfade mit groesserem Wert)
-        r <- .research_vec(33L, c(as.double(mm[[m]]), as.double(mm[[paste0(m, ".bench")]]), as.double(mm$weight)),
-                           c(1, nrow(mm), nrow(mm), richt[k], 1), 12L)
+        r <- .Call(C_boo_wprob_paired,
+                   c(as.double(mm[[m]]), as.double(mm[[paste0(m, ".bench")]]), as.double(mm$weight)),
+                   nrow(mm), nrow(mm), richt[k], 1, 12L)
         .wq_meldung(r[10L])
         if (r[5L] != 0) warning(simpleWarning("NaNs produced", quote(sqrt(p * (1 - p)/(sum(w[ok])^2/sum(w[ok]^2))))))
         data.frame(strategy = s, metric = m, direction = c("higher", "lower", "neutral")[richt[k] + 1L],

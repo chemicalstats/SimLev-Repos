@@ -525,7 +525,7 @@ function _e5_risk_check(fn, data, weights, safe, window, ppy)
     return safe, window, ppy
 end
 
-"`.risk_vol`: Risiko je Zeile mit den Gewichten der Zeile (seit 1.6.5; Kern op 3)."
+"`.risk_vol`: Risiko je Zeile mit den Gewichten der Zeile (seit 1.6.5; Kern slc_tak_tac.cpp)."
 function _risk_vol(data, weights, safe, window, ppy; measure = 0, q = 2.0, alpha = 0.05, est = 0, lam = 0.94)
     d = _to_date(_col(data, "date"), "data\$date")
     n = length(d)
@@ -552,7 +552,7 @@ function _risk_vol(data, weights, safe, window, ppy; measure = 0, q = 2.0, alpha
     rs, pr, mv, ppy_k, vol, vm, code = SimLev.SLib.tac_risk_vol(Vector{Float64}[Vector{Float64}(_num(_col(data, a))) for a in risky],
         Matrix{Float64}(Wr), tg, Int(window), mode, mode == 0 ? Float64(ppy) : NaN, Int(measure),
         Float64(q), Float64(alpha), Int(est), Float64(lam); handel = Cint[h ? 1 : 0 for h in hd])
-    code == 1 && error("SimLev: C-Hülle der geteilten Kerne (Code 5): research_vec: Abmessungen passen nicht (op 3)")   # wie bis 1.6.6
+    code == 1 && error("SimLev: C-Hülle der geteilten Kerne (Code 5): tac_risk_vol: Abmessungen passen nicht")
     ppy = mode == 0 ? Float64(ppy) : ppy_k
     move = mv .== 1
     (d = d, n = n, risky = risky, Wr = Wr, rs = rs, move = move, ppy = ppy, pr = pr, vol_move = vm, vol = vol)
@@ -988,7 +988,10 @@ println(tactical_blend(kern, satellit; shares = [0.7, 0.3]))
 function tactical_blend(ws...; shares = nothing)
     ws = collect(ws)
     (isempty(ws) || !all(_isweights, ws)) && chk_stop("b2b.m_tactical_blend")
-    shares === nothing && (shares = _tsp_rv(3, Float64[], Float64[length(ws)], length(ws)))   # seit 1.7.0 im Kern: gleiche Anteile
+    if shares === nothing                                     # seit 1.7.0 im Kern: gleiche Anteile
+        shares = Vector{Float64}(undef, length(ws))
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_tak_equal_shares(Float64(length(ws)), shares, length(shares)))
+    end
     sv = shares isa Union{AbstractVector,Tuple} ? collect(Any, shares) : Any[shares]
     num = !(shares isa SimLev.RFmt.RFactor) && all(v -> v isa Real && !(v isa Bool), sv)
     sh = num ? Float64[Float64(v) for v in sv] : Float64[]

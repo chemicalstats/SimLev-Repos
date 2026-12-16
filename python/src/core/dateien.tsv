@@ -1,21 +1,36 @@
 datei	bereich	schicht	bauart	rolle	ziel_r	ziel_py	ziel_jl	eingebunden_von	platz	zustand
 core/README.md		K	werkzeug							
 core/cabi_abh.cpp	ABH	K	bindung				1			
+core/cabi_aus.cpp	AUS	K	bindung				1			
+core/cabi_boo_research.cpp	BOO	K	bindung				1			
+core/cabi_dsh.cpp	DSH	K	bindung				1			
 core/cabi_ent.cpp	ENT	K	bindung				1			
+core/cabi_ent_research.cpp	ENT	K	bindung				1			
 core/cabi_gfe.cpp	GFE	K	bindung				1			
 core/cabi_gka.cpp	GKA	K	bindung				1			
+core/cabi_gla.cpp	GLA	K	bindung				1			
+core/cabi_gmo.cpp	GMO	K	bindung				1			
+core/cabi_gnu.cpp	GNU	K	bindung				1			
 core/cabi_gzu.cpp	GZU	K	bindung				1			
-core/cabi_iba.cpp	IBA	K	bindung				1			
+core/cabi_iau.cpp	IAU	K	bindung				1			
 core/cabi_iho.cpp	IHO	K	bindung				1			
 core/cabi_iho.h	IHO	K	bindung				1			
 core/cabi_ind.cpp	IND	K	bindung				1			
+core/cabi_kon.cpp	KON	K	bindung				1			
 core/cabi_pla.cpp	PLA	K	bindung				1			
+core/cabi_pla_research.cpp	PLA	K	bindung				1			
 core/cabi_por.cpp	POR	K	bindung				1			
+core/cabi_por_research.cpp	POR	K	bindung				1			
 core/cabi_reg.cpp	REG	K	bindung				1			
 core/cabi_sim.cpp	SIM	K	bindung				1			
 core/cabi_sim.h	SIM	K	bindung				1			
 core/cabi_sim_eingang.cpp	SIM	K	bindung				1			
+core/cabi_sim_research.cpp	SIM	K	bindung				1			
+core/cabi_stu.cpp	STU	K	bindung				1			
+core/cabi_sze.cpp	SZE	K	bindung				1			
+core/cabi_tak.cpp	TAK	K	bindung				1			
 core/cabi_ueb.cpp	UEB	K	bindung				1			
+core/cabi_ueb_research.cpp	UEB	K	bindung				1			
 core/dateien.tsv		K	werkzeug			1	1			
 core/gen_constants.py		K	werkzeug							
 core/gen_indikatoren.py		K	werkzeug							
@@ -23,7 +38,7 @@ core/gen_meldungen.py		K	werkzeug
 core/indicator_ids.h	IND	K	erzeugt	erzeugt	1	1	1			
 core/indikatoren.tsv		K	werkzeug							
 core/meldungen.tsv		K	werkzeug							
-core/slc.h	GKX	K	bib		1	1	1			
+core/slc.h	IBA	K	bib		1	1	1			
 core/slc_abh_cop.cpp	ABH	K	bib		1	1	1		24	
 core/slc_abh_cop.h	ABH	K	bib		1	1	1			
 core/slc_abh_dcc.cpp	ABH	K	bib		1	1	1		27	
@@ -48,6 +63,7 @@ core/slc_gel_elem.h	GEL	K	bib		1	1	1
 core/slc_gel_rbase.cpp	GEL	K	bib		1	1	1		70	
 core/slc_gel_rbase.h	GEL	K	bib		1	1	1			
 core/slc_gfe_boot.cpp	GFE	K	bib		1	1	1		22	
+core/slc_gfe_boot.h	GFE	K	bib		1	1	1			
 core/slc_gfe_msgarch.cpp	GFE	K	bib		1	1	1		56	
 core/slc_gfm_rbase_fmt.cpp	GFM	K	bib			1	1			
 core/slc_gka_kal.cpp	GKA	K	bib		1	1	1		30	
@@ -58,6 +74,7 @@ core/slc_gka_rbase.cpp	GKA	K	bib		1	1	1		71
 core/slc_gka_rbase.h	GKA	K	bib		1	1	1			
 core/slc_gka_rbase_date.cpp	GKA	K	bib			1	1			
 core/slc_gkx_ctx.cpp	GKX	K	bib		1	1	1		26	
+core/slc_gkx_ctx.h	GKX	K	bib		1	1	1			
 core/slc_gkx_internal.h	GKX	K	bib		1	1	1			
 core/slc_gla_linalg.cpp	GLA	K	bib		1	1	1		52	
 core/slc_gla_linalg.h	GLA	K	bib		1	1	1			
@@ -95,7 +112,9 @@ core/slc_gre_ret.cpp	GRE	K	bib		1	1	1		47
 core/slc_gre_ret.h	GRE	K	bib		1	1	1			
 core/slc_gsp_normal.cpp	GSP	K	bib		1	1	1		57	
 core/slc_gsp_special.cpp	GSP	K	bib		1	1	1		83	
+core/slc_gsp_special.h	GSP	K	bib		1	1	1			
 core/slc_gzu_rng.cpp	GZU	K	bib		1	1	1		80	
+core/slc_gzu_rng.h	GZU	K	bib		1	1	1			
 core/slc_gzu_sample.cpp	GZU	K	bib		1	1	1		81	
 core/slc_idx_idx.cpp	IDX	K	bib		1	1	1		33	
 core/slc_idx_idx.h	IDX	K	bib		1	1	1			
@@ -142,9 +161,11 @@ core/slk_gfe_research.h	GFE	K	kopf		1	1	1
 core/slk_gka_handel.h	GKA	K	kopf		1	1	1			
 core/slk_gkx_na.h	GKX	K	kopf		1	1	1			
 core/slk_gla_norm.h	GLA	K	kopf		1	1	1			
+core/slk_gla_research.h	GLA	K	kopf		1	1	1			
+core/slk_gmo_research.h	GMO	K	kopf		1	1	1			
 core/slk_gnu_la.h	GNU	K	kopf		1	1	1			
 core/slk_gnu_research.h	GNU	K	kopf		1	1	1			
-core/slk_iba_verteiler.h		K	kopf		1	1	1			
+core/slk_iau_research.h	IAU	K	kopf		1	1	1			
 core/slk_iho_core.h	IHO	K	kopf		1	1	1			
 core/slk_ind_core.h	IND	K	kopf		1	1	1			
 core/slk_ind_ehlers.h	IND	K	kopf		1	1	1			
@@ -169,283 +190,294 @@ core/slk_sim_prepare.h	SIM	K	kopf		1	1	1
 core/slk_sim_research.h	SIM	K	kopf		1	1	1			
 core/slk_sim_tariff.h	SIM	K	kopf		1	1	1			
 core/slk_sim_wrapper.h	SIM	K	kopf		1	1	1			
+core/slk_stu_research.h	STU	K	kopf		1	1	1			
 core/slk_sze_research.h	SZE	K	kopf		1	1	1			
+core/slk_tak_research.h	TAK	K	kopf		1	1	1			
 core/slk_ueb_research.h	UEB	K	kopf		1	1	1			
 core/sync.py		K	werkzeug							
 julia/src/SimLev.jl		H	huelle							
-julia/src/abh_dependence.jl	ABH	H	huelle					julia/src/dependence.jl	201	
-julia/src/abh_dependence_core.jl	ABH	H	huelle					julia/src/dependence_core.jl	193	
-julia/src/abh_scenarios.jl	ABH	H	huelle					julia/src/scenarios.jl	213	
+julia/src/abh_dependence.jl	ABH	H	huelle					julia/src/dependence.jl	210	
+julia/src/abh_dependence_core.jl	ABH	H	huelle					julia/src/dependence_core.jl	202	
+julia/src/abh_scenarios.jl	ABH	H	huelle					julia/src/scenarios.jl	222	
 julia/src/abh_slib.jl	ABH	H	huelle					julia/src/slib.jl	4	
 julia/src/abh_slib_cop.jl	ABH	H	huelle					julia/src/slib.jl	24	
 julia/src/abh_slib_dep.jl	ABH	H	huelle					julia/src/slib.jl	40	
-julia/src/abh_vine.jl	ABH	H	huelle					julia/src/SimLev.jl	215	
-julia/src/analysis_tests.jl	IBA	H	huelle					julia/src/SimLev.jl	245	
-julia/src/aus_analysis_tests.jl	AUS	H	huelle					julia/src/analysis_tests.jl	250	
-julia/src/aus_deep_analysis.jl	AUS	H	huelle					julia/src/deep_analysis.jl	231	
-julia/src/aus_result.jl	AUS	H	huelle					julia/src/SimLev.jl	121	
+julia/src/abh_vine.jl	ABH	H	huelle					julia/src/SimLev.jl	224	
+julia/src/analysis_tests.jl	IBA	H	huelle					julia/src/SimLev.jl	254	
+julia/src/aus_analysis_tests.jl	AUS	H	huelle					julia/src/analysis_tests.jl	259	
+julia/src/aus_deep_analysis.jl	AUS	H	huelle					julia/src/deep_analysis.jl	240	
+julia/src/aus_result.jl	AUS	H	huelle					julia/src/SimLev.jl	131	
 julia/src/aus_slib_da.jl	AUS	H	huelle					julia/src/slib.jl	34	
-julia/src/aus_withdrawal.jl	AUS	H	huelle					julia/src/withdrawal.jl	189	
+julia/src/aus_withdrawal.jl	AUS	H	huelle					julia/src/withdrawal.jl	198	
 julia/src/b_abh.jl	ABH	B	bindung					julia/src/slib.jl	46	
-julia/src/b_ent.jl	ENT	B	bindung					julia/src/slib.jl	47	
-julia/src/b_gfe.jl	GFE	B	bindung					julia/src/slib.jl	48	
-julia/src/b_gka.jl	GKA	B	bindung					julia/src/slib.jl	49	
-julia/src/b_gkx.jl	GKX	B	bindung					julia/src/slib.jl	50	
-julia/src/b_iba.jl	IBA	B	bindung					julia/src/slib.jl	51	
-julia/src/b_iho.jl	IHO	B	bindung					julia/src/slib.jl	52	
-julia/src/b_ind.jl	IND	B	bindung					julia/src/slib.jl	53	
-julia/src/b_pla.jl	PLA	B	bindung					julia/src/slib.jl	54	
-julia/src/b_por.jl	POR	B	bindung					julia/src/slib.jl	55	
-julia/src/b_reg.jl	REG	B	bindung					julia/src/slib.jl	56	
-julia/src/b_sim.jl	SIM	B	bindung					julia/src/slib.jl	57	
-julia/src/b_ueb.jl	UEB	B	bindung					julia/src/slib.jl	58	
-julia/src/backcast.jl	IBA	H	huelle					julia/src/SimLev.jl	150	
-julia/src/boo_bootstrap.jl	BOO	H	huelle					julia/src/bootstrap.jl	177	
-julia/src/boo_ms_garch.jl	BOO	H	huelle					julia/src/SimLev.jl	208	
-julia/src/boo_planning.jl	BOO	H	huelle					julia/src/planning.jl	242	
+julia/src/b_aus.jl	AUS	B	bindung					julia/src/slib.jl	47	
+julia/src/b_boo.jl	BOO	B	bindung					julia/src/slib.jl	48	
+julia/src/b_dsh.jl	DSH	B	bindung					julia/src/slib.jl	49	
+julia/src/b_ent.jl	ENT	B	bindung					julia/src/slib.jl	50	
+julia/src/b_gfe.jl	GFE	B	bindung					julia/src/slib.jl	51	
+julia/src/b_gka.jl	GKA	B	bindung					julia/src/slib.jl	52	
+julia/src/b_gkx.jl	GKX	B	bindung					julia/src/slib.jl	53	
+julia/src/b_gla.jl	GLA	B	bindung					julia/src/slib.jl	54	
+julia/src/b_gmo.jl	GMO	B	bindung					julia/src/slib.jl	55	
+julia/src/b_gnu.jl	GNU	B	bindung					julia/src/slib.jl	56	
+julia/src/b_iau.jl	IAU	B	bindung					julia/src/slib.jl	57	
+julia/src/b_iho.jl	IHO	B	bindung					julia/src/slib.jl	58	
+julia/src/b_ind.jl	IND	B	bindung					julia/src/slib.jl	59	
+julia/src/b_kon.jl	KON	B	bindung					julia/src/slib.jl	60	
+julia/src/b_pla.jl	PLA	B	bindung					julia/src/slib.jl	61	
+julia/src/b_por.jl	POR	B	bindung					julia/src/slib.jl	62	
+julia/src/b_reg.jl	REG	B	bindung					julia/src/slib.jl	63	
+julia/src/b_sim.jl	SIM	B	bindung					julia/src/slib.jl	64	
+julia/src/b_stu.jl	STU	B	bindung					julia/src/slib.jl	65	
+julia/src/b_sze.jl	SZE	B	bindung					julia/src/slib.jl	66	
+julia/src/b_tak.jl	TAK	B	bindung					julia/src/slib.jl	67	
+julia/src/b_ueb.jl	UEB	B	bindung					julia/src/slib.jl	68	
+julia/src/backcast.jl	IBA	H	huelle					julia/src/SimLev.jl	160	
+julia/src/boo_bootstrap.jl	BOO	H	huelle					julia/src/bootstrap.jl	186	
+julia/src/boo_ms_garch.jl	BOO	H	huelle					julia/src/SimLev.jl	217	
+julia/src/boo_planning.jl	BOO	H	huelle					julia/src/planning.jl	251	
 julia/src/boo_slib_bst.jl	BOO	H	huelle					julia/src/slib.jl	31	
 julia/src/boo_slib_models.jl	BOO	H	huelle					julia/src/slib.jl	19	
 julia/src/boo_slib_prep.jl	BOO	H	huelle					julia/src/slib.jl	23	
-julia/src/bootstrap.jl	IBA	H	huelle					julia/src/SimLev.jl	172	
-julia/src/core.jl		H	huelle					julia/src/SimLev.jl	118	
-julia/src/data_prep.jl	IBA	H	huelle					julia/src/SimLev.jl	138	
-julia/src/deep_analysis.jl	IBA	H	huelle					julia/src/SimLev.jl	229	
-julia/src/dependence.jl	IBA	H	huelle					julia/src/SimLev.jl	197	
-julia/src/dependence_core.jl	IBA	H	huelle					julia/src/SimLev.jl	192	
-julia/src/dsh_config.jl	DSH	H	huelle					julia/src/SimLev.jl	112	
-julia/src/dsh_dashboard.jl	DSH	H	huelle					julia/src/SimLev.jl	136	
-julia/src/dsh_svg.jl	DSH	H	huelle					julia/src/SimLev.jl	135	
-julia/src/ent_bootstrap.jl	ENT	H	huelle					julia/src/bootstrap.jl	176	
-julia/src/ent_sensitivity.jl	ENT	H	huelle					julia/src/sensitivity.jl	276	
+julia/src/bootstrap.jl	IBA	H	huelle					julia/src/SimLev.jl	181	
+julia/src/core.jl		H	huelle					julia/src/SimLev.jl	128	
+julia/src/data_prep.jl	IBA	H	huelle					julia/src/SimLev.jl	148	
+julia/src/deep_analysis.jl	IBA	H	huelle					julia/src/SimLev.jl	238	
+julia/src/dependence.jl	IBA	H	huelle					julia/src/SimLev.jl	206	
+julia/src/dependence_core.jl	IBA	H	huelle					julia/src/SimLev.jl	201	
+julia/src/dsh_config.jl	DSH	H	huelle					julia/src/SimLev.jl	122	
+julia/src/dsh_dashboard.jl	DSH	H	huelle					julia/src/SimLev.jl	146	
+julia/src/dsh_svg.jl	DSH	H	huelle					julia/src/SimLev.jl	145	
+julia/src/ent_bootstrap.jl	ENT	H	huelle					julia/src/bootstrap.jl	185	
+julia/src/ent_sensitivity.jl	ENT	H	huelle					julia/src/sensitivity.jl	285	
 julia/src/ent_slib_wd.jl	ENT	H	huelle					julia/src/slib.jl	37	
-julia/src/ent_util.jl	ENT	H	huelle					julia/src/SimLev.jl	102	
-julia/src/ent_withdrawal.jl	ENT	H	huelle					julia/src/withdrawal.jl	187	
-julia/src/ent_withdrawal_core.jl	ENT	H	huelle					julia/src/withdrawal_core.jl	181	
-julia/src/exports.jl	GZU	H	huelle					julia/src/SimLev.jl	281	
-julia/src/gel_bootstrap.jl	GEL	H	huelle					julia/src/bootstrap.jl	174	
-julia/src/gel_overfitting.jl	GEL	H	huelle					julia/src/overfitting.jl	254	
-julia/src/gel_param_search.jl	GEL	H	huelle					julia/src/param_search.jl	261	
-julia/src/gel_sensitivity.jl	GEL	H	huelle					julia/src/sensitivity.jl	270	
-julia/src/gel_withdrawal.jl	GEL	H	huelle					julia/src/withdrawal.jl	185	
-julia/src/gfe_cabi.jl	GFE	H	huelle					julia/src/SimLev.jl	71	
-julia/src/gfe_signals_core.jl	GFE	H	huelle					julia/src/signals_core.jl	157	
-julia/src/gka_indicators.jl	GKA	H	huelle					julia/src/indicators.jl	166	
+julia/src/ent_util.jl	ENT	H	huelle					julia/src/SimLev.jl	112	
+julia/src/ent_withdrawal.jl	ENT	H	huelle					julia/src/withdrawal.jl	196	
+julia/src/ent_withdrawal_core.jl	ENT	H	huelle					julia/src/withdrawal_core.jl	190	
+julia/src/exports.jl	GZU	H	huelle					julia/src/SimLev.jl	290	
+julia/src/gel_bootstrap.jl	GEL	H	huelle					julia/src/bootstrap.jl	183	
+julia/src/gel_overfitting.jl	GEL	H	huelle					julia/src/overfitting.jl	263	
+julia/src/gel_param_search.jl	GEL	H	huelle					julia/src/param_search.jl	270	
+julia/src/gel_sensitivity.jl	GEL	H	huelle					julia/src/sensitivity.jl	279	
+julia/src/gel_withdrawal.jl	GEL	H	huelle					julia/src/withdrawal.jl	194	
+julia/src/gfe_cabi.jl	GFE	H	huelle					julia/src/SimLev.jl	81	
+julia/src/gfe_signals_core.jl	GFE	H	huelle					julia/src/signals_core.jl	167	
+julia/src/gka_indicators.jl	GKA	H	huelle					julia/src/indicators.jl	175	
 julia/src/gka_slib_kal.jl	GKA	H	huelle					julia/src/slib.jl	25	
 julia/src/gka_slib_prep.jl	GKA	H	huelle					julia/src/slib.jl	21	
 julia/src/gkx_slib.jl	GKX	H	huelle					julia/src/slib.jl	5	
 julia/src/gla_slib_linalg.jl	GLA	H	huelle					julia/src/slib.jl	14	
-julia/src/gmo_ms_garch.jl	GMO	H	huelle					julia/src/boo_ms_garch.jl	209	
+julia/src/gmo_ms_garch.jl	GMO	H	huelle					julia/src/boo_ms_garch.jl	218	
 julia/src/gmo_slib.jl	GMO	H	huelle					julia/src/slib.jl	13	
 julia/src/gmo_slib_linalg.jl	GMO	H	huelle					julia/src/slib.jl	16	
 julia/src/gmo_slib_models.jl	GMO	H	huelle					julia/src/slib.jl	18	
-julia/src/gnu_analysis_tests.jl	GNU	H	huelle					julia/src/analysis_tests.jl	246	
-julia/src/gnu_backcast.jl	GNU	H	huelle					julia/src/backcast.jl	151	
-julia/src/gnu_bootstrap.jl	GNU	H	huelle					julia/src/bootstrap.jl	173	
-julia/src/gnu_data_prep.jl	GNU	H	huelle					julia/src/data_prep.jl	145	
-julia/src/gnu_dates.jl	GNU	H	huelle					julia/src/SimLev.jl	110	
-julia/src/gnu_deep_analysis.jl	GNU	H	huelle					julia/src/deep_analysis.jl	230	
-julia/src/gnu_dependence.jl	GNU	H	huelle					julia/src/dependence.jl	198	
-julia/src/gnu_indicators.jl	GNU	H	huelle					julia/src/indicators.jl	164	
-julia/src/gnu_overfitting.jl	GNU	H	huelle					julia/src/overfitting.jl	253	
-julia/src/gnu_param_search.jl	GNU	H	huelle					julia/src/param_search.jl	260	
-julia/src/gnu_planning.jl	GNU	H	huelle					julia/src/planning.jl	240	
-julia/src/gnu_scenarios.jl	GNU	H	huelle					julia/src/scenarios.jl	211	
-julia/src/gnu_sensitivity.jl	GNU	H	huelle					julia/src/sensitivity.jl	269	
-julia/src/gnu_signals_core.jl	GNU	H	huelle					julia/src/signals_core.jl	158	
-julia/src/gnu_sim_blocks.jl	GNU	H	huelle					julia/src/SimLev.jl	130	
+julia/src/gnu_analysis_tests.jl	GNU	H	huelle					julia/src/analysis_tests.jl	255	
+julia/src/gnu_backcast.jl	GNU	H	huelle					julia/src/backcast.jl	161	
+julia/src/gnu_bootstrap.jl	GNU	H	huelle					julia/src/bootstrap.jl	182	
+julia/src/gnu_data_prep.jl	GNU	H	huelle					julia/src/data_prep.jl	155	
+julia/src/gnu_dates.jl	GNU	H	huelle					julia/src/SimLev.jl	120	
+julia/src/gnu_deep_analysis.jl	GNU	H	huelle					julia/src/deep_analysis.jl	239	
+julia/src/gnu_dependence.jl	GNU	H	huelle					julia/src/dependence.jl	207	
+julia/src/gnu_indicators.jl	GNU	H	huelle					julia/src/indicators.jl	173	
+julia/src/gnu_overfitting.jl	GNU	H	huelle					julia/src/overfitting.jl	262	
+julia/src/gnu_param_search.jl	GNU	H	huelle					julia/src/param_search.jl	269	
+julia/src/gnu_planning.jl	GNU	H	huelle					julia/src/planning.jl	249	
+julia/src/gnu_scenarios.jl	GNU	H	huelle					julia/src/scenarios.jl	220	
+julia/src/gnu_sensitivity.jl	GNU	H	huelle					julia/src/sensitivity.jl	278	
+julia/src/gnu_sim_blocks.jl	GNU	H	huelle					julia/src/SimLev.jl	140	
 julia/src/gnu_slib.jl	GNU	H	huelle					julia/src/slib.jl	7	
-julia/src/gnu_tactical.jl	GNU	H	huelle					julia/src/tactical.jl	226	
-julia/src/gnu_util.jl	GNU	H	huelle					julia/src/SimLev.jl	75	
-julia/src/gnu_withdrawal.jl	GNU	H	huelle					julia/src/withdrawal.jl	184	
+julia/src/gnu_tactical.jl	GNU	H	huelle					julia/src/tactical.jl	235	
+julia/src/gnu_util.jl	GNU	H	huelle					julia/src/SimLev.jl	85	
+julia/src/gnu_withdrawal.jl	GNU	H	huelle					julia/src/withdrawal.jl	193	
 julia/src/gop_slib_opt.jl	GOP	H	huelle					julia/src/slib.jl	17	
 julia/src/gpa_slib.jl	GPA	H	huelle					julia/src/slib.jl	12	
 julia/src/gre_slib_ret.jl	GRE	H	huelle					julia/src/slib.jl	43	
-julia/src/grx_bootstrap.jl	GRX	H	huelle					julia/src/bootstrap.jl	175	
-julia/src/grx_dates.jl	GRX	H	huelle					julia/src/SimLev.jl	107	
-julia/src/grx_deep_analysis.jl	GRX	H	huelle					julia/src/deep_analysis.jl	232	
-julia/src/grx_dependence.jl	GRX	H	huelle					julia/src/dependence.jl	203	
-julia/src/grx_param_search.jl	GRX	H	huelle					julia/src/param_search.jl	262	
-julia/src/grx_withdrawal.jl	GRX	H	huelle					julia/src/withdrawal.jl	186	
+julia/src/grx_bootstrap.jl	GRX	H	huelle					julia/src/bootstrap.jl	184	
+julia/src/grx_dates.jl	GRX	H	huelle					julia/src/SimLev.jl	117	
+julia/src/grx_deep_analysis.jl	GRX	H	huelle					julia/src/deep_analysis.jl	241	
+julia/src/grx_dependence.jl	GRX	H	huelle					julia/src/dependence.jl	212	
+julia/src/grx_param_search.jl	GRX	H	huelle					julia/src/param_search.jl	271	
+julia/src/grx_withdrawal.jl	GRX	H	huelle					julia/src/withdrawal.jl	195	
 julia/src/gzu_slib.jl	GZU	H	huelle					julia/src/slib.jl	6	
-julia/src/iau_dashboard.jl	IAU	H	huelle					julia/src/SimLev.jl	137	
-julia/src/iau_dates.jl	IAU	H	huelle					julia/src/SimLev.jl	108	
-julia/src/iau_svg.jl	IAU	H	huelle					julia/src/SimLev.jl	134	
-julia/src/idx_backcast.jl	IDX	H	huelle					julia/src/backcast.jl	153	
-julia/src/idx_bonds.jl	IDX	H	huelle					julia/src/SimLev.jl	155	
-julia/src/idx_data_prep.jl	IDX	H	huelle					julia/src/data_prep.jl	144	
+julia/src/iau_dashboard.jl	IAU	H	huelle					julia/src/SimLev.jl	147	
+julia/src/iau_dates.jl	IAU	H	huelle					julia/src/SimLev.jl	118	
+julia/src/iau_svg.jl	IAU	H	huelle					julia/src/SimLev.jl	144	
+julia/src/idx_backcast.jl	IDX	H	huelle					julia/src/backcast.jl	163	
+julia/src/idx_bonds.jl	IDX	H	huelle					julia/src/SimLev.jl	165	
+julia/src/idx_data_prep.jl	IDX	H	huelle					julia/src/data_prep.jl	154	
 julia/src/idx_slib_idx.jl	IDX	H	huelle					julia/src/slib.jl	28	
 julia/src/ils_slib.jl	ILS	H	huelle					julia/src/slib.jl	9	
-julia/src/ind_analysis_tests.jl	IND	H	huelle					julia/src/analysis_tests.jl	248	
-julia/src/ind_data_prep.jl	IND	H	huelle					julia/src/data_prep.jl	146	
-julia/src/ind_deep_analysis.jl	IND	H	huelle					julia/src/deep_analysis.jl	234	
-julia/src/ind_indicators.jl	IND	H	huelle					julia/src/indicators.jl	165	
-julia/src/ind_indicators_ehlers.jl	IND	H	huelle					julia/src/indicators.jl	169	
-julia/src/ind_indicators_persistence.jl	IND	H	huelle					julia/src/indicators.jl	170	
-julia/src/ind_signals.jl	IND	H	huelle					julia/src/SimLev.jl	160	
+julia/src/ind_analysis_tests.jl	IND	H	huelle					julia/src/analysis_tests.jl	257	
+julia/src/ind_data_prep.jl	IND	H	huelle					julia/src/data_prep.jl	156	
+julia/src/ind_deep_analysis.jl	IND	H	huelle					julia/src/deep_analysis.jl	243	
+julia/src/ind_indicators.jl	IND	H	huelle					julia/src/indicators.jl	174	
+julia/src/ind_indicators_ehlers.jl	IND	H	huelle					julia/src/indicators.jl	178	
+julia/src/ind_indicators_persistence.jl	IND	H	huelle					julia/src/indicators.jl	179	
+julia/src/ind_signals.jl	IND	H	huelle					julia/src/SimLev.jl	169	
 julia/src/ind_slib_ana.jl	IND	H	huelle					julia/src/slib.jl	38	
 julia/src/ind_slib_prep.jl	IND	H	huelle					julia/src/slib.jl	22	
 julia/src/ind_slib_sig.jl	IND	H	huelle					julia/src/slib.jl	27	
-julia/src/ind_tactical.jl	IND	H	huelle					julia/src/tactical.jl	224	
-julia/src/indicators.jl	IBA	H	huelle					julia/src/SimLev.jl	162	
-julia/src/indicators_spec.jl	IND	H	erzeugt	erzeugt				julia/src/indicators.jl	163	
-julia/src/ipr_data.jl	IPR	H	huelle					julia/src/SimLev.jl	117	
-julia/src/ipr_pruefen.jl	IPR	H	huelle					julia/src/SimLev.jl	106	
-julia/src/ipr_result.jl	IPR	H	huelle					julia/src/SimLev.jl	120	
-julia/src/irn_sensitivity.jl	IRN	H	huelle					julia/src/sensitivity.jl	274	
-julia/src/kon_backcast.jl	KON	H	huelle					julia/src/backcast.jl	152	
-julia/src/kon_data_prep.jl	KON	H	huelle					julia/src/data_prep.jl	139	
-julia/src/kon_dependence.jl	KON	H	huelle					julia/src/dependence.jl	200	
-julia/src/kon_indicators.jl	KON	H	huelle					julia/src/indicators.jl	168	
-julia/src/kon_overfitting.jl	KON	H	huelle					julia/src/overfitting.jl	257	
-julia/src/kon_planning.jl	KON	H	huelle					julia/src/planning.jl	241	
-julia/src/kon_sensitivity.jl	KON	H	huelle					julia/src/sensitivity.jl	271	
+julia/src/ind_tactical.jl	IND	H	huelle					julia/src/tactical.jl	233	
+julia/src/indicators.jl	IBA	H	huelle					julia/src/SimLev.jl	171	
+julia/src/indicators_spec.jl	IND	H	erzeugt	erzeugt				julia/src/indicators.jl	172	
+julia/src/ipr_data.jl	IPR	H	huelle					julia/src/SimLev.jl	127	
+julia/src/ipr_pruefen.jl	IPR	H	huelle					julia/src/SimLev.jl	116	
+julia/src/ipr_result.jl	IPR	H	huelle					julia/src/SimLev.jl	130	
+julia/src/irn_sensitivity.jl	IRN	H	huelle					julia/src/sensitivity.jl	283	
+julia/src/kon_backcast.jl	KON	H	huelle					julia/src/backcast.jl	162	
+julia/src/kon_data_prep.jl	KON	H	huelle					julia/src/data_prep.jl	149	
+julia/src/kon_dependence.jl	KON	H	huelle					julia/src/dependence.jl	209	
+julia/src/kon_indicators.jl	KON	H	huelle					julia/src/indicators.jl	177	
+julia/src/kon_overfitting.jl	KON	H	huelle					julia/src/overfitting.jl	266	
+julia/src/kon_planning.jl	KON	H	huelle					julia/src/planning.jl	250	
+julia/src/kon_sensitivity.jl	KON	H	huelle					julia/src/sensitivity.jl	280	
 julia/src/kon_slib_chk.jl	KON	H	huelle					julia/src/slib.jl	36	
 julia/src/kon_slib_idx.jl	KON	H	huelle					julia/src/slib.jl	29	
 julia/src/kon_slib_kal.jl	KON	H	huelle					julia/src/slib.jl	26	
 julia/src/kon_slib_models.jl	KON	H	huelle					julia/src/slib.jl	20	
-julia/src/kon_withdrawal.jl	KON	H	huelle					julia/src/withdrawal.jl	188	
-julia/src/meldungen.jl	IPR	H	erzeugt	erzeugt				julia/src/SimLev.jl	89	
-julia/src/optimize_core.jl	IBA	H	huelle					julia/src/SimLev.jl	217	
-julia/src/overfitting.jl	IBA	H	huelle					julia/src/SimLev.jl	252	
-julia/src/param_search.jl	IBA	H	huelle					julia/src/SimLev.jl	259	
-julia/src/pla_deep_analysis.jl	PLA	H	huelle					julia/src/deep_analysis.jl	233	
-julia/src/pla_dependence_core.jl	PLA	H	huelle					julia/src/dependence_core.jl	194	
-julia/src/pla_param_search.jl	PLA	H	huelle					julia/src/param_search.jl	266	
-julia/src/pla_planning.jl	PLA	H	huelle					julia/src/planning.jl	244	
-julia/src/pla_sensitivity.jl	PLA	H	huelle					julia/src/sensitivity.jl	275	
-julia/src/pla_sim_blocks.jl	PLA	H	huelle					julia/src/SimLev.jl	128	
-julia/src/planning.jl	IBA	H	huelle					julia/src/SimLev.jl	239	
-julia/src/por_data_prep.jl	POR	H	huelle					julia/src/data_prep.jl	148	
-julia/src/por_dependence.jl	POR	H	huelle					julia/src/dependence.jl	204	
-julia/src/por_indicators.jl	POR	H	huelle					julia/src/indicators.jl	167	
-julia/src/por_optimize.jl	POR	H	huelle					julia/src/SimLev.jl	220	
-julia/src/por_optimize_core.jl	POR	H	huelle					julia/src/optimize_core.jl	218	
-julia/src/por_planning.jl	POR	H	huelle					julia/src/planning.jl	243	
-julia/src/por_scenarios.jl	POR	H	huelle					julia/src/scenarios.jl	214	
+julia/src/kon_withdrawal.jl	KON	H	huelle					julia/src/withdrawal.jl	197	
+julia/src/meldungen.jl	IPR	H	erzeugt	erzeugt				julia/src/SimLev.jl	99	
+julia/src/optimize_core.jl	IBA	H	huelle					julia/src/SimLev.jl	226	
+julia/src/overfitting.jl	IBA	H	huelle					julia/src/SimLev.jl	261	
+julia/src/param_search.jl	IBA	H	huelle					julia/src/SimLev.jl	268	
+julia/src/pla_deep_analysis.jl	PLA	H	huelle					julia/src/deep_analysis.jl	242	
+julia/src/pla_dependence_core.jl	PLA	H	huelle					julia/src/dependence_core.jl	203	
+julia/src/pla_param_search.jl	PLA	H	huelle					julia/src/param_search.jl	275	
+julia/src/pla_planning.jl	PLA	H	huelle					julia/src/planning.jl	253	
+julia/src/pla_sensitivity.jl	PLA	H	huelle					julia/src/sensitivity.jl	284	
+julia/src/pla_sim_blocks.jl	PLA	H	huelle					julia/src/SimLev.jl	138	
+julia/src/planning.jl	IBA	H	huelle					julia/src/SimLev.jl	248	
+julia/src/por_data_prep.jl	POR	H	huelle					julia/src/data_prep.jl	158	
+julia/src/por_dependence.jl	POR	H	huelle					julia/src/dependence.jl	213	
+julia/src/por_indicators.jl	POR	H	huelle					julia/src/indicators.jl	176	
+julia/src/por_optimize.jl	POR	H	huelle					julia/src/SimLev.jl	229	
+julia/src/por_optimize_core.jl	POR	H	huelle					julia/src/optimize_core.jl	227	
+julia/src/por_planning.jl	POR	H	huelle					julia/src/planning.jl	252	
+julia/src/por_scenarios.jl	POR	H	huelle					julia/src/scenarios.jl	223	
 julia/src/por_slib_dep.jl	POR	H	huelle					julia/src/slib.jl	42	
 julia/src/por_slib_pf.jl	POR	H	huelle					julia/src/slib.jl	30	
-julia/src/por_tactical.jl	POR	H	huelle					julia/src/tactical.jl	225	
-julia/src/por_util.jl	POR	H	huelle					julia/src/SimLev.jl	99	
-julia/src/precompile.jl		H	huelle					julia/src/SimLev.jl	282	
-julia/src/precompile_alle.jl		H	huelle					julia/src/precompile.jl	284	
-julia/src/precompile_statements.jl		H	huelle					julia/src/precompile.jl	283	
-julia/src/precompile_vine.jl		H	huelle					julia/src/precompile.jl	285	
-julia/src/pz_abh_dependence.jl	ABH	H	huelle	pruefzugang				julia/src/dependence.jl	205	
-julia/src/pz_abh_slib.jl	ABH	H	huelle	pruefzugang				julia/src/slib.jl	59	
-julia/src/pz_abh_vine.jl	ABH	H	huelle	pruefzugang				julia/src/abh_vine.jl	216	
-julia/src/pz_aus.jl	AUS	H	huelle	pruefzugang				julia/src/deep_analysis.jl	238	
-julia/src/pz_boo_bootstrap.jl	BOO	H	huelle	pruefzugang				julia/src/bootstrap.jl	179	
-julia/src/pz_boo_slib.jl	BOO	B	bindung	pruefzugang				julia/src/slib.jl	60	
-julia/src/pz_ent_withdrawal.jl	ENT	H	huelle	pruefzugang				julia/src/withdrawal.jl	191	
-julia/src/pz_gfe_signalscore.jl	GFE	H	huelle	pruefzugang				julia/src/signals_core.jl	159	
-julia/src/pz_gfe_slib.jl	GFE	B	bindung	pruefzugang				julia/src/slib.jl	61	
-julia/src/pz_gka.jl	GKA	B	bindung	pruefzugang				julia/src/slib.jl	62	
-julia/src/pz_gla.jl	GLA	B	bindung	pruefzugang				julia/src/slib.jl	63	
-julia/src/pz_gmo.jl	GMO	H	huelle	pruefzugang				julia/src/slib.jl	64	
-julia/src/pz_gop.jl	GOP	H	huelle	pruefzugang				julia/src/slib.jl	65	
-julia/src/pz_gzu.jl	GZU	H	huelle	pruefzugang				julia/src/slib.jl	66	
-julia/src/pz_iba.jl	IBA	H	huelle	pruefzugang				julia/src/SimLev.jl	286	
-julia/src/pz_ind_analysistests.jl	IND	H	huelle	pruefzugang				julia/src/analysis_tests.jl	251	
-julia/src/pz_ind_indicators.jl	IND	H	huelle	pruefzugang				julia/src/indicators.jl	171	
-julia/src/pz_ind_signals.jl	IND	H	huelle	pruefzugang				julia/src/ind_signals.jl	161	
-julia/src/pz_irn_slib.jl	IRN	H	huelle	pruefzugang				julia/src/slib.jl	67	
-julia/src/pz_kon_backcast.jl	KON	H	huelle	pruefzugang				julia/src/backcast.jl	154	
-julia/src/pz_kon_dataprep.jl	KON	H	huelle	pruefzugang				julia/src/data_prep.jl	149	
-julia/src/pz_kon_slib.jl	KON	B	bindung	pruefzugang				julia/src/slib.jl	68	
-julia/src/pz_por_optimize.jl	POR	H	huelle	pruefzugang				julia/src/por_optimize.jl	221	
-julia/src/pz_por_optimizecore.jl	POR	H	huelle	pruefzugang				julia/src/optimize_core.jl	219	
-julia/src/pz_por_simlev.jl	POR	H	huelle	pruefzugang				julia/src/SimLev.jl	278	
-julia/src/pz_por_slib.jl	POR	B	bindung	pruefzugang				julia/src/slib.jl	69	
-julia/src/pz_por_tactical.jl	POR	H	huelle	pruefzugang				julia/src/tactical.jl	227	
-julia/src/pz_prn.jl	PRN	H	huelle	pruefzugang				julia/src/slib.jl	70	
-julia/src/pz_reg.jl	REG	H	huelle	pruefzugang				julia/src/reg_regimes.jl	207	
-julia/src/pz_sim.jl	SIM	H	huelle	pruefzugang				julia/src/SimLev.jl	279	
-julia/src/pz_tak.jl	TAK	H	huelle	pruefzugang				julia/src/tactical.jl	228	
-julia/src/pz_ueb_overfitting.jl	UEB	H	huelle	pruefzugang				julia/src/overfitting.jl	258	
-julia/src/pz_ueb_paramsearch.jl	UEB	H	huelle	pruefzugang				julia/src/param_search.jl	267	
-julia/src/r/_collate.jl	GFM	H	huelle					julia/src/r/stats.jl	91	
-julia/src/r/_fmt_core.jl	IRN	H	huelle					julia/src/r/fmt.jl	84	
-julia/src/r/_fmt_format.jl	IRN	H	huelle					julia/src/r/fmt.jl	85	
-julia/src/r/_fmt_print.jl	IRN	H	huelle					julia/src/r/fmt.jl	86	
-julia/src/r/base.jl	IRN	H	huelle					julia/src/SimLev.jl	79	
+julia/src/por_tactical.jl	POR	H	huelle					julia/src/tactical.jl	234	
+julia/src/por_util.jl	POR	H	huelle					julia/src/SimLev.jl	109	
+julia/src/precompile.jl		H	huelle					julia/src/SimLev.jl	291	
+julia/src/precompile_alle.jl		H	huelle					julia/src/precompile.jl	293	
+julia/src/precompile_statements.jl		H	huelle					julia/src/precompile.jl	292	
+julia/src/precompile_vine.jl		H	huelle					julia/src/precompile.jl	294	
+julia/src/pz_abh_dependence.jl	ABH	H	huelle	pruefzugang				julia/src/dependence.jl	214	
+julia/src/pz_abh_slib.jl	ABH	H	huelle	pruefzugang				julia/src/slib.jl	69	
+julia/src/pz_abh_vine.jl	ABH	H	huelle	pruefzugang				julia/src/abh_vine.jl	225	
+julia/src/pz_aus.jl	AUS	H	huelle	pruefzugang				julia/src/deep_analysis.jl	247	
+julia/src/pz_boo_bootstrap.jl	BOO	H	huelle	pruefzugang				julia/src/bootstrap.jl	188	
+julia/src/pz_boo_slib.jl	BOO	B	bindung	pruefzugang				julia/src/slib.jl	70	
+julia/src/pz_ent_withdrawal.jl	ENT	H	huelle	pruefzugang				julia/src/withdrawal.jl	200	
+julia/src/pz_gfe_signalscore.jl	GFE	H	huelle	pruefzugang				julia/src/signals_core.jl	168	
+julia/src/pz_gfe_slib.jl	GFE	B	bindung	pruefzugang				julia/src/slib.jl	71	
+julia/src/pz_gka.jl	GKA	B	bindung	pruefzugang				julia/src/slib.jl	72	
+julia/src/pz_gla.jl	GLA	B	bindung	pruefzugang				julia/src/slib.jl	73	
+julia/src/pz_gmo.jl	GMO	H	huelle	pruefzugang				julia/src/slib.jl	74	
+julia/src/pz_gop.jl	GOP	H	huelle	pruefzugang				julia/src/slib.jl	75	
+julia/src/pz_gzu.jl	GZU	H	huelle	pruefzugang				julia/src/slib.jl	76	
+julia/src/pz_iba.jl	IBA	H	huelle	pruefzugang				julia/src/SimLev.jl	295	
+julia/src/pz_ind_analysistests.jl	IND	H	huelle	pruefzugang				julia/src/analysis_tests.jl	260	
+julia/src/pz_ind_indicators.jl	IND	H	huelle	pruefzugang				julia/src/indicators.jl	180	
+julia/src/pz_ind_signals.jl	IND	H	huelle	pruefzugang				julia/src/ind_signals.jl	170	
+julia/src/pz_irn_slib.jl	IRN	H	huelle	pruefzugang				julia/src/slib.jl	77	
+julia/src/pz_kon_backcast.jl	KON	H	huelle	pruefzugang				julia/src/backcast.jl	164	
+julia/src/pz_kon_dataprep.jl	KON	H	huelle	pruefzugang				julia/src/data_prep.jl	159	
+julia/src/pz_kon_slib.jl	KON	B	bindung	pruefzugang				julia/src/slib.jl	78	
+julia/src/pz_por_optimize.jl	POR	H	huelle	pruefzugang				julia/src/por_optimize.jl	230	
+julia/src/pz_por_optimizecore.jl	POR	H	huelle	pruefzugang				julia/src/optimize_core.jl	228	
+julia/src/pz_por_simlev.jl	POR	H	huelle	pruefzugang				julia/src/SimLev.jl	287	
+julia/src/pz_por_slib.jl	POR	B	bindung	pruefzugang				julia/src/slib.jl	79	
+julia/src/pz_por_tactical.jl	POR	H	huelle	pruefzugang				julia/src/tactical.jl	236	
+julia/src/pz_prn.jl	PRN	H	huelle	pruefzugang				julia/src/slib.jl	80	
+julia/src/pz_reg.jl	REG	H	huelle	pruefzugang				julia/src/reg_regimes.jl	216	
+julia/src/pz_sim.jl	SIM	H	huelle	pruefzugang				julia/src/SimLev.jl	288	
+julia/src/pz_tak.jl	TAK	H	huelle	pruefzugang				julia/src/tactical.jl	237	
+julia/src/pz_ueb_overfitting.jl	UEB	H	huelle	pruefzugang				julia/src/overfitting.jl	267	
+julia/src/pz_ueb_paramsearch.jl	UEB	H	huelle	pruefzugang				julia/src/param_search.jl	276	
+julia/src/r/_collate.jl	GFM	H	huelle					julia/src/r/stats.jl	101	
+julia/src/r/_fmt_core.jl	IRN	H	huelle					julia/src/r/fmt.jl	94	
+julia/src/r/_fmt_format.jl	IRN	H	huelle					julia/src/r/fmt.jl	95	
+julia/src/r/_fmt_print.jl	IRN	H	huelle					julia/src/r/fmt.jl	96	
+julia/src/r/base.jl	IRN	H	huelle					julia/src/SimLev.jl	89	
 julia/src/r/env.jl	IPR	H	huelle					julia/src/SimLev.jl	1	
-julia/src/r/fmt.jl	IRN	H	huelle					julia/src/SimLev.jl	83	
-julia/src/r/libm.jl	GEL	H	huelle					julia/src/SimLev.jl	77	
-julia/src/r/linalg.jl	IRN	H	huelle					julia/src/SimLev.jl	97	
-julia/src/r/parallel.jl	ILS	H	huelle					julia/src/SimLev.jl	81	
-julia/src/r/pz_gel.jl	GEL	H	huelle	pruefzugang				julia/src/r/libm.jl	78	
+julia/src/r/fmt.jl	IRN	H	huelle					julia/src/SimLev.jl	93	
+julia/src/r/libm.jl	GEL	H	huelle					julia/src/SimLev.jl	87	
+julia/src/r/linalg.jl	IRN	H	huelle					julia/src/SimLev.jl	107	
+julia/src/r/parallel.jl	ILS	H	huelle					julia/src/SimLev.jl	91	
+julia/src/r/pz_gel.jl	GEL	H	huelle	pruefzugang				julia/src/r/libm.jl	88	
 julia/src/r/pz_ipr.jl	IPR	H	huelle	pruefzugang				julia/src/r/env.jl	2	
-julia/src/r/pz_irn_rbase.jl	IRN	H	huelle	pruefzugang				julia/src/r/base.jl	80	
-julia/src/r/pz_irn_rfmt.jl	IRN	H	huelle	pruefzugang				julia/src/r/fmt.jl	87	
-julia/src/r/pz_irn_rstats.jl	IRN	H	huelle	pruefzugang				julia/src/r/stats.jl	96	
-julia/src/r/pz_irn_simlev.jl	IRN	H	huelle	pruefzugang				julia/src/SimLev.jl	280	
-julia/src/r/rbase_c.jl	IRN	H	huelle					julia/src/SimLev.jl	72	
-julia/src/r/rbase_c2.jl	IRN	H	huelle					julia/src/SimLev.jl	73	
-julia/src/r/rexpr.jl	IRN	H	huelle					julia/src/SimLev.jl	98	
-julia/src/r/rformat.jl	IRN	H	huelle					julia/src/SimLev.jl	88	
-julia/src/r/rnum.jl	IPR,IRN	H	huelle					julia/src/SimLev.jl	76	
-julia/src/r/stats.jl	IRN	H	huelle					julia/src/SimLev.jl	90	
-julia/src/r/stats_cor.jl	IRN	H	huelle					julia/src/r/stats.jl	93	
-julia/src/r/stats_models.jl	IRN	H	huelle					julia/src/r/stats.jl	95	
-julia/src/r/stats_smooth.jl	IRN	H	huelle					julia/src/r/stats.jl	94	
-julia/src/r/stats_sort.jl	IRN	H	huelle					julia/src/r/stats.jl	92	
-julia/src/r/types.jl	DSH,IAU,IPR	H	huelle					julia/src/SimLev.jl	74	
-julia/src/r/wctype.jl	GFM	H	huelle					julia/src/SimLev.jl	82	
-julia/src/reg_dependence.jl	REG	H	huelle					julia/src/dependence.jl	199	
-julia/src/reg_dependence_core.jl	REG	H	huelle					julia/src/dependence_core.jl	195	
-julia/src/reg_regimes.jl	REG	H	huelle					julia/src/SimLev.jl	206	
-julia/src/reg_util.jl	REG	H	huelle					julia/src/SimLev.jl	101	
-julia/src/scenarios.jl	IBA	H	huelle					julia/src/SimLev.jl	210	
-julia/src/sensitivity.jl	IBA	H	huelle					julia/src/SimLev.jl	268	
-julia/src/signals_core.jl	IBA	H	huelle					julia/src/SimLev.jl	156	
-julia/src/sim_blocks.jl	SIM	H	huelle					julia/src/sim_simulation.jl	127	
-julia/src/sim_config.jl	SIM	H	huelle					julia/src/SimLev.jl	111	
-julia/src/sim_data.jl	SIM	H	huelle					julia/src/SimLev.jl	116	
-julia/src/sim_data_prep.jl	SIM	H	huelle					julia/src/data_prep.jl	143	
-julia/src/sim_dates.jl	SIM	H	huelle					julia/src/SimLev.jl	109	
-julia/src/sim_deep_analysis.jl	SIM	H	huelle					julia/src/deep_analysis.jl	236	
-julia/src/sim_engine.jl	SIM	H	huelle					julia/src/sim_simulation.jl	125	
-julia/src/sim_evaluate.jl	SIM	H	huelle					julia/src/sim_simulation.jl	126	
-julia/src/sim_param_search.jl	SIM	H	huelle					julia/src/param_search.jl	265	
-julia/src/sim_phases.jl	SIM	H	huelle					julia/src/sim_simulation.jl	124	
-julia/src/sim_prepared.jl	SIM	H	huelle					julia/src/SimLev.jl	131	
-julia/src/sim_result.jl	SIM	H	huelle					julia/src/SimLev.jl	119	
-julia/src/sim_sensitivity.jl	SIM	H	huelle					julia/src/sensitivity.jl	273	
-julia/src/sim_simulation.jl	SIM	H	huelle					julia/src/SimLev.jl	122	
+julia/src/r/pz_irn_rbase.jl	IRN	H	huelle	pruefzugang				julia/src/r/base.jl	90	
+julia/src/r/pz_irn_rfmt.jl	IRN	H	huelle	pruefzugang				julia/src/r/fmt.jl	97	
+julia/src/r/pz_irn_rstats.jl	IRN	H	huelle	pruefzugang				julia/src/r/stats.jl	106	
+julia/src/r/pz_irn_simlev.jl	IRN	H	huelle	pruefzugang				julia/src/SimLev.jl	289	
+julia/src/r/rbase_c.jl	IRN	H	huelle					julia/src/SimLev.jl	82	
+julia/src/r/rbase_c2.jl	IRN	H	huelle					julia/src/SimLev.jl	83	
+julia/src/r/rexpr.jl	IRN	H	huelle					julia/src/SimLev.jl	108	
+julia/src/r/rformat.jl	IRN	H	huelle					julia/src/SimLev.jl	98	
+julia/src/r/rnum.jl	IPR,IRN	H	huelle					julia/src/SimLev.jl	86	
+julia/src/r/stats.jl	IRN	H	huelle					julia/src/SimLev.jl	100	
+julia/src/r/stats_cor.jl	IRN	H	huelle					julia/src/r/stats.jl	103	
+julia/src/r/stats_models.jl	IRN	H	huelle					julia/src/r/stats.jl	105	
+julia/src/r/stats_smooth.jl	IRN	H	huelle					julia/src/r/stats.jl	104	
+julia/src/r/stats_sort.jl	IRN	H	huelle					julia/src/r/stats.jl	102	
+julia/src/r/types.jl	DSH,IAU,IPR	H	huelle					julia/src/SimLev.jl	84	
+julia/src/r/wctype.jl	GFM	H	huelle					julia/src/SimLev.jl	92	
+julia/src/reg_dependence.jl	REG	H	huelle					julia/src/dependence.jl	208	
+julia/src/reg_dependence_core.jl	REG	H	huelle					julia/src/dependence_core.jl	204	
+julia/src/reg_regimes.jl	REG	H	huelle					julia/src/SimLev.jl	215	
+julia/src/reg_util.jl	REG	H	huelle					julia/src/SimLev.jl	111	
+julia/src/scenarios.jl	IBA	H	huelle					julia/src/SimLev.jl	219	
+julia/src/sensitivity.jl	IBA	H	huelle					julia/src/SimLev.jl	277	
+julia/src/signals_core.jl	IBA	H	huelle					julia/src/SimLev.jl	166	
+julia/src/sim_blocks.jl	SIM	H	huelle					julia/src/sim_simulation.jl	137	
+julia/src/sim_config.jl	SIM	H	huelle					julia/src/SimLev.jl	121	
+julia/src/sim_data.jl	SIM	H	huelle					julia/src/SimLev.jl	126	
+julia/src/sim_data_prep.jl	SIM	H	huelle					julia/src/data_prep.jl	153	
+julia/src/sim_dates.jl	SIM	H	huelle					julia/src/SimLev.jl	119	
+julia/src/sim_deep_analysis.jl	SIM	H	huelle					julia/src/deep_analysis.jl	245	
+julia/src/sim_engine.jl	SIM	H	huelle					julia/src/sim_simulation.jl	135	
+julia/src/sim_evaluate.jl	SIM	H	huelle					julia/src/sim_simulation.jl	136	
+julia/src/sim_param_search.jl	SIM	H	huelle					julia/src/param_search.jl	274	
+julia/src/sim_phases.jl	SIM	H	huelle					julia/src/sim_simulation.jl	134	
+julia/src/sim_prepared.jl	SIM	H	huelle					julia/src/SimLev.jl	141	
+julia/src/sim_result.jl	SIM	H	huelle					julia/src/SimLev.jl	129	
+julia/src/sim_sensitivity.jl	SIM	H	huelle					julia/src/sensitivity.jl	282	
+julia/src/sim_simulation.jl	SIM	H	huelle					julia/src/SimLev.jl	132	
 julia/src/sim_slib_chk.jl	SIM	H	huelle					julia/src/slib.jl	35	
-julia/src/sim_tax_tariff.jl	SIM	H	huelle					julia/src/sim_simulation.jl	123	
-julia/src/sim_trigger.jl	SIM	H	huelle					julia/src/SimLev.jl	115	
-julia/src/sim_withdrawal.jl	SIM	H	huelle					julia/src/withdrawal.jl	190	
-julia/src/sim_withdrawal_core.jl	SIM	H	huelle					julia/src/withdrawal_core.jl	182	
-julia/src/sim_wrapper.jl	SIM	H	huelle					julia/src/SimLev.jl	133	
-julia/src/slib.jl	IBA	H	huelle					julia/src/SimLev.jl	3	
-julia/src/stu_bootstrap.jl	STU	H	huelle					julia/src/bootstrap.jl	178	
-julia/src/stu_data_prep.jl	STU	H	huelle					julia/src/data_prep.jl	141	
-julia/src/stu_overfitting.jl	STU	H	huelle					julia/src/overfitting.jl	256	
-julia/src/stu_param_search.jl	STU	H	huelle					julia/src/param_search.jl	263	
-julia/src/stu_sensitivity.jl	STU	H	huelle					julia/src/sensitivity.jl	272	
-julia/src/sze_dependence.jl	SZE	H	huelle					julia/src/dependence.jl	202	
-julia/src/sze_scenarios.jl	SZE	H	huelle					julia/src/scenarios.jl	212	
+julia/src/sim_tax_tariff.jl	SIM	H	huelle					julia/src/sim_simulation.jl	133	
+julia/src/sim_trigger.jl	SIM	H	huelle					julia/src/SimLev.jl	125	
+julia/src/sim_withdrawal.jl	SIM	H	huelle					julia/src/withdrawal.jl	199	
+julia/src/sim_withdrawal_core.jl	SIM	H	huelle					julia/src/withdrawal_core.jl	191	
+julia/src/sim_wrapper.jl	SIM	H	huelle					julia/src/SimLev.jl	143	
+julia/src/slib.jl	IHO	H	huelle					julia/src/SimLev.jl	3	
+julia/src/stu_bootstrap.jl	STU	H	huelle					julia/src/bootstrap.jl	187	
+julia/src/stu_data_prep.jl	STU	H	huelle					julia/src/data_prep.jl	151	
+julia/src/stu_overfitting.jl	STU	H	huelle					julia/src/overfitting.jl	265	
+julia/src/stu_param_search.jl	STU	H	huelle					julia/src/param_search.jl	272	
+julia/src/stu_sensitivity.jl	STU	H	huelle					julia/src/sensitivity.jl	281	
+julia/src/sze_dependence.jl	SZE	H	huelle					julia/src/dependence.jl	211	
+julia/src/sze_scenarios.jl	SZE	H	huelle					julia/src/scenarios.jl	221	
 julia/src/sze_slib_dep.jl	SZE	H	huelle					julia/src/slib.jl	41	
-julia/src/tactical.jl	IBA	H	huelle					julia/src/SimLev.jl	222	
-julia/src/tak_data_prep.jl	TAK	H	huelle					julia/src/data_prep.jl	147	
+julia/src/tactical.jl	IBA	H	huelle					julia/src/SimLev.jl	231	
+julia/src/tak_data_prep.jl	TAK	H	huelle					julia/src/data_prep.jl	157	
 julia/src/tak_slib_tac.jl	TAK	H	huelle					julia/src/slib.jl	45	
-julia/src/tak_tactical.jl	TAK	H	huelle					julia/src/tactical.jl	223	
-julia/src/ueb_analysis_tests.jl	UEB	H	huelle					julia/src/analysis_tests.jl	247	
-julia/src/ueb_data_prep.jl	UEB	H	huelle					julia/src/data_prep.jl	140	
-julia/src/ueb_deep_analysis.jl	UEB	H	huelle					julia/src/deep_analysis.jl	235	
-julia/src/ueb_dependence_core.jl	UEB	H	huelle					julia/src/dependence_core.jl	196	
-julia/src/ueb_overfitting.jl	UEB	H	huelle					julia/src/overfitting.jl	255	
-julia/src/ueb_param_search.jl	UEB	H	huelle					julia/src/param_search.jl	264	
-julia/src/ueb_sensitivity.jl	UEB	H	huelle					julia/src/sensitivity.jl	277	
-julia/src/ueb_sim_blocks.jl	UEB	H	huelle					julia/src/SimLev.jl	129	
+julia/src/tak_tactical.jl	TAK	H	huelle					julia/src/tactical.jl	232	
+julia/src/ueb_analysis_tests.jl	UEB	H	huelle					julia/src/analysis_tests.jl	256	
+julia/src/ueb_data_prep.jl	UEB	H	huelle					julia/src/data_prep.jl	150	
+julia/src/ueb_deep_analysis.jl	UEB	H	huelle					julia/src/deep_analysis.jl	244	
+julia/src/ueb_dependence_core.jl	UEB	H	huelle					julia/src/dependence_core.jl	205	
+julia/src/ueb_overfitting.jl	UEB	H	huelle					julia/src/overfitting.jl	264	
+julia/src/ueb_param_search.jl	UEB	H	huelle					julia/src/param_search.jl	273	
+julia/src/ueb_sensitivity.jl	UEB	H	huelle					julia/src/sensitivity.jl	286	
+julia/src/ueb_sim_blocks.jl	UEB	H	huelle					julia/src/SimLev.jl	139	
 julia/src/ueb_slib_ana.jl	UEB	H	huelle					julia/src/slib.jl	39	
 julia/src/ueb_slib_bst.jl	UEB	H	huelle					julia/src/slib.jl	32	
 julia/src/ueb_slib_ps.jl	UEB	H	huelle					julia/src/slib.jl	33	
-julia/src/withdrawal.jl	IBA	H	huelle					julia/src/SimLev.jl	183	
-julia/src/withdrawal_core.jl	IBA	H	huelle					julia/src/SimLev.jl	180	
-julia/src/wra_config.jl	WRA	H	huelle					julia/src/SimLev.jl	114	
-julia/src/wra_wrapper.jl	WRA	H	huelle					julia/src/SimLev.jl	132	
+julia/src/withdrawal.jl	IBA	H	huelle					julia/src/SimLev.jl	192	
+julia/src/withdrawal_core.jl	IBA	H	huelle					julia/src/SimLev.jl	189	
+julia/src/wra_config.jl	WRA	H	huelle					julia/src/SimLev.jl	124	
+julia/src/wra_wrapper.jl	WRA	H	huelle					julia/src/SimLev.jl	142	
 python/simlev/__init__.py	DSH,IAU,IPR,SIM	H	huelle							
 python/simlev/_abh_dependence.py	ABH	H	huelle							
 python/simlev/_abh_dependence_core.py	ABH	H	huelle							
@@ -484,7 +516,6 @@ python/simlev/_gnu_param_search.py	GNU	H	huelle
 python/simlev/_gnu_planning.py	GNU	H	huelle							
 python/simlev/_gnu_scenarios.py	GNU	H	huelle							
 python/simlev/_gnu_sensitivity.py	GNU	H	huelle							
-python/simlev/_gnu_signals_core.py	GNU	H	huelle							
 python/simlev/_gnu_tactical.py	GNU	H	huelle							
 python/simlev/_gnu_util.py	GNU	H	huelle							
 python/simlev/_gnu_withdrawal.py	GNU	H	huelle							
@@ -659,8 +690,11 @@ python/src/_ext.cpp	IBA	B	bindung						1
 python/src/_ext_abh.cpp	ABH	B	bindung						20	
 python/src/_ext_aus.cpp	AUS	B	bindung						17	
 python/src/_ext_boo.cpp	BOO	B	bindung						19	
+python/src/_ext_boo_research.cpp	BOO	B	bindung						33	
 python/src/_ext_common.h	IHO	B	bindung							
+python/src/_ext_dsh.cpp	DSH	B	bindung						39	
 python/src/_ext_ent.cpp	ENT	B	bindung						24	
+python/src/_ext_ent_research.cpp	ENT	B	bindung						36	
 python/src/_ext_gel.cpp	GEL	B	bindung						2	
 python/src/_ext_gfe.cpp	GFE	B	bindung						5	
 python/src/_ext_gfm.cpp	GFM	B	bindung						12	
@@ -673,20 +707,25 @@ python/src/_ext_gpa.cpp	GPA	B	bindung						3
 python/src/_ext_gre.cpp	GRE	B	bindung						10	
 python/src/_ext_gsp.cpp	GSP	B	bindung						6	
 python/src/_ext_gzu.cpp	GZU	B	bindung						11	
-python/src/_ext_iba.cpp	IBA	B	bindung						28	
+python/src/_ext_iau.cpp	IAU	B	bindung						31	
 python/src/_ext_idx.cpp	IDX	B	bindung						14	
 python/src/_ext_ind.cpp	IND	B	bindung						15	
 python/src/_ext_kon.cpp	KON	B	bindung						13	
 python/src/_ext_pla.cpp	PLA	B	bindung						25	
+python/src/_ext_pla_research.cpp	PLA	B	bindung						37	
 python/src/_ext_por.cpp	POR	B	bindung						22	
+python/src/_ext_por_research.cpp	POR	B	bindung						35	
 python/src/_ext_prn.cpp	PRN	B	bindung						29	
 python/src/_ext_reg.cpp	REG	B	bindung						21	
 python/src/_ext_sim.cpp	SIM	B	bindung						16	
 python/src/_ext_sim_eingang.cpp	SIM	B	bindung						30	
+python/src/_ext_sim_research.cpp	SIM	B	bindung						32	
 python/src/_ext_slc_hull.h	IHO	B	bindung							
+python/src/_ext_stu.cpp	STU	B	bindung						34	
 python/src/_ext_sze.cpp	SZE	B	bindung						26	
 python/src/_ext_tak.cpp	TAK	B	bindung						23	
 python/src/_ext_ueb.cpp	UEB	B	bindung						27	
+python/src/_ext_ueb_research.cpp	UEB	B	bindung						38	
 r/R/abh_cores.R	ABH	H	huelle						16	
 r/R/abh_dependence.R	ABH	H	huelle						31	
 r/R/abh_scenarios.R	ABH	H	huelle						59	
@@ -706,12 +745,13 @@ r/R/ent_bootstrap.R	ENT	H	huelle						13
 r/R/ent_cores.R	ENT	H	huelle						21	
 r/R/ent_sensitivity.R	ENT	H	huelle						64	
 r/R/ent_withdrawal.R	ENT	H	huelle						109	
+r/R/gla_slc_linalg.R	GLA	H	huelle						86	
+r/R/gmo_slc_linalg.R	GMO	H	huelle						88	
 r/R/gnu_bootstrap.R	GNU	H	huelle						10	
 r/R/gnu_data_prep.R	GNU	H	huelle						24	
 r/R/gnu_dependence.R	GNU	H	huelle						34	
 r/R/gnu_indicators.R	GNU	H	huelle						37	
 r/R/gnu_planning.R	GNU	H	huelle						51	
-r/R/gnu_signals.R	GNU	H	huelle						38	
 r/R/gnu_slc.R	GNU	H	huelle						79	
 r/R/gnu_slc_stats.R	GNU	H	huelle						97	
 r/R/gnu_tactical.R	GNU	H	huelle						103	
@@ -791,7 +831,6 @@ r/R/stu_bootstrap.R	STU	H	huelle						12
 r/R/stu_sensitivity.R	STU	H	huelle						61	
 r/R/stu_sim_validate.R	STU	H	huelle						76	
 r/R/stu_slc.R	STU	H	huelle						84	
-r/R/stu_slc_linalg.R	STU	H	huelle						89	
 r/R/sze_dependence.R	SZE	H	huelle						33	
 r/R/sze_scenarios.R	SZE	H	huelle						60	
 r/R/tak_data_prep.R	TAK	H	huelle						26	
@@ -809,7 +848,10 @@ r/src/Makevars.win		B	bindung
 r/src/b_abh.cpp	ABH	B	bindung						19	
 r/src/b_aus.cpp	AUS	B	bindung						15	
 r/src/b_boo.cpp	BOO	B	bindung						18	
+r/src/b_boo_research.cpp	BOO	B	bindung						94	
+r/src/b_dsh.cpp	DSH	B	bindung						100	
 r/src/b_ent.cpp	ENT	B	bindung						67	
+r/src/b_ent_research.cpp	ENT	B	bindung						97	
 r/src/b_gfe.cpp	GFE	B	bindung						4	
 r/src/b_gka.cpp	GKA	B	bindung						8	
 r/src/b_gkx.cpp	GKX	B	bindung						1	
@@ -821,19 +863,24 @@ r/src/b_gpa.cpp	GPA	B	bindung						2
 r/src/b_gre.cpp	GRE	B	bindung						9	
 r/src/b_gsp.cpp	GSP	B	bindung						5	
 r/src/b_gzu.cpp	GZU	B	bindung						10	
-r/src/b_iba.cpp	IBA	B	bindung						89	
+r/src/b_gzu.h	GZU	B	bindung							
 r/src/b_idx.cpp	IDX	B	bindung						12	
 r/src/b_ind.cpp	IND	B	bindung						13	
 r/src/b_kon.cpp	KON	B	bindung						11	
 r/src/b_pla.cpp	PLA	B	bindung						68	
+r/src/b_pla_research.cpp	PLA	B	bindung						98	
 r/src/b_por.cpp	POR	B	bindung						65	
+r/src/b_por_research.cpp	POR	B	bindung						96	
 r/src/b_prn.cpp	PRN	B	bindung						90	
 r/src/b_reg.cpp	REG	B	bindung						64	
 r/src/b_sim.cpp	SIM	B	bindung						14	
 r/src/b_sim_eingang.cpp	SIM	B	bindung						91	
+r/src/b_sim_research.cpp	SIM	B	bindung						93	
+r/src/b_stu.cpp	STU	B	bindung						95	
 r/src/b_sze.cpp	SZE	B	bindung						87	
 r/src/b_tak.cpp	TAK	B	bindung						66	
 r/src/b_ueb.cpp	UEB	B	bindung						88	
+r/src/b_ueb_research.cpp	UEB	B	bindung						99	
 r/src/huelle_r.h	IHO	B	bindung							
 r/src/init.cpp	IBA	B	bindung						17	
 r/src/simlev_capi.h	IHO	B	bindung							

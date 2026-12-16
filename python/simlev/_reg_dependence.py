@@ -14,6 +14,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from . import _ext as _cext
+
 from ._ipr_pruefen import env_from_caller
 from ._gnu_data_prep import _to_date
 from ._gnu_util import _stats
@@ -153,9 +155,10 @@ def regime_subset(data, condition, *, min_run=1, env=None):
     c = _e4_cond(cond, fn)
     if c.size != len(data):
         chk_stop("c.m_regime_subset")
-    # Läufe von TRUE mit mindestens min_run Zeilen im Kern (seit 1.7.0, op 58 Art 7; bis 1.6.6 rle hier)
+    # Läufe von TRUE mit mindestens min_run Zeilen im Kern (seit 1.7.0, reg_runs; bis 1.6.6 rle hier)
     nc = c.size
-    ro = _dep_rv(7, c.astype(np.float64), [min_run], 1 + 3 * nc)
+    ro = np.empty(int(1 + 3 * nc))
+    _cext.reg_runs(np.ascontiguousarray(np.asarray(c.astype(np.float64), dtype=np.float64).ravel()), float(min_run), ro)
     m = int(ro[0])
     if m == 0:
         chk_stop("c.m_regime_subset_2")
@@ -180,7 +183,6 @@ quiet_fp(globals(), ["regime_subset"])
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._ind_dependence import _dep_rv  # noqa: E402
 from ._kon_dependence import _e4_count  # noqa: E402
 from ._gnu_dependence import _eval_condition  # noqa: E402
 from ._kon_dependence import _e4_numscalar  # noqa: E402

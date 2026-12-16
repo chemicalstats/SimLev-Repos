@@ -18,7 +18,7 @@ from ._kon_util import fmt_date
 from ._meldungen import EVAL_DETAIL as _MV, EVAL_WARN as _MW
 from ._r.rexpr import as_numeric
 from ._r.rnum import NA_REAL as NA  # fehlender Wert (nan)
-from ._sim_base import _FEE, _Frame, _is_true, _eng_rv, _sp, _stop, _warn
+from ._sim_base import _FEE, _Frame, _is_true, _sp, _stop, _warn
 from ._kon_sim_base import _isna
 from ._gnu_util import _is_num
 from ._sim_util import _n_tage
@@ -199,23 +199,26 @@ def _sim_result(sim: dict, trades: dict, fl: dict, cfg: dict, r: dict, rs: dict,
     def g0(k):
         v = totals.get(k)
         return 0.0 if v is None else v
-    # Zahlen des Steuerberichts im Kern (seit 1.7.0, research_vec op 64 Art 0): 100 * bonus je Asset (nur tax_mode =
+    # Zahlen des Steuerberichts im Kern (seit 1.7.0, sim_tax_report): 100 * bonus je Asset (nur tax_mode =
     # "person"), Ersparnis des Pauschbetrags, im Folgejahr genutzter Pauschbetrag, Saldo der privaten Veräußerungen
     bon = [sim["assets"][nm]["bonus"] for nm in flag_assets] if tax_mode == "person" else []
     nb = len(bon)
-    tz = _eng_rv(0, bon + [totals["sparer_pauschbetrag_used_total"], cfg["effective_tax_rate"],
-                           totals["sparer_pauschbetrag_annual"], totals["sparer_pauschbetrag_remaining"],
-                           g0("private_sale_gains_ytd"), g0("private_sale_losses_ytd")], [nb], nb + 3)
+    tv = bon + [totals["sparer_pauschbetrag_used_total"], cfg["effective_tax_rate"], totals["sparer_pauschbetrag_annual"],
+                totals["sparer_pauschbetrag_remaining"], g0("private_sale_gains_ytd"), g0("private_sale_losses_ytd")]
+    tz = np.empty(nb + 3)
+    _ext.sim_tax_report(np.ascontiguousarray(np.asarray(tv, dtype=np.float64).ravel()), float(nb), tz)
     tk = tz[-3:]
     open_lots = None
     if tax_mode == "person":
         open_lots = {}
         for j, nm in enumerate(flag_assets):
-            # offene Lots (remaining > 0; NaN zählt nicht) in FIFO-Reihenfolge im Kern (op 64 Art 2 wie
+            # offene Lots (remaining > 0; NaN zählt nicht) in FIFO-Reihenfolge im Kern (sim_open_lots wie
             # Engine::open_lots_out; vp 0 ohne festgesetzte Vorabpauschale)
             lv = trades[nm][0]
             nl = lv.shape[0]
-            ov = _eng_rv(2, lv[:, (0, 3, 2, 5, 6)].T, [nl, 1], 1 + 4 * nl)
+            ov = np.empty(1 + 4 * nl)
+            _ext.sim_open_lots(np.ascontiguousarray(np.asarray(lv[:, (0, 3, 2, 5, 6)].T, dtype=np.float64).ravel()),
+                               float(nl), 1.0, ov)
             k = int(ov[0])
             ol = ov[1:1 + 4 * k].reshape(4, k)
             sp_ = strategy[nm].get("spread")

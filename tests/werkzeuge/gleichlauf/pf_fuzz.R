@@ -1,6 +1,6 @@
 # tests/werkzeuge/gleichlauf/pf_fuzz.R – Fuzz der Portfolio-Schätzer und -Kennzahlen (seit 1.7.0 im gemeinsamen Kern:
-# core/slc_por_pf.cpp für Kovarianzschätzer, Risikoparität, HRP und CPCV-Masken; research_vec ops 26–30 und 41 in
-# core/slk_iba_verteiler.h mit den Formeln aus core/slc_gnu_num.h; bis 1.6.6 rechneten die Sprachen sie je für sich).
+# core/slc_por_pf.cpp für Kovarianzschätzer, Risikoparität, HRP und CPCV-Masken; die Rechenarten por_cvar_hist, por_cdar_hist,
+# por_opt_summary, por_risk_contrib, por_cpcv_metrics, por_cpcv_summary in core/slk_por_research.h mit den Formeln aus core/slc_gnu_num.h; bis 1.6.6 rechneten die Sprachen sie je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/pf_fuzz.R <n> <seed>
 #

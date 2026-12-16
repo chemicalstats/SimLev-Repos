@@ -43,16 +43,18 @@ function _hrp(S)
     w
 end
 
-"`.cdar_hist`: CDaR der kumulierten, nicht aufgezinsten Rendite (seit 1.7.0 im Kern, research_vec op 27)."
+"`.cdar_hist`: CDaR der kumulierten, nicht aufgezinsten Rendite (seit 1.7.0 im Kern, por_cdar_hist)."
 function _cdar_hist(r, alpha)
-    o = SimLev.SignalsCore.research_vec(27, _asvec(r), [Float64(alpha)], 2)
+    x_r = Vector{Float64}(_asvec(r)); o = Vector{Float64}(undef, 2)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_por_cdar_hist(x_r, length(x_r), Float64(alpha), o, length(o)))
     _q_meldung(o[2])
     o[1]
 end
 
-"`.cvar_hist`: historischer CVaR (Verlust positiv; seit 1.7.0 im Kern, research_vec op 26)."
+"`.cvar_hist`: historischer CVaR (Verlust positiv; seit 1.7.0 im Kern, por_cvar_hist)."
 function _cvar_hist(r, alpha)
-    o = SimLev.SignalsCore.research_vec(26, _asvec(r), [Float64(alpha)], 2)
+    x_r = Vector{Float64}(_asvec(r)); o = Vector{Float64}(undef, 2)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_por_cvar_hist(x_r, length(x_r), Float64(alpha), o, length(o)))
     _q_meldung(o[2])
     o[1]
 end

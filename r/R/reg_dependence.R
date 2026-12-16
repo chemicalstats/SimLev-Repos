@@ -80,9 +80,9 @@ regime_subset <- function(data, condition, min_run = 1L) {
           else condition
   cond <- .e4_cond(cond, fn)
   if (length(cond) != nrow(data)) stop(chk_msg("c.m_regime_subset"))
-  # Laeufe von TRUE mit mindestens min_run Zeilen im Kern (seit 1.7.0, op 58 Art 7; bis 1.6.6 rle)
+  # Laeufe von TRUE mit mindestens min_run Zeilen im Kern (seit 1.7.0, reg_runs; bis 1.6.6 rle)
   nc <- length(cond)
-  ro <- .dep_rv(7, cond, min_run, 1L + 3L * nc)
+  ro <- .Call(C_reg_runs, as.double(cond), min_run, 1L + 3L * nc)
   m <- ro[1L]
   if (m == 0) stop(chk_msg("c.m_regime_subset_2"))
   ep <- data.frame(start = as.integer(ro[1L + seq_len(m)]), end = as.integer(ro[1L + nc + seq_len(m)]),

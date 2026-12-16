@@ -76,7 +76,7 @@ result_heatmap <- function(x, inflation = NULL, max_years = 30L) {
   chk_max(max_years, SL_MAX_JAHRE, "result_heatmap", "max_years")
   s <- .da_series(x, "x")
   if (!is.null(inflation)) s <- .da_deflate(s, inflation)
-  # seit 1.7.0 im Kern (research_vec op 60 Art 3 und 4): Jahresenden und Matrix wie bis 1.6.6. Seit 1.6.5: fallen
+  # seit 1.7.0 im Kern (aus_heatmap_ends, aus_heatmap_matrix): Jahresenden und Matrix wie bis 1.6.6. Seit 1.6.5: fallen
   # alle Zeilen auf den 1.1. (Jahresdaten zum Jahresanfang), gilt jeder Wert als Jahresende des Vorjahres (Zeile und
   # Beschriftung); sonst zaehlt das Jahr des Datums. Rumpfjahr am Ende weglassen: vollstaendig, wenn das Datenende
   # hoechstens um die groesste Zeilenluecke der Reihe (nur Zeilen mit echten Werten; hoechstens 7 Tage, z. B.
@@ -84,12 +84,13 @@ result_heatmap <- function(x, inflation = NULL, max_years = 30L) {
   # grobe Daten (mittlerer Zeilenabstand ueber 7 Tage, z. B. Monatsdaten am Monatsersten): Jahresende ist der
   # Dezemberwert, das erste Jahr entfaellt; Jahresdaten (eine Zeile je Jahr) wie bisher bis auf das erste Jahr
   m <- length(s$date)
-  o <- .oa_rv(3, c(as.numeric(s$date), s$filled, s$value), c(m, max_years), 2 * m + 6)
+  o <- .Call(C_aus_heatmap_ends, as.double(c(as.numeric(s$date), s$filled, s$value)), m, max_years, 2 * m + 6)
   if (o[1L] == 1) warning(simpleWarning("no non-missing arguments to max; returning -Inf", quote(max(gaps))))
   ny <- o[2L]
   if (ny < 1L) stop(chk_msg("b2b.m_result_heatmap"))
   H <- o[3L]; k <- o[4L]
-  h <- .oa_rv(4, c(o[4L + seq_len(k)], o[5L + m + seq_len(k)]), c(k, ny, H), ny * H + 5 * H + ny + 1)
+  h <- .Call(C_aus_heatmap_matrix, as.double(c(o[4L + seq_len(k)], o[5L + m + seq_len(k)])), k, ny, H,
+             ny * H + 5 * H + ny + 1)
   M <- matrix(h[seq_len(ny * H)], ny, H, dimnames = list(as.integer(h[ny * H + 5 * H + seq_len(ny)]), seq_len(H)))
   sv <- function(j) stats::setNames(h[ny * H + (j - 1) * H + seq_len(H)], colnames(M))
   for (i in seq_len(h[ny * H + 5 * H + ny + 1]))                # Spalten ohne Wert: Warnungen von min und max wie bisher

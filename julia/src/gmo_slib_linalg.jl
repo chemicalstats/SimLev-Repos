@@ -25,8 +25,12 @@ function kde(x; bw = nothing, n = 512, from = nothing, to = nothing, cut = 3, we
     xv = _la_vec(x)
     h = bw === nothing ? bw_silverman(xv) : Float64(bw)
     # Bereich min(x) - cut bw bis max(x) + cut bw, ohne Werte oder mit nicht endlichem Wert 0 bis 1 (dann meldet der
-    # Kern den Fehler); seit 1.7.0 im Kern (research_vec op 63 Art 13)
-    ft = (from === nothing || to === nothing) ? bcs_rv(13, xv, Float64[cut, h], 2) : Float64[]
+    # Kern den Fehler); seit 1.7.0 im Kern (gmo_kde_range)
+    ft = Float64[]
+    if from === nothing || to === nothing
+        xk = Float64[Float64(v) for v in xv]; ft = Vector{Float64}(undef, 2)
+        SimLev.CAbi.check(simlev_c_gmo_kde_range(xk, length(xk), Float64(cut), Float64(h), ft, length(ft)))
+    end
     f = from === nothing ? ft[1] : Float64(from)
     t = to === nothing ? ft[2] : Float64(to)
     ng = Int(n)

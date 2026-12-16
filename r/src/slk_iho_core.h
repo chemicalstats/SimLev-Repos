@@ -51,7 +51,7 @@
  * Fehlwerte (Kernvertrag Regel 6): ein Gleitkommawert ist eine Zahl (endlich oder +-Inf) oder fehlend
  * (x != x). Der Kern unterscheidet nicht zwischen NA und NaN und sagt im Inneren kein Bitmuster zu;
  * Rechenoperationen nach IEEE (ein fehlender Operand ergibt fehlend, ohne Hilfsfunktion je Operation). An der
- * Grenze zur Sprache setzt sl_na_auslass (slc.h) jedes fehlende double der Ausgabefelder in einem Durchgang auf
+ * Grenze zur Sprache setzt sl_na_auslass (slc_gkx_ctx.h) jedes fehlende double der Ausgabefelder in einem Durchgang auf
  * genau ein Bitmuster, das stille NaN mit unterem Wort 1954 (0x7FF80000000007A2), das R als NA zeigt (bis 1.6.6
  * zwei Zustaende mit der Regel "NA vor NaN" ueber simlev_add, simlev_sub, simlev_mul, simlev_div).
  *
@@ -72,13 +72,13 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "slc.h"   /* sl_na, sl_na_auslass: Fehlwert und Auslass */
+#include "slc_gkx_ctx.h"   /* sl_na, sl_na_auslass: Fehlwert und Auslass */
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* fehlender Wert (sl_na, slc.h: das Bitmuster des Auslasses); im Inneren zaehlt nur x != x (bis 1.6.6 R's
+/* fehlender Wert (sl_na, slc_gkx_ctx.h: das Bitmuster des Auslasses); im Inneren zaehlt nur x != x (bis 1.6.6 R's
  * NA_real_ 0x7FF00000000007A2) */
 static inline double simlev_na_real(void) { return sl_na(); }
 #define SIMLEV_NA_REAL (simlev_na_real())

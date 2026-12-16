@@ -27,7 +27,7 @@
 .sl_sd <- function(x, na.rm = FALSE) {
   v <- .sl_var_in(if (is.vector(x) || is.factor(x)) x else as.double(x), NULL, na.rm = na.rm,
                   call = quote(var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm)))
-  v[] <- .bcs_rv(11, v)                                           # Wurzel (seit 1.7.0 im Kern)
+  v[] <- .Call(C_por_sqrt, as.numeric(v), length(v))              # Wurzel (seit 1.7.0 im Kern)
   v
 }
 
@@ -66,7 +66,7 @@
 #' @keywords internal
 #' @noRd
 .cdar_hist <- function(r, alpha) {
-  o <- .research_vec(27L, r, alpha, 2L)                         # seit 1.7.0 im Kern (core/slc_gnu_num.h)
+  o <- .Call(C_por_cdar_hist, as.numeric(r), alpha, 2L)         # seit 1.7.0 im Kern (core/slc_gnu_num.h)
   if (o[2L] != 0) { C <- c(0, cumsum(r)); D <- cummax(C) - C; D <- D[-1]; stats::quantile(D, 1 - alpha, names = FALSE) }
   o[1L]
 }
@@ -75,7 +75,7 @@
 #' @keywords internal
 #' @noRd
 .cvar_hist <- function(r, alpha) {
-  o <- .research_vec(26L, r, alpha, 2L)                         # seit 1.7.0 im Kern (core/slc_gnu_num.h)
+  o <- .Call(C_por_cvar_hist, as.numeric(r), alpha, 2L)         # seit 1.7.0 im Kern (core/slc_gnu_num.h)
   if (o[2L] != 0) { L <- -r; stats::quantile(L, 1 - alpha, names = FALSE) }   # Meldung von quantile wie bisher
   o[1L]
 }

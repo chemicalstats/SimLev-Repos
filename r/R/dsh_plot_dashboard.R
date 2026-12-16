@@ -10,7 +10,7 @@
   matrix(c(seq_len(n), rep(0L, nr * nc - n)), nrow = nr, byrow = TRUE)
 }
 
-# Titel des Felds rollierende Renditen (seit 1.7.0): Zahl und Einheit aus dem Kern (research_vec op 55 Art 5: ganze
+# Titel des Felds rollierende Renditen (seit 1.7.0): Zahl und Einheit aus dem Kern (dsh_rolling: ganze
 # Jahre, ganze Monate, sonst Kalendertage)
 .dash_roll_titel <- function(zahl, einheit)
   sprintf("Rollierende %.0f-%s-Renditen (annualisiert)", zahl, c("Tage", "Monats", "Jahres")[einheit + 1])
@@ -172,11 +172,11 @@ plot.SimLevResult <- function(
   # vielen Nachkommastellen, dass sie exakt sind (12.5 Tsd. statt 12 Tsd.), Endwert mit 3 gueltigen Stellen
   # seit 1.6.5: erreicht der gerundete Betrag 1000, die naechste Einheit; beim Endwert nach dem Runden
   # hoechstens 3 gueltige Stellen (bis 1.6.4 "1000 Tsd." bzw. "100.0")
-  # seit 1.7.0 rechnet der Kern Einheit und Stellen (research_vec op 55 Art 10); ein fehlender Betrag (bei Achsenwerten
+  # seit 1.7.0 rechnet der Kern Einheit und Stellen (dsh_amount); ein fehlender Betrag (bei Achsenwerten
   # auch ein unendlicher) bricht wie bisher ab
   format_amount <- function(x, signif3 = FALSE) {
     z <- as.numeric(x); n <- length(z)
-    o <- .research_vec(55L, z, c(10, signif3), 4 * n)
+    o <- .Call(C_dsh_amount, as.numeric(z), signif3, 4 * n)
     st <- o[3 * n + seq_len(n)]; u <- o[2 * n + seq_len(n)]
     # seit 1.7.0: fehlender Betrag als "NA", unendlicher als "Inf Mio." (bis 1.6.6 Abbruch, in den Sprachen verschieden)
     ifelse(st == 1, "NA", paste0(sprintf("%.*f", as.integer(o[n + seq_len(n)]), o[seq_len(n)]),
@@ -201,11 +201,11 @@ plot.SimLevResult <- function(
   .dash <- .dashboard_returns(x)
   # Mit Sparplan: CAGR geldgewichtet (XIRR), Drawdowns und Gesamtrendite zeitgewichtet (twr_index)
   ext <- .dash$external_flows
-  # Kennzahlen seit 1.7.0 im Kern (research_vec op 55 Arten 1 bis 4)
+  # Kennzahlen seit 1.7.0 im Kern (dsh_total_return, dsh_ann_vol, dsh_max_r, dsh_start_capital)
   tot_ret <- function(r) { f <- .dashboard_returns(r)
-    .research_vec(55L, numeric(0), c(1, f$external_flows, tail(f$twr_index, 1), head(r$worth, 1), tail(r$worth, 1)), 1) }
-  ann_vol <- function(r) .research_vec(55L, numeric(0), c(2, r$statistics$sd, .dashboard_returns(r)$ppy), 1)
-  max_r <- function(v) { o <- .research_vec(55L, v, 3, 2)
+    .Call(C_dsh_total_return, f$external_flows, tail(f$twr_index, 1), head(r$worth, 1), tail(r$worth, 1), 1) }
+  ann_vol <- function(r) .Call(C_dsh_ann_vol, r$statistics$sd, .dashboard_returns(r)$ppy, 1)
+  max_r <- function(v) { o <- .Call(C_dsh_max_r, as.numeric(v), 2)
     if (o[2] == 1) warning(gettext("no non-missing arguments to max; returning -Inf", domain = "R"), call. = FALSE)
     o[1] }
   empty_panel <- function(title) {
@@ -327,9 +327,9 @@ plot.SimLevResult <- function(
     empty_panel("Verteilung der Tagesrenditen")
   } else if ("distribution" %in% selected_panels) {
     # Taegliche Renditen in Prozent (einzahlungsbereinigt, ohne aufgefuellte Tage); seit 1.7.0 rechnet der Kern
-    # (research_vec op 55 Arten 8 und 9) Prozent, Mittel, Standardabweichung und die Normalverteilung
+    # (dsh_daily_pct, dsh_distribution) Prozent, Mittel, Standardabweichung und die Normalverteilung
     nr <- length(.dash$returns)
-    returns <- .research_vec(55L, .dash$returns, c(8, nr), nr + 2)[seq_len(nr)]
+    returns <- .Call(C_dsh_daily_pct, as.numeric(.dash$returns), nr, nr + 2)[seq_len(nr)]
     
     h <- hist(returns,
          breaks = 50,
@@ -346,7 +346,7 @@ plot.SimLevResult <- function(
     # Normalverteilung ueberlagern: 100 Stuetzstellen von min bis max, seit 1.6.4 mit der Klassenbreite der Balken
     # (bis 1.6.3 diff(range) / 50)
     nb <- length(h$breaks)
-    dv <- .research_vec(55L, c(returns, h$breaks), c(9, nr, nb), 2 * nb + 203)
+    dv <- .Call(C_dsh_distribution, as.numeric(c(returns, h$breaks)), nr, nb, 2 * nb + 203)
     lines(dv[2 * nb + 3 + seq_len(100)], dv[2 * nb + 103 + seq_len(100)], col = colors$secondary, lwd = 2, lty = 2)
     
     # Senkrechte Linie beim Mittelwert
@@ -370,9 +370,10 @@ plot.SimLevResult <- function(
   # ===========================================================================
   if ("rolling" %in% selected_panels) {
     # Rollierende Renditen (einzahlungsbereinigt) ueber rolling_window Jahre (seit 1.7.0; bis 1.6.6 fest bis zu 30
-    # Zeilen), kalendergenau annualisiert: Exponent 365.25 / Kalendertage des Fensters (im Kern, research_vec op 55
-    # Art 5: Fenster in Kalendertagen, erste Zeile, Zahl der Werte, Werte)
-    ro <- .research_vec(55L, c(.dash$all_returns, as.numeric(dates)), c(5, n_days, rolling_window), n_days + 5)
+    # Zeilen), kalendergenau annualisiert: Exponent 365.25 / Kalendertage des Fensters (im Kern, dsh_rolling:
+    # Fenster in Kalendertagen, erste Zeile, Zahl der Werte, Werte)
+    ro <- .Call(C_dsh_rolling, as.numeric(c(.dash$all_returns, as.numeric(dates))), n_days, rolling_window,
+                n_days + 5)
     i0 <- ro[2]; cnt <- ro[3]
     if (cnt > 0) {
       rolling_returns <- ro[5 + seq_len(cnt)]
@@ -397,9 +398,9 @@ plot.SimLevResult <- function(
       
       # Positive/negative Werte farblich unterscheiden; seit 1.7.0 je Vorzeichen eine Linie mit Luecken (NaN) statt
       # der Auswahl (bis 1.6.6 liefen gerade Sehnen ueber die Abschnitte des anderen Vorzeichens), am
-      # Vorzeichenwechsel bis zur Nulllinie (research_vec op 55 Art 12)
+      # Vorzeichenwechsel bis zur Nulllinie (dsh_sign_lines)
       n_platz <- 2 * cnt - 1
-      lz <- .research_vec(55L, c(as.numeric(rolling_dates), rolling_returns), c(12, cnt), 1 + 3 * n_platz)
+      lz <- .Call(C_dsh_sign_lines, as.numeric(c(as.numeric(rolling_dates), rolling_returns)), cnt, 1 + 3 * n_platz)
       k <- lz[1]
       lx <- lz[1 + seq_len(k)]
       lines(lx, lz[1 + n_platz + seq_len(k)], col = colors$positive, lwd = 1.5)       # ohne Wert zeichnet lines() nichts
@@ -420,10 +421,10 @@ plot.SimLevResult <- function(
   # ===========================================================================
   if ("monthly" %in% selected_panels) {                          # dates ist nie NULL (oben)
     # Monatsrenditen: Monatsende zu Monatsende (erster Monat ab Starttag), einzahlungsbereinigt, verkettete
-    # Tagesrenditen des Monats; Matrix Jahre x Monate (seit 1.7.0 im Kern, research_vec op 55 Art 6)
+    # Tagesrenditen des Monats; Matrix Jahre x Monate (seit 1.7.0 im Kern, dsh_monthly)
     dates_date <- as.Date(dates)
     yy <- as.integer(format(dates_date, "%Y")); mm <- as.integer(format(dates_date, "%m")); ny <- length(unique(yy))
-    mo <- .research_vec(55L, c(0, .dash$all_returns, yy, mm), c(6, n_days, ny), 13 * ny)
+    mo <- .Call(C_dsh_monthly, as.numeric(c(0, .dash$all_returns, yy, mm)), n_days, ny, 13 * ny)
     monthly_matrix <- matrix(mo[ny + seq_len(12 * ny)], nrow = ny, ncol = 12, byrow = TRUE,
                              dimnames = list(as.character(mo[seq_len(ny)]), month.abb))
     
@@ -497,8 +498,9 @@ plot.SimLevResult <- function(
         # Startkapital brutto (vor Kaufkosten) = invested[1] ohne die Einzahlung des Starttags (Sparrate am
         # ersten Tag, Summe report$<asset>$flows[1]), also start_value; aeltere Ergebnisse ohne invested:
         # Depotwert am Starttag (volle Betraege wie in print())
-        if (length(x$invested) == n_days) sprintf("Startkapital: %.2f EUR", .research_vec(55L,
-          vapply(x$report, function(a) if (length(a$flows) == n_days) as.numeric(a$flows[1]) else 0, 0), c(4, x$invested[1]), 1))
+        if (length(x$invested) == n_days) sprintf("Startkapital: %.2f EUR", .Call(C_dsh_start_capital,
+          as.numeric(vapply(x$report, function(a) if (length(a$flows) == n_days) as.numeric(a$flows[1]) else 0, 0)),
+          x$invested[1], 1))
         else sprintf("Depotwert Starttag: %.2f EUR", head(x$worth, 1)),
         sprintf("Endwert: %.2f EUR", tail(x$worth, 1)),
         if (ext) sprintf("Eingezahlt: %.2f EUR", tail(.dash$invested, 1)),
@@ -560,9 +562,9 @@ plot.SimLevResult <- function(
     rc_x <- .dash$all_returns; rc_c <- .dashboard_returns(compare)$all_returns
     fill_of <- function(r) if (length(r$filled) == n_days) as.logical(r$filled)[-1] else logical(max(0, n_days - 1))
     ok <- !(fill_of(x) | fill_of(compare))
-    # seit 1.7.0 im Kern (research_vec op 55 Art 7): Fenster, Korrelationen und Gesamtkorrelation
+    # seit 1.7.0 im Kern (dsh_rolling_cor): Fenster, Korrelationen und Gesamtkorrelation
     rx <- rc_x[ok]; ry <- rc_c[ok]; m <- length(rx)
-    co <- .research_vec(55L, c(rx, ry), c(7, m), m + 3)
+    co <- .Call(C_dsh_rolling_cor, as.numeric(c(rx, ry)), m, m + 3)
     k <- co[1]
     if (co[2] == 1) {
       rho <- co[3 + seq_len(m - k + 1)]
@@ -600,12 +602,12 @@ plot.SimLevResult <- function(
     # Mit Sparplan (in einem der Ergebnisse) ist CAGR geldgewichtet und Max DD zeitgewichtet
     ext_any <- ext || .dashboard_returns(compare)$external_flows
     metrics <- c(if (ext_any) "CAGR (MWR)" else "CAGR", if (ext_any) "Max. DD (TWR)" else "Max. DD", "Volatilit\u00e4t", "Sharpe")
-    # Werte (Prozent ausser Sharpe), Differenz und Wertung seit 1.7.0 im Kern (research_vec op 55 Art 11): Max. DD und
+    # Werte (Prozent ausser Sharpe), Differenz und Wertung seit 1.7.0 im Kern (dsh_compare): Max. DD und
     # Volatilitaet kleiner ist besser; Wertung 0 neutral (Differenz 0 auf zwei Stellen oder nicht endlich), 1 besser
     # seit 1.7.0: fehlt compare$cagr, steht NA in der Zeile CAGR (bis 1.6.6 rutschten die Werte eine Zeile nach oben)
-    cv <- .research_vec(55L, c(x$cagr, max_r(x$drawdowns), ann_vol(x), x$statistics$sharpe,
-                               compare$cagr %||% NA_real_, max_r(compare$drawdowns), ann_vol(compare),
-                               compare$statistics$sharpe), 11, 16)
+    cv <- .Call(C_dsh_compare, as.numeric(c(x$cagr, max_r(x$drawdowns), ann_vol(x), x$statistics$sharpe,
+                                           compare$cagr %||% NA_real_, max_r(compare$drawdowns), ann_vol(compare),
+                                           compare$statistics$sharpe)), 16)
     strat1_vals <- cv[1:4]
     strat2_vals <- cv[5:8]
     
@@ -656,20 +658,21 @@ plot.SimLevResult <- function(
 .dashboard_returns <- function(x) {
   w <- as.numeric(x$worth); n <- length(w)
   # Zahlungen je Tag: Summe ueber die Anlagen (eine Reihe der Laenge 1 gilt fuer alle Tage), andere Laenge als n: keine;
-  # seit 1.7.0 im Kern (research_vec op 55 Art 0), dort auch die Sparplan-Kennung aelterer Ergebnisse. Unpassende
+  # seit 1.7.0 im Kern (dsh_flows_tag), dort auch die Sparplan-Kennung aelterer Ergebnisse. Unpassende
   # Laengen (ungleich und nicht 1, nur in von Hand veraenderten Ergebnissen) seit 1.7.0 mit der Meldung c.dash_flows in
-  # allen Sprachen (Pruefung im Kern, op 65 Art 3; bis 1.6.6 in R Wiederverwendung der kuerzeren Reihe, in Python und
+  # allen Sprachen (Pruefung im Kern, dsh_flows_ok; bis 1.6.6 in R Wiederverwendung der kuerzeren Reihe, in Python und
   # Julia je ein anderer Fehler)
   fl <- lapply(x$report, function(a) as.numeric(a$flows))
-  if (!as.logical(.research_vec(65L, numeric(0), c(3, lengths(fl)), 1)))
+  if (!as.logical(.Call(C_dsh_flows_ok, as.double(lengths(fl)), 1)))
     chk_stop("c.dash_flows", paste(lengths(fl), collapse = ", "))
-  oz <- .research_vec(55L, unlist(fl, use.names = FALSE), c(0, n, length(fl), lengths(fl)), n + 2)
+  oz <- .Call(C_dsh_flows_tag, as.numeric(unlist(fl, use.names = FALSE)), n, length(fl), as.double(lengths(fl)),
+              n + 2)
   flows <- oz[seq_len(n)]
-  # seit 1.7.0 im Kern (research_vec op 37): Tagesrenditen wie in simulation() aus twr_index, aeltere Ergebnisse Zahlung
+  # seit 1.7.0 im Kern (aus_twr): Tagesrenditen wie in simulation() aus twr_index, aeltere Ergebnisse Zahlung
   # zum Tagesende; Einzahlungssumme und Index alter Form
   tw <- if (length(x$twr_index) == n) as.numeric(x$twr_index) else numeric(0)
   nr <- max(n - 1L, 0L)
-  o <- .research_vec(37L, c(w, flows, tw), c(n, 1, length(tw), 1, 1), nr + 2 * n)
+  o <- .Call(C_aus_twr, as.double(c(w, flows, tw)), n, 1, length(tw), 1, 1, nr + 2 * n)
   all_r <- o[seq_len(nr)]
   filled <- if (length(x$filled) == n) as.logical(x$filled) else logical(n)
   r <- all_r[!filled[-1]]

@@ -3,7 +3,7 @@
  *             des Versuchsplans (.ps_design) und Nachbarschaften im Parameterraum (.ps_neighbours) an je einer Stelle
  *             für R, Python und Julia (bis 1.6.6 je Sprache eine Fassung in param_search.R/.py/.jl, frühere Dateinamen). Prüfungen,
  *             Tabellen, Nebenbedingungen, Gleichheit der Werte (match, unique der Zeilen), Faktorcodes und
- *             Meldungstexte bleiben in den Sprachen; das Plateau rechnet research_vec (op 35).
+ *             Meldungstexte bleiben in den Sprachen; das Plateau rechnet (ueb_param_plateau).
  * Regeln:     eigener SimLev-Code, Regeln von SimLev 1.6.6 (R ist die Referenz). Zufall nur in sl_ps_lhs über den
  *             übergebenen Strom.
  * Prüfung:    Gleichlauf tests/werkzeuge/gleichlauf/ps_fuzz.R (gegen R 1.6.6) und der Katalog (forschung).
@@ -13,7 +13,8 @@
 
 #include <stdint.h>
 
-#include "slc.h"
+#include "slc_gkx_ctx.h"
+#include "slc_gzu_rng.h"
 
 #ifdef __cplusplus
 extern "C" {

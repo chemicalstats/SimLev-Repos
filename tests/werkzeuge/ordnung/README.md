@@ -52,6 +52,7 @@ ordnet um; er ändert nie den Inhalt einer Rechnung.
 | `kopfkern_zerlegen` | Kopfkern in gleich eingebundene Teile zerlegen |
 | `cpp_zerlegen` | `.cpp`-Datei des Kerns zerlegen |
 | `verteilerzweig` | Verteilerzweig (Marke) zu eigener Funktion |
+| `verteiler_aufloesen` | Rechenart des Verteilers als eigene Kernfunktion im Kopf ihres Zielbereichs mit eigener Bindung je Sprache; Aufrufstellen der Hüllen auf die Bindung umgestellt; Symbole gegen eine erwartete Liste (`--symbole-erwartet`), Fingerabdruck als Ersatz (Kern nur verlegt, Bindungen nur ergänzt) |
 | `wirt_teilen` | Wirt der Bindung teilen (`b_*.cpp`, C-Hülle für Julia, `_ext_*.cpp`) |
 | `huelle_zerlegen` | Hüllendatei zerlegen oder umbenennen |
 | `jl_bindung` | `ccall`-Stellen der Julia-Hülle in Bindungsfunktionen `b_<ber>.jl` |
@@ -79,10 +80,11 @@ daraus. `<ordner>` enthält `einheiten.tsv` mit der Spalte `bereich` und `kanten
 (`register.py erzeugen`); das Werkzeug schreibt dort nichts. Kanten: die Aufrufkarte (Kern, Bindungen, Hüllen,
 Bezüge), `#include` (C/C++), `kontext` und `einbettung` (ein Kopf übersetzt nur hinter einer einbindenden Datei, die
 ihm Namen mitbringt; der Wirtsrahmen IHO/GKX zählt nicht als Einbettung), Python-Importe, Julia `include`, `using`,
-`import` (nicht `import ..SimLev` ohne Namensliste) und `verteiler` (Hülle ruft `research_vec` mit fester op: Kante
-zum Rumpf des Zweigs). `--aus` listet jede
+`import` (nicht `import ..SimLev` ohne Namensliste; die `include`-Zeilen eines Modulrahmens laden die Datei nur und
+zählen nicht als Benutzung, Befund `laden`); jede Rechenart der Research-Köpfe hat eine eigene Bindung je
+Sprache, ihre Kanten (Hülle -> Bindung -> Kernfunktion) sind gewöhnliche Aufrufkanten. `--aus` listet jede
 Kante zwischen verschiedenen Bereichen mit Datei, Name, Bereich, Stufe und Schicht beider Enden, Art, Sprache,
-Befund (`stufe`, `bereich_unbekannt`, `erlaubt`, `ohne_bereich`, `mehrdeutig` bei mehreren gleichnamigen Kandidaten,
+Befund (`stufe`, `bereich_unbekannt`, `erlaubt`, `laden`, `ohne_bereich`, `mehrdeutig` bei mehreren gleichnamigen Kandidaten,
 leer) und der Zahl der Kanten des Bereichspaars;
 `--verstoesse` nur die Befunde `stufe` und `bereich_unbekannt`, `--paare` die Zählung je Bereichspaar.
 `stufenrichtung_erlaubt.tsv` (von Hand; Spalten `quelle_bereich`, `ziel_bereich`, `muster`, `grund`; fnmatch, `muster`

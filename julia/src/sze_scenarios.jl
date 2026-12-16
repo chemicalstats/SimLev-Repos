@@ -124,8 +124,10 @@ function scenario_risk(x, weights; alpha = 0.05)
     X = reshape(reduce(hcat, [_fvec(x["scenarios"][k]) for k in nms]), SimLev.nrow(x["scenarios"]), length(nms))
     q = _fvec(x["prob"])
     r = D._matvec(X, w)
-    # seit 1.7.0 im Kern (research_vec op 25; Quantile mit Toleranz, CVaR nach Rockafellar & Uryasev)
-    o = SimLev.SignalsCore.research_vec(25, vcat(r, q), Float64[length(r), alpha], 8)
+    # seit 1.7.0 im Kern (sze_scenario_risk; Quantile mit Toleranz, CVaR nach Rockafellar & Uryasev)
+    x_rq = Vector{Float64}(vcat(r, q)); o = Vector{Float64}(undef, 8)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_sze_scenario_risk(x_rq, length(x_rq), Float64(length(r)), Float64(alpha), o,
+                                                             length(o)))
     RVector(o; names = ["mean", "volatility", "var", "cvar", "q05", "q50", "q95", "prob_loss"])
 end
 

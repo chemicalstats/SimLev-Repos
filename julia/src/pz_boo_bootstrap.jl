@@ -1,9 +1,11 @@
 # julia/src/pz_boo_bootstrap.jl – Prüfzugang BOO im Modul Bootstrap: Einheiten, die nur die Tests erreichen (aus boo_bootstrap.jl).
 
-"Optimale Blocklänge nach Politis & White (2004), R: `.pw_block` (seit 1.7.0 im Kern, research_vec op 31)."
+"Optimale Blocklänge nach Politis & White (2004), R: `.pw_block` (seit 1.7.0 im Kern, boo_block_length)."
 function _pw_block(x)
     x = _dvec(x)
-    r = _rv(31, x, [length(x), 1, 0, 0], 2)
+    x_bl = Vector{Float64}(x); r = Vector{Float64}(undef, 2)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_boo_block_length(x_bl, length(x_bl), Float64(length(x)), 1.0, 0.0, 0.0, r,
+                                                            length(r)))
     return RVector([r[1], r[2]]; names = ["stationary", "circular"])
 end
 

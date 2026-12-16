@@ -28,11 +28,12 @@ beginnen mit `who`. Ergebnis: NamedTuple `tax_rate`, `marginal_tax_rate`, `soli_
 """
 function _tax_rates(rate, church_tax, guenstigerpruefung, marginal_rate, include_soli, soli_rate, who::AbstractString;
                     details::Bool = false, tariff_on::Bool = false, io::IO = stdout)
-    # seit 1.7.0 im Kern (research_vec op 36); Fall 0 keine Prüfung, 1 ohne Grenzsteuersatz, 2 persönlicher Satz
+    # seit 1.7.0 im Kern (sim_tax_rates); Fall 0 keine Prüfung, 1 ohne Grenzsteuersatz, 2 persönlicher Satz
     # günstiger, 3 Abgeltungsteuer bleibt
-    o = SimLev.SignalsCore.research_vec(36, Float64[], Float64[Float64(rate), church_tax === nothing ? NaN : Float64(church_tax),
+    o = Vector{Float64}(undef, 8)
+    SimLev.CAbi.check(SimLev.SLib.simlev_c_sim_tax_rates(Float64(rate), church_tax === nothing ? NaN : Float64(church_tax),
             guenstigerpruefung === true ? 1.0 : 0.0, marginal_rate === nothing ? NaN : Float64(marginal_rate),
-            include_soli === true ? 1.0 : 0.0, Float64(soli_rate), tariff_on ? 1.0 : 0.0], 8)
+            include_soli === true ? 1.0 : 0.0, Float64(soli_rate), tariff_on ? 1.0 : 0.0, o, length(o)))
     tax_rate = o[1]; effective_tax_rate = o[4]
     mtr = marginal_rate === nothing ? nothing : o[2]
     soli_rate = o[3]; church_k = o[5]; soli_factor_income = o[6]

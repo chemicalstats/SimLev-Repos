@@ -14,6 +14,7 @@
  * Prüforakel: R 4.3.3 %*%, crossprod, tcrossprod (Referenz-BLAS; nur Plausibilität, relativ).
  */
 #include "slc_gkx_internal.h"
+#include "slc_gla_linalg.h"
 #include "slk_gnu_la.h"
 
 #include <stddef.h>

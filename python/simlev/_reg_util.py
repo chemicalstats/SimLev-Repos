@@ -9,12 +9,16 @@ from __future__ import annotations
 
 import numpy as np
 
+from . import _ext as _cext
+
 
 def _which_max(v, empty=None):
     """R's ``which.max`` (0-basiert): erster Index des größten Werts, NA und NaN übergangen; ``empty``, wenn es
     keinen gibt (R: ``integer(0)``). Seit 1.6.1 eine Fassung für alle Module (bis 1.6.0 je Modul eine Kopie); seit
-    1.7.0 im Kern (op 59 Art 8)."""
-    k = int(_da_rv(8, v, [1], 1)[0])
+    1.7.0 im Kern (por_which_minmax)."""
+    o = np.empty(1)
+    _cext.por_which_minmax(np.ascontiguousarray(np.asarray(v, dtype=np.float64).ravel()), 1.0, o)
+    k = int(o[0])
     return empty if k == 0 else k - 1
 
 
@@ -27,5 +31,4 @@ def _cov2cor(V):
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._kon_util import _da_rv  # noqa: E402
 from ._gnu_util import _stats  # noqa: E402

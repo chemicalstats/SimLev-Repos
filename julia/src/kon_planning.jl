@@ -105,8 +105,13 @@ function series_shift_return(data, columns, target; type = ["returns", "prices"]
     end
     n = SimLev.nrow(data)
     dd = "date" in nms ? DA._to_date_days(data["date"], "series_shift_return: data\$date") : nothing
-    # seit 1.7.0 order() im Kern (research_vec op 58 Art 12)
-    o = dd !== nothing ? Int[Int(v) for v in SimLev.Dependence._dep_rv(12, dd, Float64[], n)] : collect(1:n)
+    # seit 1.7.0 order() im Kern (kon_order_stable)
+    o = collect(1:n)
+    if dd !== nothing
+        dv = Float64[Float64(v) for v in dd]; ov = Vector{Float64}(undef, n)
+        SimLev.CAbi.check(SimLev.SLib.simlev_c_kon_order_stable(dv, length(dv), ov, length(ov)))
+        o = Int[Int(v) for v in ov]
+    end
     if type == "prices" && dd !== nothing
         keys_ = [isnan(v) ? :NA : v for v in dd]
         length(unique(keys_)) < length(keys_) &&

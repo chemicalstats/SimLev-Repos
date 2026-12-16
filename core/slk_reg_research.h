@@ -3,8 +3,8 @@
 // Rechnung ohne R, Python und Julia.
 //
 // GEMEINSAME QUELLE FUER R, PYTHON UND JULIA: R ruft die Kerne ueber die
-// .Call-Huellen in r/src/b_iba.cpp und r/src/b_reg.cpp auf (sie wandeln nur die R-Objekte um),
-// Python ueber das Erweiterungsmodul simlev._ext (python/src/_ext_iba.cpp und python/src/_ext_reg.cpp).
+// .Call-Huellen in r/src/b_reg.cpp auf (sie wandeln nur die R-Objekte um),
+// Python ueber das Erweiterungsmodul simlev._ext (python/src/_ext_reg.cpp).
 // Kanonisch in core/; R und Python bauen aus
 // Byte-fuer-Byte-Kopien in r/src/ bzw. python/src/core/ (core/sync.py
 // --write/--check); Aenderungen nur in core/ vornehmen und danach kopieren.
@@ -24,7 +24,7 @@
 //                      hmm_forward_backward ohne Aufrufer im Paket entfaellt seit 1.6.4)
 //   hmm_em              Baum-Welch-EM aus einem Startwert (seit 1.5.0)
 //
-// Inhalt:     rv_op_43, rv_op_44, rv_op_45, rv_op_47.
+// Inhalt:     rv_op_43, rv_op_44, rv_op_45, rv_op_47, rv_dep_7, rv_dep_9, rv_dep_10, rv_svix_2.
 #ifndef SLK_REG_RESEARCH_H
 #define SLK_REG_RESEARCH_H
 
@@ -407,7 +407,7 @@ static bool regime_pick(int64_t T, int64_t m, int64_t nd, const double* M, const
   return true;
 }
 
-// research_vec op 43
+// op 43 (reg_regime_pick; Belegung in core/README.md)
 static inline bool rv_op_43(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
   const char* fn = "rv_op_43";
   rv_len_(fn, "par", np, 6);
@@ -419,7 +419,7 @@ static inline bool rv_op_43(int64_t nx, const double* x, int64_t np, const doubl
   return regime_pick(T, m, nd, x, x + T * m, x + T * m + T, art, spalte, par[5], out);
 }
 
-// research_vec op 44
+// op 44 (reg_hmm_prep, reg_hmm_mindest; Belegung in core/README.md)
 static inline bool rv_op_44(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
   const char* fn = "rv_op_44";
   if (np == 4) {                                                // art 1: Mindestzahl (seit 1.7.0)
@@ -439,7 +439,7 @@ static inline bool rv_op_44(int64_t nx, const double* x, int64_t np, const doubl
   return true;
 }
 
-// research_vec op 45
+// op 45 (reg_hmm_order; Belegung in core/README.md)
 static inline bool rv_op_45(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
   const char* fn = "rv_op_45";
   rv_len_(fn, "par", np, 5);
@@ -451,7 +451,7 @@ static inline bool rv_op_45(int64_t nx, const double* x, int64_t np, const doubl
                    x + k * d + d * d * k + k * k + k, par[3], par[4], out);
 }
 
-// research_vec op 47
+// op 47 (reg_hmm_init; Belegung in core/README.md)
 static inline bool rv_op_47(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
   const char* fn = "rv_op_47";
   rv_len_(fn, "par", np, 5);
@@ -462,6 +462,85 @@ static inline bool rv_op_47(int64_t nx, const double* x, int64_t np, const doubl
   rv_len_(fn, "x", nx, rv_n(T) * d + (art == 0 ? T : 0) + rv_n(d) * d);
   rv_len_(fn, "out", nout, rv_n(k) * d + rv_n(d) * d * k + rv_n(k) * k + 1);
   return hmm_init(T, d, k, x, art == 0 ? x + T * d : nullptr, win, x + T * d + (art == 0 ? T : 0), out);
+}
+
+// ---------------------------------------------------------------------------
+// Rechenarten des Bereichs (Aufruf ueber die Bindungen je Rechenart): par[] in der
+// Belegung aus core/README.md, die Bindung legt es mit ihren benannten Argumenten an.
+// ---------------------------------------------------------------------------
+
+// op 58 Art 7 (rv_dep; reg_runs): Laeufe von TRUE mit Laenge >= min_run (rle)
+static inline bool rv_dep_7(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_dep";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 14);
+  rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 1 + rv_n(3) * nx);
+  const double mr = par[1];
+  int64_t m = 0, i = 0;
+  double* st = out + 1; double* en = out + 1 + nx; double* ln = out + 1 + 2 * nx;
+  for (int64_t q = 1; q < nout; ++q) out[q] = 0;
+  while (i < nx) {
+    int64_t j = i;
+    while (j + 1 < nx && (x[j + 1] != 0) == (x[i] != 0)) ++j;
+    const double len = (double) (j - i + 1);
+    if (x[i] != 0 && len >= mr) { st[m] = (double) (i + 1); en[m] = (double) (j + 1); ln[m] = len; ++m; }
+    i = j + 1;
+  }
+  out[0] = (double) m;
+  return true;
+}
+
+// op 58 Art 9 (rv_dep; reg_viterbi): Viterbi-Pfad aus lB, log(A), log(p0)
+static inline bool rv_dep_9(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_dep";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 14);
+  rv_len_(fn, "par", np, 3);
+  const int64_t T = rv_i64_(fn, par, 1, 1, RV_N_MAX), k = rv_i64_(fn, par, 2, 1, INT_MAX);
+  rv_len_(fn, "x", nx, rv_n(T) * k + rv_n(k) * k + k); rv_len_(fn, "out", nout, T + 1);
+  std::vector<double> lA((std::size_t) (k * k)), lp((std::size_t) k);
+  for (int64_t q = 0; q < k * k; ++q) lA[(std::size_t) q] = sl_r_log1(x[T * k + q]);
+  for (int64_t q = 0; q < k; ++q) lp[(std::size_t) q] = sl_r_log1(x[T * k + k * k + q]);
+  bool nan = false;
+  for (int64_t q = 0; q < T * k && !nan; ++q) nan = x[q] != x[q];
+  for (double v : lA) nan = nan || v != v;
+  for (double v : lp) nan = nan || v != v;
+  for (int64_t t = 0; t < T; ++t) out[t] = 0;
+  out[T] = nan ? 1.0 : 0.0;
+  if (nan) return true;
+  std::vector<int32_t> path((std::size_t) T);
+  sl_ctx cx; sl_ctx_init(&cx);
+  if (sl_hmm_viterbi(&cx, T, (int) k, T * k, x, (int64_t) lA.size(), lA.data(), lp.data(), path.data()) !=
+      SL_OK)
+    return false;
+  for (int64_t t = 0; t < T; ++t) out[t] = path[(std::size_t) t];
+  return true;
+}
+
+// op 58 Art 10 (rv_dep; reg_which_max): which.max (1-basiert, 0 = kein Wert)
+static inline bool rv_dep_10(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_dep";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 14);
+  rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, 1);
+  int64_t w = -1;
+  for (int64_t i = 0; i < nx; ++i) if (x[i] == x[i] && (w < 0 || x[i] > x[w])) w = i;
+  out[0] = (double) (w + 1);
+  return true;
+}
+
+// op 65 Art 2 (rv_svix; reg_cov2cor): cov2cor (sl_r_cov2cor) mit Merker der Warnung
+static inline bool rv_svix_2(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
+  const char* fn = "rv_svix";
+  rv_lmin_(fn, "par", np, 1);
+  rv_int_(fn, par, 0, 0, 3);
+  rv_len_(fn, "par", np, 2);
+  const int64_t p = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, rv_n(p) * p); rv_len_(fn, "out", nout, p * p + 1);
+  int warn = 0;
+  slc_r_cov2cor(p, x, out, &warn);
+  out[p * p] = warn ? 1.0 : 0.0;
+  return true;
 }
 }  // namespace
 

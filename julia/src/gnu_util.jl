@@ -32,11 +32,6 @@ _getel(r, k) = r isa AbstractDict ? r[k] : r isa NamedTuple ? getfield(r, Symbol
 dependence, optimize, overfitting, tactical, RFmt und RStats (bis 1.6.2 acht gleiche Kopien; RExpr bleibt eigen)."
 _isna(v) = v === missing || v === nothing || (v isa AbstractFloat && isnan(v))
 
-"""Rechnungen von deep_analysis, data_prep und den gemeinsamen Hilfen im Kern (seit 1.7.0; `research_vec` op 59, Arten
-in `core/slk_iba_verteiler.h`; SignalsCore ist erst zur Laufzeit geladen)."""
-_da_rv(art, x, par, nout) = SimLev.SignalsCore.research_vec(59, Float64[Float64(v) for v in x],
-                                                            Float64[Float64(art); Float64[Float64(v) for v in par]], nout)
-
 _setdiff(a, b) = _unique([x for x in a if !(x in b)])
 
 "`unique` mit erster Reihenfolge (Vergleich mit `in`)."

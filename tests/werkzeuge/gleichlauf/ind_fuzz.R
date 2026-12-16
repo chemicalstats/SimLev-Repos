@@ -3,7 +3,7 @@
 # Vektor bzw. Spalte, cumulative, log und ppy; seit 1.6.6 in der Hälfte der Fälle i00001 … indicator_distance …
 # indicator_stop; seit 1.6.6 zweiter Teil j00001 … mit indicator_sar, _ichimoku, _aroon, _adx, _efficiency, _drawdown,
 # _sharpe, eigene Startwerte; seit 1.6.6 dritter Teil k00001 … mit indicator_adaptive_ma, _filter, _trend_mode, _cog,
-# eigene Startwerte, Teil i und j unverändert; seit 1.6.6 vierter Teil l00001 … in ind_fuzz_i3c.R): Indikatorbibliothek im Kern (core/indicator_core_impl.h) und series_trading_days; Werte
+# eigene Startwerte, Teil i und j unverändert; seit 1.6.6 vierter Teil l00001 … in ind_fuzz_i3c.R): Indikatorbibliothek im Kern (core/slk_ind_core.h) und series_trading_days; Werte
 # als Hex (ref_tools.R), Meldungen und Hinweise zeichengleich.
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/ind_fuzz.R <n> <seed>

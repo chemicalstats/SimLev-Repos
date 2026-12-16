@@ -18,7 +18,7 @@ Dazu die Hilfen :class:`RError` (Fehler mit R's Meldungstext), ``_as_matrix``, `
 ``_vec_out`` für die übrigen ``_r``-Module.
 
 Seit 1.0.0 rechnet SimLev Matrixprodukte, Cholesky, Dreieckslöser, SPD-Löser,
-Eigenwerte und QR/kleinste Quadrate in der C-Bibliothek slc (:mod:`simlev._lib`). Die Nachbildungen von ``%*%``, ``crossprod``, ``solve``, ``chol``, ``backsolve``,
+Eigenwerte und QR/kleinste Quadrate in der C-Bibliothek slc (:mod:`simlev._gzu_lib`). Die Nachbildungen von ``%*%``, ``crossprod``, ``solve``, ``chol``, ``backsolve``,
 ``determinant``, ``eigen`` und ``qr`` über Referenz-BLAS, LAPACK und LINPACK sind entfallen.
 
 Eingaben: 2-D ``numpy``-Arrays oder ``pandas.DataFrame`` (Matrix, dimnames
@@ -27,14 +27,14 @@ Listen, Skalare (Vektor), ``pandas.Series`` (benannter Vektor). Matrizen
 werden als 2-D-``ndarray`` zurückgegeben, mit dimnames als ``DataFrame``.
 """
 from __future__ import annotations
-from .. import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
+from .. import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 
 import math
 
 import numpy as np
 import pandas as pd
 
-__all__ = ["outer", "diag", "all_equal_numeric", "RError"]
+__all__ = ["diag", "all_equal_numeric", "RError"]
 
 class RError(ValueError):
     """Fehler mit R's Meldungstext (``conditionMessage``)."""
@@ -117,35 +117,6 @@ def _vec_out(v, names=None):
     if names is None:
         return v
     return pd.Series(v, index=names)
-
-
-# ── outer ─────────────────────────────────────────────────────────────────
-
-
-def outer(X, Y, FUN="*"):
-    """``outer(X, Y)`` mit ``FUN = "*"`` (wie R über ein Matrixprodukt mit innerer Länge 1: jedes Element ist
-    ``0 + x[i] * y[j]``, also ``+0`` statt ``-0``). Seit 1.6.3 nur dieser Fall (einziger Aufrufer
-    ``optimize``; die Zweige ``+ - / ^`` und Funktionen hatten keinen Aufrufer)."""
-    if not (isinstance(FUN, str) and FUN == "*"):
-        raise RError("unsupported FUN")
-    mx = _as_r(X)
-    my = _as_r(Y)
-    dX = list(mx.dim) if mx.is_matrix else [mx.length]
-    dY = list(my.dim) if my.is_matrix else [my.length]
-    # Seit 1.0.0 ohne die Nachbildung der Referenz-BLAS: bei innerer Länge 1 ist das
-    # Matrixprodukt genau die Summe 0 + Produkt (wie dgemm und R's simple_matprod).
-    with np.errstate(all="ignore"):
-        Z = 0.0 + np.multiply.outer(np.asarray(mx.v, dtype=np.float64), np.asarray(my.v, dtype=np.float64))
-    flat = Z.ravel(order="F")
-    dims = dX + dY
-    if len(dims) == 2:
-        Z = flat.reshape(dims, order="F")
-        rn = mx.names if not mx.is_matrix else None
-        cn = my.names if not my.is_matrix else None
-        if mx.is_matrix or my.is_matrix:
-            return Z
-        return _out(Z, rn, cn)
-    return flat.reshape(dims, order="F")
 
 
 # ── Vergleich, Symmetrie ──────────────────────────────────────────────────
@@ -248,6 +219,6 @@ def diag(x=1, nrow=None, ncol=None):
     return out
 
 
-from .base import quiet_fp  # noqa: E402
+from .._ipr_pruefen import quiet_fp  # noqa: E402
 
 quiet_fp(globals(), __all__)

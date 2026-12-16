@@ -10,7 +10,7 @@
 # die Eingabe der Tagesengine, den Zustand vor der Engine, Kalender, Bausteine und die Teile der Auswertung, die nicht
 # vom Lauf abhaengen (.sim_prep_capture). Spaeter tauscht .sim_prep_run nur die Kurs- und Signalspalten (aufgefuellt
 # wie in .sim_prepare_data) und rechnet Engine und Auswertung in einem Kernaufruf (C_sim_run_prepared,
-# core/evaluate_core_impl.h simlev_run::run_prepared); Meldungen der Engine und der Auswertung, Ergebnisobjekt und
+# core/slk_sim_evaluate.h simlev_run::run_prepared); Meldungen der Engine und der Auswertung, Ergebnisobjekt und
 # Fehler entstehen mit denselben Funktionen wie in simulation().
 #
 # Bitgleich zu simulation(): dieselben Kernaufrufe in derselben Reihenfolge. Die Vorlage gilt nur, wenn ihre Phasen 1
@@ -126,13 +126,13 @@
     lo <- min(v); hi <- max(v)
     if (!(is.finite(lo) && is.finite(hi) && lo >= 1e-100 && hi <= 1e100)) return(NULL)
   }
-  # seit 1.6.7: Signale mit NA (Hinweis in simulation()) rechnet simulation(), 0/1 als TRUE/FALSE vor dem Auffuellen
+  # seit 1.7.0: Signale mit NA (Hinweis in simulation()) rechnet simulation(), 0/1 als TRUE/FALSE vor dem Auffuellen
   for (cc in P$sig) {
     v <- data[[cc]]
     if (!is.null(attributes(v)) || !(is.logical(v) || (is.numeric(v) && all(is.na(v) | v == 0 | v == 1))) || anyNA(v))
       return(NULL)
   }
-  # seit 1.6.7: Zeilen ohne Handel nach der Regel auto (Hinweis in simulation()) rechnet simulation()
+  # seit 1.7.0: Zeilen ohne Handel nach der Regel auto (Hinweis in simulation()) rechnet simulation()
   if (nrow(data) > 1L) {
     day <- as.numeric(data$date)
     handel <- rep(FALSE, nrow(data))

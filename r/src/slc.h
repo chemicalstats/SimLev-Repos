@@ -1,7 +1,7 @@
 /* core/slc.h – öffentliche Schnittstelle (C-ABI) der Bibliothek slc (SimLev core)
  *
- * Verfahren:  siehe die Kerndateien slc_ctx.cpp (Kontext), slc_rng.cpp (Zufallsgenerator),
- *             slc_sample.cpp (Ziehungen), slc_normal.cpp (Normalverteilung), slc_special.cpp
+ * Verfahren:  siehe die Kerndateien slc_gkx_ctx.cpp (Kontext), slc_gzu_rng.cpp (Zufallsgenerator),
+ *             slc_gzu_sample.cpp (Ziehungen), slc_gsp_normal.cpp (Normalverteilung), slc_gsp_special.cpp
  *             (lgamma, unvollständige Beta, t, logistisch); jede nennt ihre Quellen.
  * Quellen:    Literatur je Kerndatei.
  * Konstanten: core/slc_constants.h, erzeugt von core/gen_constants.py.
@@ -47,7 +47,7 @@ extern "C" {
 
 #define SLC_VERSION "0.1.0"
 
-/* ── Kontext: Fehler, Warnungen, Abbruch (slc_ctx.cpp) ──────────────────────── */
+/* ── Kontext: Fehler, Warnungen, Abbruch (slc_gkx_ctx.cpp) ──────────────────────── */
 
 #define SL_MSG_LEN 512
 #define SL_WARN_MAX 8
@@ -79,7 +79,7 @@ void        sl_warn(sl_ctx *cx, const char *fmt, ...) SL_NOTHROW;             /*
 int         sl_interrupted(sl_ctx *cx) SL_NOTHROW;              /* 1 (und SL_EINTR) bei Benutzerabbruch */
 const char *sl_version(void) SL_NOTHROW;
 
-/* ── Fehlwerte: ein Zustand, ein Bitmuster am Auslass (slc_ctx.cpp) ───────── */
+/* ── Fehlwerte: ein Zustand, ein Bitmuster am Auslass (slc_gkx_ctx.cpp) ───────── */
 
 /* Bitmuster fehlender Werte an der Grenze zur Sprache: stilles NaN mit unterem Wort 1954 (R zeigt es als NA) */
 #define SL_NA_BITS UINT64_C(0x7FF80000000007A2)
@@ -95,7 +95,7 @@ static inline double sl_na(void)
 int64_t     sl_na_auslass(double *x, int64_t n) SL_NOTHROW;
 int         sl_na_auslass_noetig(const double *x, int64_t n) SL_NOTHROW;
 
-/* ── Zufallsgenerator xoshiro256** (slc_rng.cpp) ───────────────────────── */
+/* ── Zufallsgenerator xoshiro256** (slc_gzu_rng.cpp) ───────────────────────── */
 
 typedef struct sl_rng { uint64_t s[4]; } sl_rng;     /* 32 Byte, Host-Bytereihenfolge */
 
@@ -109,7 +109,7 @@ int32_t  sl_rng_seed31(sl_rng *global) SL_NOTHROW;              /* nächster Sta
 double   sl_unif01(sl_rng *r) SL_NOTHROW;                       /* (floor(x / 2^11) + 1/2) 2^-53, höchstens 1 - 2^-53: in (0, 1) */
 int      sl_runif(sl_ctx *cx, sl_rng *r, int64_t n, double a, double b, double *out) SL_NOTHROW;
 
-/* ── Ziehungen (slc_sample.cpp) ─────────────────────────────────────────── */
+/* ── Ziehungen (slc_gzu_sample.cpp) ─────────────────────────────────────────── */
 
 int64_t sl_rint(sl_rng *r, int64_t n) SL_NOTHROW;               /* gleichverteilt in [0, n), n >= 1 */
 int sl_sample(sl_ctx *cx, sl_rng *r, int64_t n, int64_t size, int replace,
@@ -125,7 +125,7 @@ int sl_rchisq(sl_ctx *cx, sl_rng *r, int64_t n, double df, double *out) SL_NOTHR
 int sl_pooled_draw(sl_ctx *cx, sl_rng *r, int64_t nc, const int64_t *nr, const double *cw, double L, int64_t nper,
                    int64_t n, int32_t *ctry, int32_t *row) SL_NOTHROW;
 
-/* ── Normalverteilung (slc_normal.cpp) ─────────────────────────────────── */
+/* ── Normalverteilung (slc_gsp_normal.cpp) ─────────────────────────────────── */
 
 double sl_erfc(double x) SL_NOTHROW;
 double sl_pnorm1(double x, int lower) SL_NOTHROW;               /* Standardnormal, ein Wert */
@@ -136,7 +136,7 @@ int    sl_pnorm(sl_ctx *cx, int64_t n, const double *x, double mu, double sd, in
 int    sl_qnorm(sl_ctx *cx, int64_t n, const double *p, double mu, double sd, int lower, double *out) SL_NOTHROW;
 int    sl_dnorm(sl_ctx *cx, int64_t n, const double *x, double mu, double sd, int give_log, double *out) SL_NOTHROW;
 
-/* ── lgamma, unvollständige Beta, t, logistisch (slc_special.cpp) ──────── */
+/* ── lgamma, unvollständige Beta, t, logistisch (slc_gsp_special.cpp) ──────── */
 
 int    sl_lgamma(sl_ctx *cx, int64_t n, const double *x, double *out) SL_NOTHROW;
 int    sl_pbeta(sl_ctx *cx, int64_t n, const double *x, double a, double b, int lower, double *out) SL_NOTHROW;
@@ -149,9 +149,9 @@ int    sl_qlogis(sl_ctx *cx, int64_t n, const double *p, double *out) SL_NOTHROW
 }
 #endif
 
-#include "slc_linalg.h"   /* lineare Algebra, Matrixprodukt, kleinste Quadrate, Stineman, Spline, Kerndichte */
+#include "slc_gla_linalg.h"   /* lineare Algebra, Matrixprodukt, kleinste Quadrate, Stineman, Spline, Kerndichte */
 
 #endif /* SLC_H */
 
-#include "slc_opt.h"   /* Optimierer und numerischer Gradient */
+#include "slc_gop_opt.h"   /* Optimierer und numerischer Gradient */
 #include "slc_models.h"   /* Modelle (GARCH/GJR, GPD, DCC, MS-GARCH und HMM, Bootstrap-Kerne) */

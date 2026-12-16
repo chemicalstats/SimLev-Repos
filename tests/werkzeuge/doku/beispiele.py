@@ -109,7 +109,7 @@ def command(lang, file):
     if lang == "r":
         return ["Rscript", file]
     if lang == "python":
-        return [sys.executable, file]
+        return [sys.executable, "-B", "-s", file]   # Paket über PYTHONPATH
     return ["julia", "--project=" + os.path.join(ROOT, "julia"), file]
 
 

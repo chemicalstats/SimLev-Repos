@@ -1,5 +1,5 @@
 # Herkunft:           nachgebildet nach R 4.3.3, src/library/stats/R/optimize.R und src/library/stats/src/optimize.c
-#                     (do_fmin, fcn1); Brent_fmin seit 1.6.0 im Kern (core/slc_opt_fmin.cpp, bis 1.5.2 _optim.py)
+#                     (do_fmin, fcn1); Brent_fmin seit 1.6.0 im Kern (core/slc_gop_opt_fmin.cpp, bis 1.5.2 _optim.py)
 # Rechte:             The R Core Team, teils Robert Gentleman und Ross Ihaka, The R Foundation (laut
 #                     Kopf der jeweiligen R-Quelle); Verfahren R. P. Brent, Algorithms for
 #                     Minimization without Derivatives (1973), über Netlib go/fmin.f (ohne Urheber-
@@ -9,10 +9,10 @@
 #                     SimLev genutzten Umfang.
 """Eindimensionales Verfahren ``optimize``, nachgebildet aus R 4.3.3
 ``stats/R/optimize.R`` und ``stats/src/optimize.c``; das Verfahren (Brent fmin) rechnet seit 1.6.0 der Kern
-(``core/slc_opt_fmin.cpp``, Frage/Antwort über ``simlev._ext.slc_fmin_*``).
+(``core/slc_gop_opt_fmin.cpp``, Frage/Antwort über ``simlev._ext.slc_fmin_*``).
 
 Seit 1.0.0 entfallen ``optim``, ``optimhess`` und ``nlminb`` (PORT): SimLev optimiert mit den
-eigenen Verfahren der C-Bibliothek slc (:mod:`simlev._lib`). Seit 1.5.2 entfällt ``uniroot`` (ohne
+eigenen Verfahren der C-Bibliothek slc (:mod:`simlev._gzu_lib`). Seit 1.5.2 entfällt ``uniroot`` (ohne
 Aufrufer, seit 1.4.0 rechnet XIRR im Kern mit ``sl_r_zeroin2``).
 """
 from __future__ import annotations
@@ -77,7 +77,7 @@ def optimize(f, interval=None, *args, lower=None, upper=None, maximum=False,
     tol = float(tol)
     if not math.isfinite(tol) or tol <= 0.0:
         raise RError("invalid 'tol' value")
-    # Brent fmin seit 1.6.0 im Kern (core/slc_opt_fmin.cpp, Frage/Antwort; bis 1.5.2 _r/_optim.py)
+    # Brent fmin seit 1.6.0 im Kern (core/slc_gop_opt_fmin.cpp, Frage/Antwort; bis 1.5.2 _r/_optim.py)
     ws = np.empty(24)                          # SL_FMIN_WS
     _ext.slc_fmin_init(ws, lower, upper, tol)
     with np.errstate(all="ignore"):
@@ -95,6 +95,6 @@ def optimize(f, interval=None, *args, lower=None, upper=None, maximum=False,
 
 
 
-from .base import quiet_fp  # noqa: E402
+from .._ipr_pruefen import quiet_fp  # noqa: E402
 
 quiet_fp(globals(), __all__)

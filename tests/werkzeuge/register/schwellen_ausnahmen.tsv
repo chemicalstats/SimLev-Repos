@@ -1,140 +1,140 @@
 datei	funktion	wert	begruendung
-core/engine_core_impl.h	private_sale_tax	29	Kalender (29. Februar)
-core/engine_core_impl.h	setup	-100	Zinsuntergrenze -100 % (cash_rate wie risk_free; Prozent-Konvention)
-core/engine_core_impl.h	day_pending_harvest	100	Kalender (Monat * 100 + Tag)
-core/engine_core_impl.h	day_pending_harvest	1231	Kalender (31. Dezember als MMTT, wie prepare)
-core/engine_core_impl.h	run_days	12	Kalender (Dezember)
-core/engine_core_impl.h	run_days	31	Kalender (31. Tag)
-core/indicator_ehlers.h	ind_ehl_regeln	2.0	gerade Zahl (Rest bei Division durch 2)
-core/indicator_ehlers.h	ind_hilbert_familie	360.0	Vollwinkel in Grad
-core/indicator_stat.h	ind_regression	2.0	Freiheitsgrade n - 2 (Formel)
-core/indicator_stat.h	ind_regression	2.220446049250313e-16	Maschinengenauigkeit DBL_EPSILON (als Literal)
-core/prepare_core_impl.h	dates_flags	12	Kalender (Monate)
-core/prepare_core_impl.h	dates_flags	9999	Kalender (groesstes vierstelliges Jahr)
-core/prepare_core_impl.h	eng_civil	10	Kalender (Monatsverschiebung)
-core/prepare_core_impl.h	prepare	12	Kalender (Monate)
-core/prepare_core_impl.h	hv_pre_day	1230	Kalender (30. Dezember als MMTT, letzter Tag der Ernte)
-core/prepare_core_impl.h	prepare	1231	Kalender (31. Dezember als MMTT)
-core/research_core_impl.h	exp_max_normal	10	Zahl der Gauss-Legendre-Knoten (Feldlaenge gl)
-core/research_core_impl.h	min_cvar_p	2.0	Faktor 1/2 der quadratischen Schranke L/2 (Formel)
-core/research_core_impl.h	opt_weights	10	Zahl der Verfahren (Code der Methode)
-core/research_core_impl.h	research_vec	10	Feldlaenge, Laenge der Ausgabe oder Code der Operation
-core/research_core_impl.h	research_vec	11	Feldlaenge, Laenge der Ausgabe oder Code der Operation
-core/research_core_impl.h	research_vec	12	Feldlaenge, Laenge der Ausgabe oder Code der Operation
-core/research_core_impl.h	research_vec	13	Feldlaenge, Laenge der Ausgabe oder Code der Operation
-core/research_core_impl.h	research_vec	16	Feldlaenge, Laenge der Ausgabe oder Code der Operation
-core/research_core_impl.h	research_vec	26	Feldlaenge, Laenge der Ausgabe oder Code der Operation
-core/research_core_impl.h	rv_da	12	Laenge der Ausgabe
-core/research_core_impl.h	rv_dash	100	Zahl der Gitterpunkte (Feldlaenge)
-core/research_core_impl.h	rv_dash	12	Monate je Jahr (Kalender, Feldlaenge)
-core/research_core_impl.h	rv_dash	16	Laenge der Ausgabe
-core/research_core_impl.h	rv_dash	200	Laenge der Ausgabe
-core/research_core_impl.h	rv_dash	99	letzter Gitterpunkt (Feldlaenge 100)
-core/research_core_impl.h	rv_dash_betrag	10.0	Basis 10 (Stellenzahl)
-core/research_core_impl.h	rv_dep	2147483648.0	Zahlbereich int (2^31)
-core/research_core_impl.h	rv_dsr	11	Laenge der Ausgabe
-core/research_core_impl.h	rv_svix_pretty	10	Basis 10 (Zehnerpotenz)
-core/research_core_impl.h	rv_tail_covar	0.5	Median (Quantil tau = 1/2)
-core/research_core_impl.h	rv_tsp	9e15	Zahlbereich: ganze Zahlen exakt in double
-core/research_core_impl.h	rv_wd	9.0e15	Zahlbereich: ganze Zahlen exakt in double
-core/research_core_impl.h	tail_logp	10	Zahl der Gauss-Legendre-Knoten (Feldlaenge gl)
-core/research_core_impl.h	tail_logp_inv	0.5	Wahrscheinlichkeit 1/2 bei t = 0 (symmetrische Verteilung)
-core/research_core_impl.h	rv_ofps	12	Kalender (Monate)
-core/simlev_cabi.cpp	simlev_c_wd_simulate	11	Laenge der Ausgabe
-core/slc_ana.cpp	sl_ana_bins	10	Laenge der Ausgabe
-core/slc_boot.cpp	sl_boot_reset_check	2.0	Faktor der Spiegelung 2 mu - v (Formel, keine Schwelle)
-core/slc_chk.cpp	sl_series_scan	100	Prozent (Teilen durch 100)
-core/slc_chk.cpp	sl_series_scan	18	Zahl der Kandidaten (Feldlaenge cand)
-core/slc_chk.cpp	sl_trig_run	100	Prozent (Teilen durch 100)
-core/slc_cop.cpp	*	180	Drehung in Grad (Code)
-core/slc_cop.cpp	*	270	Drehung in Grad (Code)
-core/slc_cop.cpp	*	90	Drehung in Grad (Code)
-core/slc_cop.cpp	log1mexp_	0.6931471805599453	ln 2 (Formelzweig von log1mexp)
-core/slc_cop.cpp	nll_	64	Hoechstzahl der Teilaufgaben (Feldlaenge 64)
-core/slc_cop.cpp	pe_run_	64	Hoechstzahl der Teilaufgaben (Feldlaenge 64)
-core/slc_cop.cpp	pt_frank_	-0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
-core/slc_cop.cpp	pt_joe_	0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
-core/slc_da.cpp	get	24	Groesse des Speicherpools
-core/slc_dep.cpp	sl_dep_cond_stats	10	Laenge der Ausgabe
-core/slc_elem.cpp	pow_ganz_	2.0	gerade Zahl (Rest bei Division durch 2)
-core/slc_elem.cpp	slc_elem_pow	0.5	exakter Fall pow(x, 1/2) = sqrt(x) (Formel)
-core/slc_garch.cpp	sg_fgh	16	Feldlaenge (4x4-Matrix)
-core/slc_kal.cpp	bezug_	12	Kalender (Perioden je Jahr, Code)
-core/slc_kal.cpp	sl_kal_fenster	9e15	Zahlbereich: ganze Zahlen exakt in double
-core/slc_kal.cpp	sl_kal_macro	12	Kalender (Perioden je Jahr, Ergebniswert)
-core/slc_la_internal.h	slc_nrm2	1.79769313486231570815e+308	groesste endliche Zahl (DBL_MAX als Literal)
-core/slc_msgarch.cpp	sl_markov_stat_exact	16	Puffergroesse auf dem Stapel
-core/slc_msgarch.cpp	sl_markov_stat_exact	64	Puffergroesse auf dem Stapel
-core/slc_msgarch.cpp	sl_msgarch_stat	64	Puffergroesse auf dem Stapel
-core/slc_normal.cpp	qn_eval	0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
-core/slc_normal.cpp	slc_qnorm_std	0.5	Mitte der Verteilung (p = 1/2)
-core/slc_num.h	sl_log1mr2_n	0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
-core/slc_num.h	sl_num_sd_eff	2.220446049250313e-16	Maschinengenauigkeit DBL_EPSILON (als Literal)
-core/slc_opt.cpp	*	46340	Zahlbereich int (n * n ohne Ueberlauf)
-core/slc_opt_fmin.cpp	sl_fmin_ask	.5	Haelfte (Formel)
-core/slc_pf.cpp	sl_pf_cov	46340	Zahlbereich int (N * N ohne Ueberlauf)
-core/slc_prep.cpp	sl_mem_avail	13	Laenge der Zeichenkette MemAvailable:
-core/slc_rbase.cpp	r_pow1	2.0	Sonderfall Quadrat bzw. gerader Exponent (Formel)
-core/slc_rbase.cpp	r_pow_	2.0	Sonderfall Quadrat (Formel)
-core/slc_rbase.cpp	r_pow_rec_	18446744073709551616.0	Zahlbereich (2^64)
-core/slc_rbase.cpp	sl_r_civil_from_days	10	Kalender (Monatsverschiebung)
-core/slc_rbase.cpp	sl_r_fround	2.0	gerade Zahl (Rest bei Division durch 2)
-core/slc_rbase.cpp	sl_r_zeroin2	0.75	Faktor 3/4 der Interpolationsbedingung (Formel)
-core/slc_rbase_date.cpp	sl_r_strftime	100000000000000	Zahlbereich der Zeitangabe
-core/slc_rbase_date.cpp	strf_	1000000	Formatgrenze (Feldbreite)
-core/slc_rbase_fmt.cpp	*	-2147483647.0	Zahlbereich int
-core/slc_rbase_fmt.cpp	*	-99	Formatgrenze (Exponentenbreite)
-core/slc_rbase_fmt.cpp	*	10	Basis 10 (Stellenzahl)
-core/slc_rbase_fmt.cpp	*	100	Formatgrenze (Exponentenbreite)
-core/slc_rbase_fmt.cpp	*	1000	Formatgrenze (Feldbreite)
-core/slc_rbase_fmt.cpp	*	16	Formatgrenze (Laenge der Formatangabe)
-core/slc_rbase_fmt.cpp	*	1e-4	Formatgrenze (Exponentenschreibweise)
-core/slc_rbase_fmt.cpp	*	20	Formatgrenze (Stellenzahl)
-core/slc_rbase_fmt.cpp	*	2147483647.0	Zahlbereich int
-core/slc_rbase_fmt.cpp	*	2147483648.0	Zahlbereich int (2^31)
-core/slc_rbase_fmt.cpp	*	22	Formatgrenze (Stellenzahl)
-core/slc_rbase_fmt.cpp	*	999	Formatgrenze (Feldbreite)
-core/slc_rbase_models.cpp	sl_r_p_adjust	4.6e18	Zahlbereich (int64 ohne Ueberlauf)
-core/slc_rbase_num.cpp	*	-122	Grenze der Zahlumwandlung (Exponent)
-core/slc_rbase_num.cpp	*	-27	Formatgrenze (Stellenzahl)
-core/slc_rbase_num.cpp	*	-300	Grenze der Zahlumwandlung (Exponent)
-core/slc_rbase_num.cpp	*	-307	Grenze der Zahlumwandlung (Exponent)
-core/slc_rbase_num.cpp	*	27	Formatgrenze (Stellenzahl)
-core/slc_rbase_num.cpp	*	28	Formatgrenze (Stellenzahl)
-core/slc_rbase_num.cpp	*	9999	Grenze der Zahlumwandlung (Ziffernzahl)
-core/slc_rbase_sort.cpp	msort	16	Umschaltgroesse des Sortierverfahrens (beide stabil, gleiches Ergebnis)
-core/slc_rbase_sort.cpp	qsort_singleton	0.5898437	Formelkonstante des Sortierverfahrens
-core/slc_rbase_sort.cpp	qsort_singleton	10	Umschaltgroesse des Sortierverfahrens
-core/slc_rbase_sort.cpp	sl_r_quantile	2.0	gerade Zahl (Rest bei Division durch 2)
-core/slc_rbase_vec.cpp	sl_r_seq_colon	4503599627370496.0	Zahlbereich (2^52, Laenge eines Vektors)
-core/slc_ret.cpp	get	12	Groesse des Speicherpools
-core/slc_rng.cpp	sl_rng_jump	64	Bitzahl eines 64-Bit-Worts
-core/slc_rng.cpp	sl_rng_streams	1023	Takt der Abbruchpruefung (ohne Einfluss auf Ergebnisse)
-core/slc_sample.cpp	gamma_mt	0.5	Faktor 1/2 (Formel x^2/2)
-core/slc_scen.cpp	get	32	Groesse des Speicherpools
-core/slc_scen.cpp	sl_scen_ep_solve	46340	Zahlbereich int (m * m ohne Ueberlauf)
-core/slc_sig.cpp	sl_sig_signal	9.0e15	Zahlbereich: ganze Zahlen exakt in double
-core/slc_special.cpp	cf_beta0	0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
-core/slc_special.cpp	cf_terms	0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
-core/slc_special.cpp	cf_terms	2.0	Sonderfall der Formel (c = 2)
-core/slc_special.cpp	ibeta_eval	0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
-core/slc_special.cpp	ibeta_lnpre	-0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
-core/slc_special.cpp	log1pmx	-0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
-core/slc_special.cpp	qt1	0.5	Mitte der Verteilung (p = 1/2)
-core/slc_special.cpp	qt_low	0.25	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
-core/slc_special.cpp	qt_low	2.0	Sonderfall der Formel (nu = 2)
-core/slc_special.cpp	sl_pbeta	0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
-core/slc_special.cpp	sl_qlogis	2.0	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
-core/slc_special.cpp	sl_qlogis	3.0	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
-core/slc_special.cpp	slc_lgamma_pos	0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
-core/slc_special.cpp	slc_lgamma_pos	1.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
-core/slc_special.cpp	slc_lgamma_pos	2.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
-core/slc_spline.cpp	golden	10.0	Basis 10 (Zehnerpotenz)
-core/slc_tac.cpp	*	365.25	Kalender (Tage je Jahr)
-core/slc_tac.cpp	get	16	Groesse des Speicherpools
-core/slc_vine.cpp	*	180	Drehung in Grad (Code)
-core/slc_vine.cpp	*	270	Drehung in Grad (Code)
-core/slc_vine.cpp	*	90	Drehung in Grad (Code)
-core/slc_vine.cpp	sl_vine_sim	2048	Puffergroesse auf dem Stapel
-core/tariff_core_impl.h	init	6.0	Laenge der Parameterliste
-core/tariff_core_impl.h	init	7.0	Laenge der Parameterliste
+core/slk_sim_engine.h	private_sale_tax	29	Kalender (29. Februar)
+core/slk_sim_engine.h	setup	-100	Zinsuntergrenze -100 % (cash_rate wie risk_free; Prozent-Konvention)
+core/slk_sim_engine.h	day_pending_harvest	100	Kalender (Monat * 100 + Tag)
+core/slk_sim_engine.h	day_pending_harvest	1231	Kalender (31. Dezember als MMTT, wie prepare)
+core/slk_sim_engine.h	run_days	12	Kalender (Dezember)
+core/slk_sim_engine.h	run_days	31	Kalender (31. Tag)
+core/slk_ind_ehlers.h	ind_ehl_regeln	2.0	gerade Zahl (Rest bei Division durch 2)
+core/slk_ind_ehlers.h	ind_hilbert_familie	360.0	Vollwinkel in Grad
+core/slk_ind_stat.h	ind_regression	2.0	Freiheitsgrade n - 2 (Formel)
+core/slk_ind_stat.h	ind_regression	2.220446049250313e-16	Maschinengenauigkeit DBL_EPSILON (als Literal)
+core/slk_sim_prepare.h	dates_flags	12	Kalender (Monate)
+core/slk_sim_prepare.h	dates_flags	9999	Kalender (groesstes vierstelliges Jahr)
+core/slk_sim_prepare.h	eng_civil	10	Kalender (Monatsverschiebung)
+core/slk_sim_prepare.h	prepare	12	Kalender (Monate)
+core/slk_sim_prepare.h	hv_pre_day	1230	Kalender (30. Dezember als MMTT, letzter Tag der Ernte)
+core/slk_sim_prepare.h	prepare	1231	Kalender (31. Dezember als MMTT)
+core/slk_ueb_research.h	exp_max_normal	10	Zahl der Gauss-Legendre-Knoten (Feldlaenge gl)
+core/slk_ueb_research.h	tail_logp	10	Zahl der Gauss-Legendre-Knoten (Feldlaenge gl)
+core/slk_por_research.h	min_cvar_p	2.0	Faktor 1/2 der quadratischen Schranke L/2 (Formel)
+core/slk_por_research.h	opt_weights	10	Zahl der Verfahren (Code der Methode)
+core/slk_boo_research.h	rv_op_33	10	Feldlaenge, Laenge der Ausgabe oder Code der Operation
+core/slk_por_research.h	rv_op_52	10	Feldlaenge, Laenge der Ausgabe oder Code der Operation
+core/slk_ueb_research.h	rv_op_21	10	Feldlaenge, Laenge der Ausgabe oder Code der Operation
+core/slk_ueb_research.h	rv_op_21	11	Feldlaenge, Laenge der Ausgabe oder Code der Operation
+core/slk_boo_research.h	rv_op_33	12	Feldlaenge, Laenge der Ausgabe oder Code der Operation
+core/slk_ueb_research.h	rv_op_22	13	Feldlaenge, Laenge der Ausgabe oder Code der Operation
+core/slk_por_research.h	rv_op_26	26	Feldlaenge, Laenge der Ausgabe oder Code der Operation
+core/slk_iba_verteiler.h	rv_da	12	Laenge der Ausgabe
+core/slk_iba_verteiler.h	rv_dash	100	Zahl der Gitterpunkte (Feldlaenge)
+core/slk_iba_verteiler.h	rv_dash	12	Monate je Jahr (Kalender, Feldlaenge)
+core/slk_iba_verteiler.h	rv_dash	16	Laenge der Ausgabe
+core/slk_iba_verteiler.h	rv_dash	200	Laenge der Ausgabe
+core/slk_iba_verteiler.h	rv_dash	99	letzter Gitterpunkt (Feldlaenge 100)
+core/slk_dsh_research.h	rv_dash_betrag	10.0	Basis 10 (Stellenzahl)
+core/slk_iba_verteiler.h	rv_dep	2147483648.0	Zahlbereich int (2^31)
+core/slk_ueb_research.h	rv_dsr	11	Laenge der Ausgabe
+core/slk_por_research.h	rv_svix_pretty	10	Basis 10 (Zehnerpotenz)
+core/slk_abh_research.h	rv_tail_covar	0.5	Median (Quantil tau = 1/2)
+core/slk_iba_verteiler.h	rv_tsp	9e15	Zahlbereich: ganze Zahlen exakt in double
+core/slk_iba_verteiler.h	rv_wd	9.0e15	Zahlbereich: ganze Zahlen exakt in double
+core/slk_ueb_research.h	tail_logp_inv	0.5	Wahrscheinlichkeit 1/2 bei t = 0 (symmetrische Verteilung)
+core/slk_iba_verteiler.h	rv_ofps	12	Kalender (Monate)
+core/cabi_ent.cpp	simlev_c_wd_simulate	11	Laenge der Ausgabe
+core/slc_ind_ana.cpp	sl_ana_bins	10	Laenge der Ausgabe
+core/slc_boo_boot.cpp	sl_boot_reset_check	2.0	Faktor der Spiegelung 2 mu - v (Formel, keine Schwelle)
+core/slc_kon_chk.cpp	sl_series_scan	100	Prozent (Teilen durch 100)
+core/slc_kon_chk.cpp	sl_series_scan	18	Zahl der Kandidaten (Feldlaenge cand)
+core/slc_sim_chk.cpp	sl_trig_run	100	Prozent (Teilen durch 100)
+core/slc_abh_cop.cpp	*	180	Drehung in Grad (Code)
+core/slc_abh_cop.cpp	*	270	Drehung in Grad (Code)
+core/slc_abh_cop.cpp	*	90	Drehung in Grad (Code)
+core/slc_abh_cop.cpp	log1mexp_	0.6931471805599453	ln 2 (Formelzweig von log1mexp)
+core/slc_abh_cop.cpp	nll_	64	Hoechstzahl der Teilaufgaben (Feldlaenge 64)
+core/slc_abh_cop.cpp	pe_run_	64	Hoechstzahl der Teilaufgaben (Feldlaenge 64)
+core/slc_abh_cop.cpp	pt_frank_	-0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
+core/slc_abh_cop.cpp	pt_joe_	0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
+core/slc_aus_da.cpp	get	24	Groesse des Speicherpools
+core/slc_abh_dep.cpp	sl_dep_cond_stats	10	Laenge der Ausgabe
+core/slc_gel_elem.cpp	pow_ganz_	2.0	gerade Zahl (Rest bei Division durch 2)
+core/slc_gel_elem.cpp	slc_elem_pow	0.5	exakter Fall pow(x, 1/2) = sqrt(x) (Formel)
+core/slc_gmo_garch.cpp	sg_fgh	16	Feldlaenge (4x4-Matrix)
+core/slc_kon_kal.cpp	bezug_	12	Kalender (Perioden je Jahr, Code)
+core/slc_gka_kal.cpp	sl_kal_fenster	9e15	Zahlbereich: ganze Zahlen exakt in double
+core/slc_kon_kal.cpp	sl_kal_macro	12	Kalender (Perioden je Jahr, Ergebniswert)
+core/slk_gla_norm.h	slc_nrm2	1.79769313486231570815e+308	groesste endliche Zahl (DBL_MAX als Literal)
+core/slc_gmo_msgarch.cpp	sl_markov_stat_exact	16	Puffergroesse auf dem Stapel
+core/slc_gmo_msgarch.cpp	sl_markov_stat_exact	64	Puffergroesse auf dem Stapel
+core/slc_gmo_msgarch.cpp	sl_msgarch_stat	64	Puffergroesse auf dem Stapel
+core/slc_gsp_normal.cpp	qn_eval	0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
+core/slc_gsp_normal.cpp	slc_qnorm_std	0.5	Mitte der Verteilung (p = 1/2)
+core/slc_gnu_num.h	sl_log1mr2_n	0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
+core/slc_gnu_num.h	sl_num_sd_eff	2.220446049250313e-16	Maschinengenauigkeit DBL_EPSILON (als Literal)
+core/slc_gop_opt.cpp	*	46340	Zahlbereich int (n * n ohne Ueberlauf)
+core/slc_gop_opt_fmin.cpp	sl_fmin_ask	.5	Haelfte (Formel)
+core/slc_por_pf.cpp	sl_pf_cov	46340	Zahlbereich int (N * N ohne Ueberlauf)
+core/slc_gpa_prep.cpp	sl_mem_avail	13	Laenge der Zeichenkette MemAvailable:
+core/slc_gel_rbase.cpp	r_pow1	2.0	Sonderfall Quadrat bzw. gerader Exponent (Formel)
+core/slc_gel_rbase.cpp	r_pow_	2.0	Sonderfall Quadrat (Formel)
+core/slc_gel_rbase.cpp	r_pow_rec_	18446744073709551616.0	Zahlbereich (2^64)
+core/slc_gka_rbase.cpp	sl_r_civil_from_days	10	Kalender (Monatsverschiebung)
+core/slc_gnu_rbase.cpp	sl_r_fround	2.0	gerade Zahl (Rest bei Division durch 2)
+core/slc_gop_rbase.cpp	sl_r_zeroin2	0.75	Faktor 3/4 der Interpolationsbedingung (Formel)
+core/slc_gka_rbase_date.cpp	sl_r_strftime	100000000000000	Zahlbereich der Zeitangabe
+core/slc_gka_rbase_date.cpp	strf_	1000000	Formatgrenze (Feldbreite)
+core/slc_gfm_rbase_fmt.cpp	*	-2147483647.0	Zahlbereich int
+core/slc_gfm_rbase_fmt.cpp	*	-99	Formatgrenze (Exponentenbreite)
+core/slc_gfm_rbase_fmt.cpp	*	10	Basis 10 (Stellenzahl)
+core/slc_gfm_rbase_fmt.cpp	*	100	Formatgrenze (Exponentenbreite)
+core/slc_gfm_rbase_fmt.cpp	*	1000	Formatgrenze (Feldbreite)
+core/slc_gfm_rbase_fmt.cpp	*	16	Formatgrenze (Laenge der Formatangabe)
+core/slc_gfm_rbase_fmt.cpp	*	1e-4	Formatgrenze (Exponentenschreibweise)
+core/slc_gfm_rbase_fmt.cpp	*	20	Formatgrenze (Stellenzahl)
+core/slc_gfm_rbase_fmt.cpp	*	2147483647.0	Zahlbereich int
+core/slc_gfm_rbase_fmt.cpp	*	2147483648.0	Zahlbereich int (2^31)
+core/slc_gfm_rbase_fmt.cpp	*	22	Formatgrenze (Stellenzahl)
+core/slc_gfm_rbase_fmt.cpp	*	999	Formatgrenze (Feldbreite)
+core/slc_gmo_rbase_models.cpp	sl_r_p_adjust	4.6e18	Zahlbereich (int64 ohne Ueberlauf)
+core/slc_gnu_rbase_num.cpp	*	-122	Grenze der Zahlumwandlung (Exponent)
+core/slc_gnu_rbase_num.cpp	*	-27	Formatgrenze (Stellenzahl)
+core/slc_gnu_rbase_num.cpp	*	-300	Grenze der Zahlumwandlung (Exponent)
+core/slc_gnu_rbase_num.cpp	*	-307	Grenze der Zahlumwandlung (Exponent)
+core/slc_gnu_rbase_num.cpp	*	27	Formatgrenze (Stellenzahl)
+core/slc_gnu_rbase_num.cpp	*	28	Formatgrenze (Stellenzahl)
+core/slc_gnu_rbase_num.cpp	*	9999	Grenze der Zahlumwandlung (Ziffernzahl)
+core/slc_gnu_rbase_sort.cpp	msort	16	Umschaltgroesse des Sortierverfahrens (beide stabil, gleiches Ergebnis)
+core/slc_gnu_rbase_sort.cpp	qsort_singleton	0.5898437	Formelkonstante des Sortierverfahrens
+core/slc_gnu_rbase_sort.cpp	qsort_singleton	10	Umschaltgroesse des Sortierverfahrens
+core/slc_gnu_rbase_sort.cpp	sl_r_quantile	2.0	gerade Zahl (Rest bei Division durch 2)
+core/slc_gre_ret.cpp	get	12	Groesse des Speicherpools
+core/slc_gzu_rng.cpp	sl_rng_jump	64	Bitzahl eines 64-Bit-Worts
+core/slc_gzu_rng.cpp	sl_rng_streams	1023	Takt der Abbruchpruefung (ohne Einfluss auf Ergebnisse)
+core/slc_gzu_sample.cpp	gamma_mt	0.5	Faktor 1/2 (Formel x^2/2)
+core/slc_gnu_scen.h	get	32	Groesse des Speicherpools
+core/slc_por_scen.cpp	sl_scen_ep_solve	46340	Zahlbereich int (m * m ohne Ueberlauf)
+core/slc_ind_sig.cpp	sl_sig_signal	9.0e15	Zahlbereich: ganze Zahlen exakt in double
+core/slc_gsp_special.cpp	cf_beta0	0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
+core/slc_gsp_special.cpp	cf_terms	0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
+core/slc_gsp_special.cpp	cf_terms	2.0	Sonderfall der Formel (c = 2)
+core/slc_gsp_special.cpp	ibeta_eval	0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
+core/slc_gsp_special.cpp	ibeta_lnpre	-0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
+core/slc_gsp_special.cpp	log1pmx	-0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
+core/slc_gsp_special.cpp	qt1	0.5	Mitte der Verteilung (p = 1/2)
+core/slc_gsp_special.cpp	qt_low	0.25	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
+core/slc_gsp_special.cpp	qt_low	2.0	Sonderfall der Formel (nu = 2)
+core/slc_gsp_special.cpp	sl_pbeta	0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
+core/slc_gsp_special.cpp	sl_qlogis	2.0	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
+core/slc_gsp_special.cpp	sl_qlogis	3.0	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
+core/slc_gsp_special.cpp	slc_lgamma_pos	0.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
+core/slc_gsp_special.cpp	slc_lgamma_pos	1.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
+core/slc_gsp_special.cpp	slc_lgamma_pos	2.5	Zweiggrenze der Formel (Genauigkeit), kein Abbruch
+core/slc_gla_spline.cpp	golden	10.0	Basis 10 (Zehnerpotenz)
+core/slc_tak_tac.cpp	*	365.25	Kalender (Tage je Jahr)
+core/slc_tak_tac.cpp	get	16	Groesse des Speicherpools
+core/slc_abh_vine.cpp	*	180	Drehung in Grad (Code)
+core/slc_abh_vine.cpp	*	270	Drehung in Grad (Code)
+core/slc_abh_vine.cpp	*	90	Drehung in Grad (Code)
+core/slc_abh_vine.cpp	sl_vine_sim	2048	Puffergroesse auf dem Stapel
+core/slk_sim_tariff.h	init	6.0	Laenge der Parameterliste
+core/slk_sim_tariff.h	init	7.0	Laenge der Parameterliste

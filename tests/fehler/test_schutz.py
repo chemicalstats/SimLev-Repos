@@ -1,11 +1,11 @@
 """Schutzcode des Kerns: Eingabeprüfungen, die keine Hülle auslöst (die Hüllen liefern immer passende Angaben),
 direkt über die Python-Erweiterung erreicht.
 
-- Vorbereitung der Engine (prepare_core_impl.h): eine Anlage mit Signalstil braucht beide Signalreihen; fehlt eine,
+- Vorbereitung der Engine (slk_sim_prepare.h): eine Anlage mit Signalstil braucht beide Signalreihen; fehlt eine,
   lehnt der Kern die Eingabe ab (sonst liest er eine fehlende Reihe).
-- Monatsfolge des Kalenders (slc_kal.cpp, sl_kal_seq_month): Schritt k höchstens 1e12 Monate bzw. Jahre dem Betrag
+- Monatsfolge des Kalenders (slc_gka_kal.cpp, sl_kal_seq_month): Schritt k höchstens 1e12 Monate bzw. Jahre dem Betrag
   nach; die Grenze selbst ist erlaubt.
-- Engine (engine_core_impl.h, setup_prepared): leere Tage oder keine Anlage lehnt schon die Prüfung vor der
+- Engine (slk_sim_engine.h, setup_prepared): leere Tage oder keine Anlage lehnt schon die Prüfung vor der
   Vorbereitung ab.
 - Engine: Stückzahl beim Kauf nicht mehr endlich (Abbruch an der Kaufstelle, nicht erst bei der Bewertung), Jahr ohne
   zvE im Tarifweg (keine Jahreszeile), Tarifparameter zu kurz (Eingabe abgelehnt).
@@ -36,7 +36,7 @@ from simlev import _ext
 
 _PFAD = os.path.dirname(os.path.dirname(os.path.abspath(sl.__file__)))
 GRENZE = 10 ** 12          # Betrag des Schritts in sl_kal_seq_month
-MONAT, JAHR = 2, 4         # SL_KAL_MONAT, SL_KAL_JAHR (core/slc_kal.h)
+MONAT, JAHR = 2, 4         # SL_KAL_MONAT, SL_KAL_JAHR (core/slc_gka_kal.h)
 
 
 def _engine_args():
@@ -109,7 +109,7 @@ def _im_prozess(was):
         """ % (os.path.dirname(os.path.abspath(__file__)), was))
     env = dict(os.environ, PYTHONPATH=_PFAD + os.pathsep + os.environ.get("PYTHONPATH", ""),
                PYTHONDONTWRITEBYTECODE="1")
-    r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=300)
+    r = subprocess.run([sys.executable, "-B", "-s", "-c", code], env=env, capture_output=True, text=True, timeout=300)
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
@@ -155,7 +155,7 @@ def test_monatsfolge_falsche_einheit():
 
 # ── Engine: Überlauf beim Kauf, Jahr ohne zvE, Tarifparameter ───────────────
 
-S_BUY_FEE, EV_NONFINITE = 2, 102   # Stelle .buy_with_fee (Kauf) und Ereigniscode (core/engine_core_impl.h)
+S_BUY_FEE, EV_NONFINITE = 2, 102   # Stelle .buy_with_fee (Kauf) und Ereigniscode (core/slk_sim_engine.h)
 
 
 def _aufzeichnen(d, st, **kw):
@@ -255,7 +255,7 @@ def test_kal_asof_laenge_negativ(nt, nx):
 
 @pytest.mark.parametrize("rolle,fuell", [(-1, 0), (3, 0), (0, -1), (0, 8)])
 def test_kal_spalte_auswahl_ausserhalb(rolle, fuell):
-    # Rollen 0 bis 2 (Kurs, Stufe, Ereignis), Füllarten 0 bis 7 (keine bis Null; core/slc_kal.h)
+    # Rollen 0 bis 2 (Kurs, Stufe, Ereignis), Füllarten 0 bis 7 (keine bis Null; core/slc_gka_kal.h)
     with pytest.raises(ValueError, match="interner Fehler: kal_spalte"):
         _ext.slc_kal_spalte(np.array([1.0, np.nan, 3.0]), rolle, fuell, np.empty(3))
 
@@ -289,7 +289,7 @@ def probe():
     """Übersetzt schutz_kern.cpp gegen core/ (gemeinsame Bibliothek, Datei im Temp-Verzeichnis, nach dem Laden
     gelöscht) und lädt sie; fehlende Kernfunktionen kommen aus der zuvor global geladenen Erweiterung."""
     quelle = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schutz_kern.cpp")
-    assert os.path.isfile(os.path.join(_KERN, "engine_core_impl.h")), "core/ nicht gefunden: " + _KERN
+    assert os.path.isfile(os.path.join(_KERN, "slk_sim_engine.h")), "core/ nicht gefunden: " + _KERN
     cxx = (sysconfig.get_config_var("CXX") or "c++").split()
     fd, so = tempfile.mkstemp(suffix=".so", prefix="simlev_schutz_")
     os.close(fd)

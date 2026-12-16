@@ -119,7 +119,7 @@ def _ausrichten(w, namen):
                    "upper; bei Verfahren ohne Grenzen nur nicht negativ und Summe 1).",
     quelle="Hilfe portfolio_optimize (Long-only, Summe 1, Grenzen)", gilt="heute",
     felder={"gewichte": toleranz(1e-12, bezug="eins"), "summe": toleranz(1e-12, bezug="eins")},
-    bausteine=["portfolio_optimize", "slc_pf.cpp", "slc_opt.cpp"])
+    bausteine=["portfolio_optimize", "slc_por_pf.cpp", "slc_gop_opt.cpp"])
 def _(k):
     # 1e-12: Schranke der Hilfe für die Nebenbedingungen (Summe 1 und Grenzen sind Gleichungen/Ungleichungen des
     # Programms, keine Rechenkette über Daten).
@@ -280,7 +280,7 @@ def _(k):
                     "Wert an (ist der größte Eigenwert nicht positiv, auf 1e-12): Renditen mal 1e-4 ändern den "
                     "Zielwert der Minimum-Varianz-Lösung nicht.",
     quelle="Hilfe portfolio_optimize (cov); Kernvertrag Regel 7", gilt="heute",
-    felder={"zielwert": optimum(lambda f: float(f), c=64)}, bausteine=["portfolio_optimize", "slc_pf.cpp"])
+    felder={"zielwert": optimum(lambda f: float(f), c=64)}, bausteine=["portfolio_optimize", "slc_por_pf.cpp"])
 def _(k):
     # Zielwert: die ausgewiesene Volatilität der Minimum-Varianz-Lösung (Wurzel des optimierten w'Σw mit der geprüften
     # Kovarianz), skaliert mit 1/1e-4 und auf die der Ausgangsdaten bezogen. κ: Kondition der Stichprobenkovarianz der
@@ -496,7 +496,7 @@ def _(k):
     "P-09", gesetz="max_sharpe und max_diversification brechen bei einer Anlage ohne Schwankung mit dem Spaltennamen "
                    "ab.",
     quelle="Bündelplan B4 (Antwort zu KON-3)",
-    felder={"abbruch": gleich()}, bausteine=["portfolio_optimize", "research_core_impl.h:opt_weights"])
+    felder={"abbruch": gleich()}, bausteine=["portfolio_optimize", "slk_por_research.h:opt_weights"])
 def _(k):
     for s in k.startwerte(3, 8):
         rng = k.rng(s)

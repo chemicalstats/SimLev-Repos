@@ -15,7 +15,7 @@ EIN <- list()   # Eingaben je bisherigem Fall (Momentaufnahme an der Stelle, an 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul bootstrap
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-P <- "from simlev.bootstrap import *\nfrom simlev.withdrawal import *\nimport simlev.bootstrap as B\n"
+P <- "from simlev._boo_bootstrap import *\nfrom simlev._stu_bootstrap import *\nfrom simlev._sim_bootstrap import *\nfrom simlev._iau_bootstrap import *\nfrom simlev._aus_withdrawal import *\nfrom simlev._ent_withdrawal import *\nfrom namensraum import namensraum\nB = namensraum('_stu_bootstrap', '_boo_bootstrap', '_pz_boo')\n"
 CFG_R <- "cfg <- bootstrap_config(c(us = 'us', eu = 'eu'), regime_index = 'us', aux = c(rate = 'rate'),
   letfs = list(list(base = 'eu', leverage = 2, finance = 'rate', expense = 0.5), list(base = 'us', leverage = -1, finance = 'rate', expense = 0.6)))\n"
 CFG_P <- "cfg = bootstrap_config({'us': 'us', 'eu': 'eu'}, regime_index='us', aux={'rate': 'rate'},
@@ -249,9 +249,10 @@ for (k in names(KE)) EIN[[paste0("bootstrap/", paste0("study_err_keep_", k))]] <
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
-            py = r"(from simlev.bootstrap import *
-from simlev.withdrawal import *
-import simlev.bootstrap as B)",
+            py = r"(from simlev._boo_bootstrap import *; from simlev._stu_bootstrap import *; from simlev._sim_bootstrap import *; from simlev._iau_bootstrap import *
+from simlev._aus_withdrawal import *
+from simlev._ent_withdrawal import *
+from namensraum import namensraum; B = namensraum('_stu_bootstrap', '_boo_bootstrap', '_pz_boo'))",
             jl = r"(using SimLev.Bootstrap, SimLev.Withdrawal
 const B = SimLev.Bootstrap)")
 
@@ -351,7 +352,7 @@ SZ("sonderfaelle_der_daten", "Knock-out des Hebel-ETF, Matrix statt Tabelle, see
     r"(m = SL.NamedMat(hcat(d.us, d.eu, d.rate); colnames = ["us", "eu", "rate"]); result = bootstrap(m, bootstrap_config((us = "us",), aux = (r = "rate",)), "raw"; n = 1, seed = 9, progress = false, path_length = 6)["paths"])", inp = ein("bootstrap/bs_matrix_data", c("d"))),
   seed_null = teil(
     r"(simlev_seed(3); b <- bootstrap(d, bootstrap_config(c(us = 'us')), 'raw', n = 1, progress = FALSE, path_length = 5); list(b$seed, b$paths, SimLev:::.sl_runif(2)))",
-    r"(simlev.simlev_seed(3); b = bootstrap(d, bootstrap_config({'us': 'us'}), method='raw', n=1, progress=False, path_length=5); result = [b['seed'], b['paths'], simlev._lib.runif(2)])",
+    r"(simlev.simlev_seed(3); b = bootstrap(d, bootstrap_config({'us': 'us'}), method='raw', n=1, progress=False, path_length=5); result = [b['seed'], b['paths'], simlev._pz_gzu.runif(2)])",
     r"(SL.simlev_seed(3); b = bootstrap(d, bootstrap_config((us = "us",)), "raw"; n = 1, progress = false, path_length = 5); result = [b["seed"], b["paths"], SL.SLib.runif(2)])", inp = ein("bootstrap/seed_null", c("d")))))
 SZ("effektive_stichprobe", "ess = TRUE bei block, wild, regime (Gitter), tails (Druck), raw und stationary; unendliche Blocklänge", vor = VOR, teile = list(
   ess_default_block = teil(
@@ -396,7 +397,7 @@ SZ("interne_hilfen", ".ess_design, .calculate_ess und der Haupt-Zufallsstrom (Zu
     r"(result = [B._calculate_ess(1000, "regime", (n_regimes = 3,), (trans = [.9 .2; .1 .8],)), B._calculate_ess(10, "evt", (tail_prob = 0.6,)), B._calculate_ess(100, "tvtp_ms_garch", (;))])", inp = ein("bootstrap/calc_ess", c())),
   main_stream = teil(
     r"(simlev_seed(42); a <- SimLev:::.sl_state_hex(SimLev:::.sl_main_stream(NULL)); b <- SimLev:::.sl_state_hex(SimLev:::.sl_main_stream(1)); c1 <- SimLev:::.sl_runif(1); simlev_seed(42); k <- SimLev:::.sl_next_seed(); e <- SimLev:::.sl_state_hex(SimLev:::.sl_stream(k)); list(a, b, c1, k, identical(a, e)))",
-    r"(simlev.simlev_seed(42); a = simlev._lib.main_stream(None).hex(); b = simlev._lib.main_stream(1).hex(); c1 = simlev._lib.runif(1); simlev.simlev_seed(42); k = simlev._lib.next_seed(); e = simlev._lib.Stream(k).hex(); result = [a, b, c1, k, a == e])",
+    r"(simlev.simlev_seed(42); a = simlev._abh_lib.main_stream(None).hex(); b = simlev._abh_lib.main_stream(1).hex(); c1 = simlev._pz_gzu.runif(1); simlev.simlev_seed(42); k = simlev._gzu_lib.next_seed(); e = simlev._abh_lib.Stream(k).hex(); result = [a, b, c1, k, a == e])",
     r"(SL.simlev_seed(42); a = SL.SLib.state_hex(SL.SLib.main_stream(nothing)); b = SL.SLib.state_hex(SL.SLib.main_stream(1)); c1 = SL.SLib.runif(1); SL.simlev_seed(42); k = SL.SLib.next_seed(); e = SL.SLib.state_hex(SL.SLib.Stream(k)); result = Any[a, b, c1, k, a == e])", inp = ein("bootstrap/main_stream", c()))))
 SZ("studie_mit_kennzahlen", "bootstrap_study mit Hebel-ETF, Zinsreihe und Signalstrategie (gleitender Durchschnitt über 40 Tage, NA-Signale nach der Einschwingzeit von 35 Tagen), daraus summary() mit Kennzahlen und Quantilen; ess mit summary und bootstrap_probability; bootstrap_study_metrics einer Simulation", vor = VOR,
   gemein = teil(
@@ -1185,13 +1186,14 @@ TB("bootstrap_probability", "Meldungen und Warnungen von bootstrap_probability j
 ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Grenzfälle der Bootstrap-Hilfen (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den gemeinsamen
+# Grenzfälle der Bootstrap-Hilfen (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den gemeinsamen
 # Kern erzeugt). Eigene Zufallsfolge (set.seed), die Fälle davor bleiben unverändert.
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(from simlev.bootstrap import *
-from simlev.withdrawal import *
-import simlev.bootstrap as B)",
+            py = r"(from simlev._boo_bootstrap import *; from simlev._stu_bootstrap import *; from simlev._sim_bootstrap import *; from simlev._iau_bootstrap import *
+from simlev._aus_withdrawal import *
+from simlev._ent_withdrawal import *
+from namensraum import namensraum; B = namensraum('_stu_bootstrap', '_boo_bootstrap', '_pz_boo'))",
             jl = r"(using SimLev.Bootstrap, SimLev.Withdrawal
 const B = SimLev.Bootstrap)")
 set.seed(178)
@@ -1219,7 +1221,7 @@ ref_done()
 
 # ══════════════════════════════════════════════════════════════════
 # Vorbereitung der MS-GARCH-Verfahren, evt auf kurzer Reihe, Blocklänge mit fehlenden Werten, ESS je Verfahren (seit
-# 1.6.7; Erwartung mit dem Stand vor dem Umzug der Hilfsrechnungen des Bootstraps in den Kern erzeugt). Eigene
+# 1.7.0; Erwartung mit dem Stand vor dem Umzug der Hilfsrechnungen des Bootstraps in den Kern erzeugt). Eigene
 # Zufallsfolge (set.seed), die Fälle davor bleiben unverändert.
 # ══════════════════════════════════════════════════════════════════
 set.seed(1067)
@@ -1260,7 +1262,7 @@ ref_done()
 # ══════════════════════════════════════════════════════════════════
 # Studie mit Hilfsreihen aller Arten (Rate, Niveau, ohne Angabe) und Periodenrenditen nach einer Einschwingzeit,
 # Prüfung von Pfaden ungleicher Länge (häufigste Länge, bei Gleichstand die kürzere) samt Gewichten und Versuchszahlen
-# (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der übrigen Rechnungen des Bootstraps in den Kern erzeugt). Eigene
+# (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug der übrigen Rechnungen des Bootstraps in den Kern erzeugt). Eigene
 # Zufallsfolge (set.seed), die Fälle davor bleiben unverändert.
 # ══════════════════════════════════════════════════════════════════
 set.seed(1311)
@@ -1283,6 +1285,118 @@ result = [v1['weights'], v1['paths'], v2['weights'], v2['paths'], s1, b2['stats'
 b = b1; b["paths"] = vcat(p1, b2["paths"][1:2]); b["weights"] = vcat(w1, b2["weights"][1:2]); v1 = bootstrap_validate(b; verbose = false); b["paths"] = vcat(p1, b2["paths"]); b["weights"] = vcat(w1, b2["weights"]); v2 = bootstrap_validate(b; verbose = false)
 result = [v1["weights"], v1["paths"], v2["weights"], v2["paths"], s1, b2["stats"], b2["weights"], b2["knockout_rate"]])")),
   inp = K17)
+ref_done()
+
+# ══════════════════════════════════════════════════════════════════
+# MS-GARCH-Schätzung auf einer langen Kursreihe (seit 1.7.1): 2500 Tage aus einem MS-GJR-GARCH(1,1) mit zwei Regimen
+# (Tagesvolatilität 0,7 % und 2,0 %, P = (0,99 0,01; 0,03 0,97)), Kurse auf 15 Stellen gerundet wie in einer CSV-Datei
+# (write.csv) und mit as.numeric() gelesen. Zweite Reihe: Kurs an Tag 1111 eine Einheit der letzten Stelle kleiner (so
+# lesen Python mit float() bzw. pandas mit float_precision = "round_trip" und Julia mit parse() denselben Text; R 4.3.3
+# rundet ihn mit as.numeric() und read.csv() anders). Die Lösung reagiert darauf (Log-Likelihood relativ etwa 5e-15,
+# Parameter bis 1e-8); R, Python und Julia müssen auf beiden Reihen bitgleich sein.
+# Eigene Zufallsfolge (set.seed), die Fälle davor bleiben unverändert.
+# ══════════════════════════════════════════════════════════════════
+sim_ms_lang <- function(n, P, vol, al, be, ga, mu, seed, burn = 2000L) {
+  set.seed(seed); N <- n + burn; K <- length(vol); om <- (vol / 100)^2 * (1 - al - ga / 2 - be)
+  s <- min(findInterval(runif(1), cumsum(c(P[2, 1], P[1, 2]) / (P[1, 2] + P[2, 1])), left.open = TRUE), K - 1L)
+  u <- runif(N); z <- rnorm(N); h <- om / (1 - al - ga / 2 - be); cp <- t(apply(P, 1, cumsum)); e <- 0; y <- numeric(n)
+  for (t in seq_len(N)) {
+    ns <- 0L; while (ns < K - 1L && cp[s + 1L, ns + 1L] < u[t]) ns <- ns + 1L; s <- ns
+    h <- om + (al + ga * (e < 0)) * (e * e) + be * h; e <- sqrt(h[s + 1L]) * z[t]
+    if (t > burn) y[t - burn] <- mu[s + 1L] + e
+  }
+  y
+}
+K18 <- local({
+  y <- sim_ms_lang(2500L, matrix(c(.99, .03, .01, .97), 2), c(0.7, 2.0), c(.03, .05), c(.90, .85), c(.06, .10), c(5e-4, -1e-3), 172300005L)
+  list(dl1 = data.frame(IDX = as.numeric(sprintf("%.15g", 100 * cumprod(c(1, 1 + y))))))
+})
+ref_init("bootstrap", gruppe = "gleichlauf")
+SZ("ms_garch_flaches_optimum", "MS-GARCH-Schätzung (GJR, zwei Regime) auf 2500 Tagen, deren Lösung schon auf einen Kurs eine Einheit der letzten Stelle anders reagiert: .ms_garch_fit direkt auf beiden Renditereihen (Log-Likelihood, Parameter, Regime) und bootstrap mit Kursen auf beiden Kursreihen", vor = VOR, gemein = teil(
+    r"(p1 <- dl1$IDX; p2 <- p1; p2[1111] <- p1[1111] - 2^(floor(log2(p1[1111])) - 52); dl2 <- data.frame(IDX = p2)
+yl1 <- p1[-1] / p1[-2501] - 1; yl2 <- p2[-1] / p2[-2501] - 1)",
+    r"(import numpy as np, pandas as pd
+p1 = dl1['IDX'].to_numpy(); p2 = p1.copy(); p2[1110] = np.nextafter(p1[1110], 0.0); dl2 = pd.DataFrame({'IDX': p2})
+yl1 = p1[1:] / p1[:-1] - 1; yl2 = p2[1:] / p2[:-1] - 1)",
+    r"(p1 = Vector{Float64}(dl1["IDX"]); p2 = copy(p1); p2[1111] = prevfloat(p1[1111]); dl2 = SimLev.RFrame("IDX" => p2)
+yl1 = p1[2:end] ./ p1[1:end-1] .- 1; yl2 = p2[2:end] ./ p2[1:end-1] .- 1)"), teile = list(
+  fit_beide = teil(
+    r"(lapply(list(yl1, yl2), function(y) { f <- SimLev:::.ms_garch_fit(y, 2, 'gjrGARCH'); list(f$loglik, f$omega, f$alpha, f$beta, f$gamma, f$P, f$regimes, f$convergence) }))",
+    r"(import simlev._boo_ms_garch as MG
+result = [[f['loglik'], f['omega'], f['alpha'], f['beta'], f['gamma'], f['P'], f['regimes'], f['convergence']] for f in (MG._ms_garch_fit(y, 2, 'gjrGARCH') for y in (yl1, yl2))])",
+    r"(result = [Any[f["loglik"], f["omega"], f["alpha"], f["beta"], f["gamma"], f["P"], f["regimes"], f["convergence"]] for f in (SimLev.MsGarch._ms_garch_fit(y, 2, "gjrGARCH") for y in (yl1, yl2))])"),
+  kurse_beide = teil(
+    r"(cfg <- bootstrap_config(c(IDX = 'IDX'), input = 'prices'); lapply(list(dl1, dl2), function(d) bootstrap(d, cfg, 'ms_garch', n = 2, seed = 3, path_length = 20, progress = FALSE)$paths))",
+    r"(cfg = bootstrap_config({'IDX': 'IDX'}, input='prices')
+result = [bootstrap(d, cfg, method='ms_garch', n=2, seed=3, path_length=20, progress=False)['paths'] for d in (dl1, dl2)])",
+    r"(cfg = bootstrap_config((IDX = "IDX",); input = "prices")
+result = [bootstrap(d, cfg, "ms_garch"; n = 2, seed = 3, path_length = 20, progress = false)["paths"] for d in (dl1, dl2)])")),
+  inp = K18)
+ref_done()
+
+# ══════════════════════════════════════════════════════════════════
+# GARCH/GJR (seit 1.7.1): Rand bei omega nahe 0 relativ zur Stichprobenvarianz, Startvarianz nur im Band 0,5- bis 2-fache
+# Volatilität, Merker und Text der gemeinsamen Warnung (Persistenz ab 0,99, ab 1, Langfrist-Niveau). Vier Reihen aus einem
+# GARCH(1,1)-Erzeuger mit bekannter Wahrheit (Tagesvolatilität 1 %, Persistenz 0,98, wie tests/methodik/test-bootstrap-modelle.R,
+# Seeds aus einer Simulationsstudie): -30 % an einem Tag (GJR: omega um 1e-35 -> Rand), Persistenz fast 1 mit Langfrist-Niveau
+# weit über den Daten, GJR-Persistenz über 1, gewöhnliche Schätzung. Eigene Zufallsfolge (set.seed), die Fälle davor bleiben unverändert.
+# ══════════════════════════════════════════════════════════════════
+gen_g2 <- function(a, b, g, n, seed, out = 0) {
+  set.seed(seed); N <- 2000L + n; z <- rnorm(N); om <- 0.01^2 * (1 - (a + g / 2 + b)); h <- 0.01^2; r <- numeric(n)
+  for (t in seq_len(N)) { e <- sqrt(h) * z[t]; if (t > 2000L) r[t - 2000L] <- 3e-4 + e; h <- om + (a + (if (e < 0) g else 0)) * e * e + b * h }
+  if (out != 0) r[n %/% 2] <- out
+  100 * cumprod(c(1, 1 + r))
+}
+KG2 <- list(pk = gen_g2(0.08, 0.90, 0, 2500L, 172250139L, -0.30), p5 = gen_g2(0.08, 0.90, 0, 500L, 172230016L),
+            p3 = gen_g2(0.08, 0.90, 0, 250L, 172220015L, -0.30), p0 = gen_g2(0.08, 0.90, 0, 1250L, 172240001L))
+ref_init("bootstrap", gruppe = "gleichlauf")
+SZ("garch_rand_warnung", "GARCH/GJR-Schätzung: Rand bei omega <= 1e-6 x Stichprobenvarianz, Startvarianz (omega / (1 - Persistenz) nur bei Langfrist-Volatilität im 0,5- bis 2-Fachen, sonst Stichprobenvarianz), Merker warn und lv_ratio, Text der gemeinsamen Warnung; Pfade mit Kursen", vor = VOR, gemein = teil(
+    r"(yy <- lapply(list(pk, p5, p3, p0), function(p) p[-1] / p[-length(p)] - 1); gg <- c(TRUE, FALSE, TRUE, FALSE))",
+    r"(import numpy as np
+yy = [np.asarray(p)[1:] / np.asarray(p)[:-1] - 1 for p in (pk, p5, p3, p0)]; gg = [True, False, True, False])",
+    r"(yy = [Vector{Float64}(p)[2:end] ./ Vector{Float64}(p)[1:end-1] .- 1 for p in (pk, p5, p3, p0)]; gg = [true, false, true, false])"), teile = list(
+  schaetzung = teil(
+    r"(lapply(1:4, function(j) { f <- suppressMessages(SimLev:::.fit_garch11(yy[[j]], gjr = gg[j], quiet = TRUE)); list(f$mu, f$omega, f$alpha, f$beta, f$gamma, f$method, f$persistence, f$s2_init, f$warn, f$lv_ratio, if (f$warn > 0L) SimLev:::.garch_warnung(f) else "") }))",
+    r"(fs = [B._fit_garch11(yy[j], gjr=gg[j], quiet=True) for j in range(4)]
+result = [[f['mu'], f['omega'], f['alpha'], f['beta'], f['gamma'], f['method'], f['persistence'], f['s2_init'], f['warn'], f['lv_ratio'], B._garch_warnung(f) if f['warn'] > 0 else ''] for f in fs])",
+    r"(fs = [B._quiet(() -> B._fit_garch11(yy[j]; gjr = gg[j], quiet = true)) for j in 1:4]
+result = [Any[f["mu"], f["omega"], f["alpha"], f["beta"], f["gamma"], f["method"], f["persistence"], f["s2_init"], f["warn"], f["lv_ratio"], f["warn"] > 0 ? B._garch_warnung(f) : ""] for f in fs])"),
+  pfade = teil(
+    r"(cfg <- bootstrap_config(c(IDX = 'IDX'), input = 'prices'); lapply(list(list(pk, 'gjr_garch'), list(p5, 'garch'), list(p3, 'gjr_garch')), function(a) suppressWarnings(bootstrap(data.frame(IDX = a[[1]]), cfg, a[[2]], n = 2, seed = 3, path_length = 20, progress = FALSE))$paths))",
+    r"(import warnings, pandas as pd
+cfg = bootstrap_config({'IDX': 'IDX'}, input='prices')
+with warnings.catch_warnings():
+    warnings.simplefilter('ignore')
+    result = [bootstrap(pd.DataFrame({'IDX': np.asarray(p)}), cfg, method=m, n=2, seed=3, path_length=20, progress=False)['paths'] for p, m in ((pk, 'gjr_garch'), (p5, 'garch'), (p3, 'gjr_garch'))])",
+    r"(cfg = bootstrap_config((IDX = "IDX",); input = "prices")
+result = [B._quiet(() -> bootstrap(SimLev.RFrame("IDX" => Vector{Float64}(p)), cfg, m; n = 2, seed = 3, path_length = 20, progress = false))["paths"] for (p, m) in ((pk, "gjr_garch"), (p5, "garch"), (p3, "gjr_garch"))])")),
+  inp = KG2)
+ref_done()
+
+# GARCH/GJR (seit 1.7.1): rohe Residuen (params garch_resid = "raw", z = (e - mu) / sigma ohne Zentrieren und Normieren)
+# gegen den Standard; dieselben Reihen, GJR-Persistenz mit kappa der rohen Residuen.
+ref_init("bootstrap", gruppe = "gleichlauf")
+SZ("garch_resid_raw", "GARCH/GJR: garch_resid = raw zieht die rohen standardisierten Residuen (ohne Zentrieren und Normieren), Schätzung unverändert, Persistenz und Startvarianz mit kappa der rohen Residuen; Pfade mit Kursen", vor = VOR, gemein = teil(
+    r"(yy <- lapply(list(pk, p5, p3, p0), function(p) p[-1] / p[-length(p)] - 1); gg <- c(TRUE, FALSE, TRUE, FALSE))",
+    r"(import numpy as np
+yy = [np.asarray(p)[1:] / np.asarray(p)[:-1] - 1 for p in (pk, p5, p3, p0)]; gg = [True, False, True, False])",
+    r"(yy = [Vector{Float64}(p)[2:end] ./ Vector{Float64}(p)[1:end-1] .- 1 for p in (pk, p5, p3, p0)]; gg = [true, false, true, false])"), teile = list(
+  schaetzung = teil(
+    r"(lapply(2:4, function(j) { f <- suppressMessages(SimLev:::.fit_garch11(yy[[j]], gjr = gg[j], quiet = TRUE, raw = TRUE)); list(f$mu, f$omega, f$alpha, f$beta, f$gamma, f$method, f$persistence, f$s2_init, f$warn, f$lv_ratio, f$z) }))",
+    r"(fs = [B._fit_garch11(yy[j], gjr=gg[j], quiet=True, raw=True) for j in range(1, 4)]
+result = [[f['mu'], f['omega'], f['alpha'], f['beta'], f['gamma'], f['method'], f['persistence'], f['s2_init'], f['warn'], f['lv_ratio'], f['z']] for f in fs])",
+    r"(fs = [B._quiet(() -> B._fit_garch11(yy[j]; gjr = gg[j], quiet = true, raw = true)) for j in 2:4]
+result = [Any[f["mu"], f["omega"], f["alpha"], f["beta"], f["gamma"], f["method"], f["persistence"], f["s2_init"], f["warn"], f["lv_ratio"], f["z"]] for f in fs])"),
+  pfade = teil(
+    r"(cfg <- bootstrap_config(c(IDX = 'IDX'), input = 'prices'); lapply(list(list(p0, 'garch'), list(p3, 'gjr_garch')), function(a) suppressWarnings(bootstrap(data.frame(IDX = a[[1]]), cfg, a[[2]], n = 2, seed = 3, path_length = 20, progress = FALSE, params = list(garch_resid = 'raw')))$paths))",
+    r"(import warnings, pandas as pd
+cfg = bootstrap_config({'IDX': 'IDX'}, input='prices')
+with warnings.catch_warnings():
+    warnings.simplefilter('ignore')
+    result = [bootstrap(pd.DataFrame({'IDX': np.asarray(p)}), cfg, method=m, n=2, seed=3, path_length=20, progress=False, params={'garch_resid': 'raw'})['paths'] for p, m in ((p0, 'garch'), (p3, 'gjr_garch'))])",
+    r"(cfg = bootstrap_config((IDX = "IDX",); input = "prices")
+result = [B._quiet(() -> bootstrap(SimLev.RFrame("IDX" => Vector{Float64}(p)), cfg, m; n = 2, seed = 3, path_length = 20, progress = false, params = (garch_resid = "raw",)))["paths"] for (p, m) in ((p0, "garch"), (p3, "gjr_garch"))])")),
+  inp = KG2)
 ref_done()
 
 ref_schreiben()

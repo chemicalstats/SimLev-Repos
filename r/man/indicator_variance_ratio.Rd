@@ -41,7 +41,7 @@ Gleich Python \code{arch.unitroot.VarianceRatio(log(x), lags = q, debiased = TRU
 für \code{"z"}); R \code{vrtest::Lo.Mac} rechnet ohne Bias-Korrektur und stimmt nur näherungsweise. Ohne Schwankung
 (\eqn{\hat\sigma_a} im Rundungsrauschen, \eqn{\le 16 \sqrt{N}\,\epsilon (1 + \max|e|)}, auch 0) gibt es keinen Quotienten:
 \code{NA}, mit einem Hinweis und der Zahl dieser Zeilen (Sonderfallliste 30.1; wie
-\code{\link{indicator_sharpe}}); \eqn{\hat\theta = 0} macht \code{"z"} zu \code{NA}. Bedingung \eqn{q < n} (30.2). Die Testwerte \code{"z"} und \code{"z_homo"} sind nur für q klein gegen n annähernd standardnormal (Lo & MacKinlay 1988, asymptotisch für festes q und wachsendes n); bei großem q / n ist die Normalnäherung schlecht, dann den Wert nicht als p-Wert lesen.
+\code{\link{indicator_sharpe}}); \eqn{\hat\theta = 0} macht \code{"z"} zu \code{NA}. Bedingung \eqn{q < n} (30.2). Die Testwerte \code{"z"} und \code{"z_homo"} sind nur für q klein gegen n annähernd standardnormal (Lo & MacKinlay 1988, asymptotisch für festes q und wachsendes n); bei großem q / n ist die Normalnäherung schlecht, dann den Wert nicht als p-Wert lesen. Zahl dazu aus Lo & MacKinlay (1989, Abschnitt 4.1): Weil der Quotient nicht unter 0 fällt, ist der Testwert unter Homoskedastie nach unten beschränkt (Schranke der Quelle \eqn{-\sqrt{3 n / (2 q)}}, gilt ab q = 3; aus der Formel oben genau \eqn{-\sqrt{3 q n / (2 (2q-1)(q-1))}}); bei \eqn{q = n/2} sind das nach der Quelle −1,73, am linken Rand wird dann zum 5-\%-Niveau nie verworfen. Die Autoren rechnen deshalb nur mit q bis zur halben Stichprobe (Faustregel: \eqn{q \le n/2}); nach ihren Simulationen (Abschnitt 3.1) kommen bei großem q / n fast alle Ablehnungen vom oberen Rand.
 
 \strong{Standards} (Wert des Erfinders, sonst TTR, sonst TA-Lib; Fenster: eigene Festlegung):
 % indikatoren.tsv: Beginn indicator_variance_ratio
@@ -59,6 +59,8 @@ Fehlende Werte und Hinweise wie bei \code{\link{indicator_ma}}. Der Aufwand wäc
 \references{
 Lo, A. W., MacKinlay, A. C. (1988): Stock market prices do not follow random walks: evidence from a simple
 specification test. The Review of Financial Studies 1(1), 41-66.
+Lo, A. W., MacKinlay, A. C. (1989): The size and power of the variance ratio test in finite samples: a Monte Carlo
+investigation. Journal of Econometrics 40(2), 203-238 (gelesen als NBER Technical Working Paper 66, Juni 1988).
 Campbell, J. Y., Lo, A. W., MacKinlay, A. C. (1997): The Econometrics of Financial Markets. Princeton University Press,
 Abschnitt 2.4.
 }

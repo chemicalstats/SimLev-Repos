@@ -5,7 +5,7 @@
 # Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 # Änderungen:         Übertragung nach Python bzw. Julia (Julia nach der Python-Fassung) im von
 #                     SimLev genutzten Umfang: Summen und Kumulationen rechnen die C-Kerne
-#                     core/slc_rbase*.
+#                     core/slc_g*_rbase*.
 """R-kompatible Numerik (Kern der R-Nachbildung, Gegenstück zu ``julia/src/r/rnum.jl``).
 
 Aufgabenteilung in ``simlev._r``: Dieses Modul ist die unterste Schicht und
@@ -14,7 +14,7 @@ importiert nichts aus ``simlev``. Es definiert ``NA_REAL`` (R's
 mit ``r_isna``/``r_isna_arr`` und die skalaren bzw. eindimensionalen
 Engine-Hilfen mit ``r_``-Präfix: Summen, Mittel, Varianzen und Produkte in
 long double und ``r_pow`` (``R_POW``; ``r_uniroot`` ist entfallen: XIRR im Kern
-``core/evaluate_core_impl.h``; ``r_mod1`` und ``r_cummin`` seit 1.6.1, ohne Aufrufer). Darauf bauen auf:
+``core/slk_sim_evaluate.h``; ``r_mod1`` und ``r_cummin`` seit 1.6.1, ohne Aufrufer). Darauf bauen auf:
 
 - :mod:`simlev._r.rformat`: ``r_round``, ``r_signif``, ``r_format``,
   ``r_as_character``, ``r_deparse``, ``r_sprintf`` (Textausgabe der Engine),
@@ -29,7 +29,7 @@ long double und ``r_pow`` (``R_POW``; ``r_uniroot`` ist entfallen: XIRR im Kern
 R akkumuliert Summen, Mittelwerte, Varianzen und Produkte intern mit
 ``long double`` (auf x86-64 Linux: 80-Bit-Extended-Precision). rechnen
 ``r_sum``, ``r_prod``, ``r_mean``, ``r_var``, die Kumulationen, ``r_rowsums``/
-``r_colsums`` und ``r_pow_vec`` mit den C-Kernen ``core/slc_rbase.cpp`` (über
+``r_colsums`` mit den C-Kernen ``core/slc_gnu_rbase.cpp`` (über
 :mod:`simlev._ext`), die Julia ebenso nutzt; sie akkumulieren in long double
 wie R und sind gegen R bitgleich geprüft.
 
@@ -40,26 +40,26 @@ Rechnern mit AVX-512 in den letzten Bits abweichen können.
 rechnet Python nirgends mehr mit ``numpy.longdouble``: auch ``%%``
 (:mod:`simlev._r.rexpr`), ``R_strtod`` (:mod:`simlev._r.rexpr`) und ``scientific()``
 (:mod:`simlev._r.fmt`, :mod:`simlev._r.rformat`) nutzen die C-Kerne
-``core/slc_rbase_num.cpp``, wie Julia. Auf Plattformen, deren
+``core/slc_gnu_rbase_num.cpp``, wie Julia. Auf Plattformen, deren
 C-``long double`` nur 64 Bit breit ist (z. B. macOS auf Apple Silicon,
 Windows), verhält sich R dort ebenso; die Bitgleichheit ist dann
 plattformabhängig.
 """
 from __future__ import annotations
-from .. import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
+from .. import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 
 import math
 import struct
 
 import numpy as np
 
-from .. import _ext   # C-Erweiterung (Kerne core/slc_rbase*.cpp)
+from .. import _ext   # C-Erweiterung (Kerne core/slc_g*_rbase*.cpp)
 
 _NAN = float("nan")
 
 __all__ = [
     "NA_REAL", "r_isna", "r_isna_arr", "r_sum", "r_cumsum", "r_prod", "r_cumprod", "r_mean", "r_mean_int", "r_var",
-    "r_sd", "r_rowsums", "r_colsums", "r_rowmeans", "r_colmeans", "r_pow", "r_pow_vec", "r_median", "r_cummax",
+    "r_sd", "r_rowsums", "r_colsums", "r_rowmeans", "r_colmeans", "r_pow", "r_median", "r_cummax",
     "r_strtod", "r_string_to_real",
 ]
 
@@ -95,7 +95,7 @@ def r_isna_arr(a) -> np.ndarray:
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# Summen, Mittelwerte, Varianzen (C-Kerne core/slc_rbase.cpp, long double wie R)
+# Summen, Mittelwerte, Varianzen (C-Kerne core/slc_gnu_rbase.cpp, long double wie R)
 # ═══════════════════════════════════════════════════════════════════════════
 
 def _c64(x) -> np.ndarray:
@@ -236,13 +236,6 @@ def r_pow(x: float, y: float) -> float:
     return _ext.slc_r_pow1(float(x), float(y))
 
 
-def r_pow_vec(x, y: float) -> np.ndarray:
-    """Elementweises ``x ^ y`` mit R-Semantik (C-Kern ``sl_r_pow_libm``, libm ``pow`` wie R)."""
-    a = _c64(x)
-    out = np.empty(a.size)
-    _ext.slc_r_pow(a, float(y), out)
-    return out
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # R_strtod und String_to_real (bis 1.2.0 in rexpr.py bzw. mit float() in fmt.py)
@@ -257,7 +250,7 @@ def r_strtod(cs, i0: int = 0):
 
     Rückgabe ``(Wert, Endindex)``; ohne Ziffer ``(NA, i0)``. Leerraum, Vorzeichen, ``NaN``/``Inf``/``infinity``
     (Groß-/Kleinschreibung egal) prüft der Host; der Zahlteil (dezimal mit Exponent, hexadezimal mit Punkt und
-    p-Exponent) rechnet der C-Kern ``sl_r_strtod_num`` (core/slc_rbase_num.cpp) in long double. Betrag über
+    p-Exponent) rechnet der C-Kern ``sl_r_strtod_num`` (core/slc_gnu_rbase_num.cpp) in long double. Betrag über
     DBL_MAX (in long double) ergibt ±Inf wie R."""
     n = len(cs)
 

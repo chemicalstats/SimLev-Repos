@@ -319,7 +319,7 @@ def main(argv=None):
             fh.write("\t".join(cols) + "\n")
             for f in rest:
                 fh.write("\t".join(str(f[c]).replace("\t", " ") for c in cols) + "\n")
-    elif not a.check:
+    else:   # auch mit --check: jede übrige Fundstelle mit Datei, Zeile und Funktion
         for f in rest:
             print("%s:%d\t%s\t%s\t%s\t%s" % (f["datei"], f["zeile"], f["funktion"], f["wert"], f["art"], f["ausdruck"]))
     for x in fehler:

@@ -1,5 +1,5 @@
 # r/R/indicators_spec.R -- erzeugt von core/gen_indikatoren.py aus core/indikatoren.tsv – nicht von Hand ändern.
-# Spezifikation der Indikatorfunktionen fuer .ind_call (r/R/indicators.R): je Funktion Familie, Auswahlargument,
+# Spezifikation der Indikatorfunktionen fuer .ind_call (r/R/ind_indicators.R): je Funktion Familie, Auswahlargument,
 # Methoden (Kennzahl, umgesetzt, laufend, Ausgaben) und je Argument Platz im Parameterfeld, Typ, Werte und je Methode
 # gilt/Pflicht/Standard/Bereich.
 .IND_SPEC <- list(
@@ -333,6 +333,21 @@
       unit = list(platz = 3L, typ = "auswahl", werte = c("rows", "days", "months"),
         gilt = c(TRUE, TRUE, TRUE, TRUE), pflicht = c(FALSE, FALSE, FALSE, FALSE),
         std = c("rows", "rows", "rows", "rows"),
+        lo = c(NA_real_, NA_real_, NA_real_, NA_real_), hi = c(NA_real_, NA_real_, NA_real_, NA_real_),
+        lo_offen = c(FALSE, FALSE, FALSE, FALSE), hi_offen = c(FALSE, FALSE, FALSE, FALSE)),
+      accel = list(platz = 4L, typ = "ganz", werte = NULL,
+        gilt = c(TRUE, TRUE, TRUE, TRUE), pflicht = c(FALSE, FALSE, FALSE, FALSE),
+        std = c(NA_character_, NA_character_, NA_character_, NA_character_),
+        lo = c(1, 1, 1, 1), hi = c(Inf, Inf, Inf, Inf),
+        lo_offen = c(FALSE, FALSE, FALSE, FALSE), hi_offen = c(TRUE, TRUE, TRUE, TRUE)),
+      smooth = list(platz = 5L, typ = "ganz", werte = NULL,
+        gilt = c(TRUE, TRUE, TRUE, TRUE), pflicht = c(FALSE, FALSE, FALSE, FALSE),
+        std = c(NA_character_, NA_character_, NA_character_, NA_character_),
+        lo = c(1, 1, 1, 1), hi = c(Inf, Inf, Inf, Inf),
+        lo_offen = c(FALSE, FALSE, FALSE, FALSE), hi_offen = c(TRUE, TRUE, TRUE, TRUE)),
+      ma = list(platz = 6L, typ = "auswahl", werte = c("sma", "ema", "wilder"),
+        gilt = c(TRUE, TRUE, TRUE, TRUE), pflicht = c(FALSE, FALSE, FALSE, FALSE),
+        std = c("sma", "sma", "sma", "sma"),
         lo = c(NA_real_, NA_real_, NA_real_, NA_real_), hi = c(NA_real_, NA_real_, NA_real_, NA_real_),
         lo_offen = c(FALSE, FALSE, FALSE, FALSE), hi_offen = c(FALSE, FALSE, FALSE, FALSE))
     )),

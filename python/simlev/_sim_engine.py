@@ -1,4 +1,4 @@
-"""simulation(), Phasen 4 und 5 über den gemeinsamen C++-Kern: Tagesengine ``core/engine_core_impl.h``.
+"""simulation(), Phasen 4 und 5 über den gemeinsamen C++-Kern: Tagesengine ``core/slk_sim_engine.h``.
 
 Der Kern rechnet die Tagesschleife (Batch- und Marktupdate, Aktivierung, Splits, Sparplan, Handel, Rebalancing,
 Freibetrag, Vorabpauschale, Liquidation, Jahreswechsel und Abrechnungen mit Steuer) und den Abschluss des letzten
@@ -16,13 +16,13 @@ import math
 import re
 import sys
 
-from ._dates import fmt_date, year_of
+from ._sim_dates import fmt_date, year_of
 from ._meldungen import ENGINE_DETAIL as _MD, ENGINE_LABEL as _ML, ENGINE_REASON as _MR, ENGINE_SIGNAL as _MS
 from ._r.rformat import r_format1, r_sprintf
 from ._r.rnum import NA_REAL as NA
 from ._sim_base import _FEE, _is_true, _stop, _warn
 
-# Zeilen der Jahreszeile des Tarifwegs (core/tariff_core_impl.h, enum TR_*; wie _tariff_close)
+# Zeilen der Jahreszeile des Tarifwegs (core/slk_sim_tariff.h, enum TR_*; wie _tariff_close)
 _ROW_FIELDS = ("year", "taxable_income", "church_tax_paid_deductible", "church_tax_refunded",
                "church_tax_net_deduction", "taxable_income_net", "deduction_effect", "gain_p23", "income_tax_p23",
                "soli_p23", "church_tax_p23", "tax_p23", "capital_income", "abgeltung_burden", "church_tax_withheld_k",
@@ -115,9 +115,9 @@ def _sim_engine_input(sim: dict, fl: dict, cfg: dict, fr, event_weight, split_th
     lo = float(split_thresh[0]) if split_on else 0.0
     hi = float(split_thresh[1]) if split_on else 0.0
     dca, bal = fl["dca"], fl["balance"]
-    # seit 1.6.7: Tage ohne eigenen Handel je Anlage (_sim_check_inputs) auf die Tage der Engine (Kalenderraster: Tage
+    # seit 1.7.0: Tage ohne eigenen Handel je Anlage (_sim_check_inputs) auf die Tage der Engine (Kalenderraster: Tage
     # ohne Datenzeile handeln nicht; R .sim_engine_input); ohne verschiedene Handelstage None
-    nh = cfg.get("nohandel")   # je Anlage auf dem Kalenderraster (engine.py nach _sim_prepare_data)
+    nh = cfg.get("nohandel")   # je Anlage auf dem Kalenderraster (_sim_simulation.py nach _sim_prepare_data)
     nh_full = None
     if nh is not None:
         nh_full = np.ones((len(nm), n), dtype=np.int32)
@@ -139,7 +139,7 @@ def _sim_engine_input(sim: dict, fl: dict, cfg: dict, fr, event_weight, split_th
     tariff_par = np.zeros(0)
     zve = []
     if env is not None:
-        from .withdrawal import _wd_tariff_par
+        from ._sim_withdrawal import _wd_tariff_par
         tariff_par = _wd_tariff_par(env.tariff, env.church_k, env.use_gp)
         if env.zve_all is None and env.zve:
             for y, v in env.zve.items():
@@ -175,7 +175,7 @@ def _sim_engine_finish(out, sim: dict, fl: dict, ei: dict, reports: list, env) -
     for a, r in zip(nm, reports):
         sim["report"][a] = r
     stv = np.frombuffer(status, dtype=np.float64)
-    fl["flag_harvest"] = (np.frombuffer(flags, dtype=np.int32) & (128 | 32768)) != 0   # seit 1.6.7 mit vorgezogener Ernte
+    fl["flag_harvest"] = (np.frombuffer(flags, dtype=np.int32) & (128 | 32768)) != 0   # seit 1.7.0 mit vorgezogener Ernte
     fl["tax_regimes"] = tax_regimes
     for k, a in enumerate(nm):
         sim["status"][a] = {"money": float(stv[8 * k + 3])}   # Status je Asset: gelesen wird nur money (wie R seit 1.6.3)
@@ -234,18 +234,18 @@ def _trades_dicts(raw) -> dict:
     return {"buys": buys, "sells": sl, "taxes": tl}
 
 
-# Anlass der Käufe und Verkäufe (enum Reason in engine_core_impl.h); Texte aus core/meldungen.tsv (_meldungen.py)
+# Anlass der Käufe und Verkäufe (enum Reason in slk_sim_engine.h); Texte aus core/meldungen.tsv (_meldungen.py)
 _REASONS = tuple(_MR[str(k)] for k in range(len(_MR)))
 
 
 def _label(aux: int, ints) -> str:
     """Bezeichnung einer Steuerzahlung (.pay_tax label); 3 (Depotgebühr) seit 1.6.5, 4 (Steuer auf Zinsen) seit
-    1.6.7."""
+    1.7.0."""
     if aux == 3:
-        from ._pruefen import chk_msg
+        from ._ipr_pruefen import chk_msg
         return chk_msg("a.label_depot")
     if aux == 4:
-        from ._pruefen import chk_msg
+        from ._ipr_pruefen import chk_msg
         return chk_msg("a.label_zins")
     return _ML[str(aux)] if aux < 2 else _ML["2"] % "/".join(str(y) for y in ints)
 
@@ -266,7 +266,7 @@ def _sim_engine_signal(events, err, nm, flag_date) -> None:
         elif code == 4:
             _warn(r_sprintf(_MS["4"], fmt_date(int(flag_date[day - 1]))))
         elif code == 5 and aux == 3:   # seit 1.6.5: nicht gedeckte Depotgebühr als offene Gebühr
-            from ._pruefen import chk_msg
+            from ._ipr_pruefen import chk_msg
             _warn(chk_msg("e.gebuehr_ungedeckt", _label(aux, ints), r_sprintf("%.2f", d0),
                           fmt_date(int(flag_date[day - 1])), r_sprintf("%.2f", d1), a))
         elif code == 5:
@@ -274,19 +274,19 @@ def _sim_engine_signal(events, err, nm, flag_date) -> None:
         elif code == 6:
             _warn(r_sprintf(_MS["6"], d0, d1) + _MS["6.rest"])
         elif code == 7:   # seit 1.6.5: Hinweis zu unbrauchbaren event_weight an Ereignistagen
-            from ._pruefen import chk_msg
+            from ._ipr_pruefen import chk_msg
             from ._sim_base import _message
             _message(chk_msg("a.event_gewicht", str(int(d0)), fmt_date(int(flag_date[day - 1]))))
-        elif code == 8:   # seit 1.6.7: Hinweis zu Tagen mit Kauf- und Verkaufssignal zugleich
-            from ._pruefen import chk_msg
+        elif code == 8:   # seit 1.7.0: Hinweis zu Tagen mit Kauf- und Verkaufssignal zugleich
+            from ._ipr_pruefen import chk_msg
             from ._sim_base import _message
             _message(chk_msg("a.signal_beide", str(int(d0)), fmt_date(int(flag_date[day - 1]))))
-        elif code == 9:   # seit 1.6.7: Hinweis zu Terminen an Tagen, an denen eine Anlage nicht handelt
-            from ._pruefen import chk_msg
+        elif code == 9:   # seit 1.7.0: Hinweis zu Terminen an Tagen, an denen eine Anlage nicht handelt
+            from ._ipr_pruefen import chk_msg
             from ._sim_base import _message
             _message(chk_msg("a.termin_je_anlage", str(int(d0)), fmt_date(int(flag_date[day - 1]))))
-        elif code == 10:   # seit 1.6.7: Hinweis zu vorgezogenen Ernten
-            from ._pruefen import chk_msg
+        elif code == 10:   # seit 1.7.0: Hinweis zu vorgezogenen Ernten
+            from ._ipr_pruefen import chk_msg
             from ._sim_base import _message
             _message(chk_msg("a.ernte_vorgezogen", str(int(d0)), fmt_date(int(flag_date[day - 1]))))
         else:
@@ -295,16 +295,16 @@ def _sim_engine_signal(events, err, nm, flag_date) -> None:
         if err[3] == 101:
             _stop(_MS["101"] % r_format1(err[4]))
         if err[3] == 102:                                     # seit 1.6.4
-            from ._pruefen import chk_stop
+            from ._ipr_pruefen import chk_stop
             chk_stop("fa.nicht_endlich")
         if err[3] == 103:                                     # seit 1.6.4
-            from ._pruefen import chk_stop
+            from ._ipr_pruefen import chk_stop
             chk_stop("ut1.unterlauf")
         _stop(_MS["na"])
 
 
 def _sim_engine_detail(code: int, name, aux: int, v, ints, nm, ds: str) -> None:
-    """details-Ausgabe eines Ereignisses (DT_* in engine_core_impl.h), wortgleich zu R 1.3.0; Texte aus
+    """details-Ausgabe eines Ereignisses (DT_* in slk_sim_engine.h), wortgleich zu R 1.3.0; Texte aus
     ``_meldungen.ENGINE_DETAIL``."""
     sp = r_sprintf
     out = sys.stdout.write
@@ -356,7 +356,7 @@ def _sim_engine_detail(code: int, name, aux: int, v, ints, nm, ds: str) -> None:
     elif code == 224:
         out(sp(m["224"], name, v[0], ds))
     elif code in (225, 226) and int(aux) == 3:   # seit 1.6.5: Depotgebühr mit Präfix „Depotgebühr:“
-        from ._pruefen import chk_msg
+        from ._ipr_pruefen import chk_msg
         if code == 225:
             out(chk_msg("a.dt_gebuehr_zahlung", sp("%.2f", v[0]), name, ds))
         else:
@@ -379,7 +379,7 @@ def _sim_engine_detail(code: int, name, aux: int, v, ints, nm, ds: str) -> None:
     elif code == 232:
         out(sp(m["232"], name, fmt_date(int(v[0])), v[1], v[2], v[3], v[4], ds))
     elif code in (233, 234):   # seit 1.6.5: Zahlung aus dem Geld eines anderen Assets, Depotgebühr
-        from ._pruefen import chk_msg
+        from ._ipr_pruefen import chk_msg
         if code == 233:
             if int(aux) == 3:
                 out(chk_msg("a.dt_gebuehr_anderes", sp("%.2f", v[0]), nm[int(v[1])], name, ds))
@@ -428,7 +428,7 @@ def _sim_engine_detail(code: int, name, aux: int, v, ints, nm, ds: str) -> None:
         out(sp(m["248"], v[0]))
     elif code == 249:
         out(sp(m["249"], v[0], int(v[1]), v[2], v[3]))
-    elif code == 250:   # Jahreszeile in der Reihenfolge TR_* (tariff_core_impl.h)
+    elif code == 250:   # Jahreszeile in der Reihenfolge TR_* (slk_sim_tariff.h)
         year, X1, D = int(v[0]), v[20], v[22]
         out(sp(m["250.1"], year, v[1], v[4], v[2], v[3], v[5], v[6]))
         if aux & 2:

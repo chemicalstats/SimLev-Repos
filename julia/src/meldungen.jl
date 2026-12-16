@@ -1,5 +1,5 @@
 # julia/src/meldungen.jl – Meldungstabellen der Kerne (seit 1.6.0); erzeugt von core/gen_meldungen.py aus core/meldungen.tsv – nicht von Hand ändern.
-# Nutzung: sim_engine.jl (Tagesengine), sim_evaluate.jl und engine.jl (Auswertung); Gegenstücke
+# Nutzung: sim_engine.jl (Tagesengine), sim_evaluate.jl und sim_simulation.jl (Auswertung); Gegenstücke
 # r/R/meldungen.R und python/simlev/_meldungen.py.
 
 const _MELD_ENGINE_SIGNAL = Dict{String,String}(
@@ -620,6 +620,7 @@ const _MELD_EINGABE = Dict{String,String}(
     "c.dict_reihenfolge" => "%s: ein Dict hat keine feste Reihenfolge; die Einträge werden in der Reihenfolge der Hash-Tabelle verarbeitet und das Ergebnis kann von R und Python abweichen. Paare [\"a\" => …, \"b\" => …] oder RList verwenden.",
     "c.hmm_grenze" => "%s: die Schätzung hat die Iterationsgrenze max_iter = %s erreicht und ist möglicherweise nicht konvergiert; max_iter erhöhen.",
     "c.sa_polygrad" => "%s: das Polynom vom Grad %d ist nicht vollständig schätzbar (Terme linear abhängig, z. B. zu wenige verschiedene Signalwerte); geschätzt mit Grad %d, r_squared gehört zu diesem Modell.",
+    "c.sa_se_null" => "%s: Standardfehler (se) und t sind in %d Zeile(n) NA (Bereiche bzw. alle Stichtage): Alle Stichtage dort liegen innerhalb eines Horizonts, die Varianz des Mittels ist daher 0.",
     "c.hmm_parameter" => "%s: %d Parameter bei %d Perioden und %d Spalte(n), weniger als 10 Datenwerte (Perioden mal Spalten) je Parameter; die Schätzung ist unsicher (weniger Spalten oder Zustände oder mehr Perioden verwenden).",
     "c.hmm_ein_zustand" => "%s: ein Modell ohne Regime (ein Zustand) passt nach BIC besser (BIC %.1f gegen %.1f mit %d Zuständen); die Zustände sind dann möglicherweise keine echten Marktphasen (Felder loglik_1, bic_1).",
     "c.dash_ordner" => "%s: der Ordner '%s' existiert nicht.",
@@ -926,7 +927,10 @@ const _MELD_EINGABE = Dict{String,String}(
     "m.get_col" => "aux_type: Zusatzreihe '%s' (Spalte '%s') ist als 'level' gekennzeichnet und muss positiv und endlich sein; Zeile %d von data hat den Wert %s.",
     "m.fit_tail_2" => "GPD shape = %.3f (%s): unendliche Varianz",
     "m.prepare_ms_info" => "MS-GARCH(%d, %s) Fit fehlgeschlagen: %s",
-    "m.prepare_method_info" => "GARCH: Persistenz %.4f (nahe IGARCH): Schocks klingen kaum ab, auf langen Pfaden (Jahre) kann die Schwankung weit über der historischen liegen (in den Rändern ein Mehrfaches). Eine längere Historie oder ein Verfahren ohne Modell (z. B. method = \"stationary\") ist dann verlässlicher.",
+    "m.prepare_method_info" => "GARCH: %s. Eine längere Historie oder ein Verfahren ohne Modell (z. B. method = \"stationary\") ist dann verlässlicher.",
+    "m.garch_w_pers" => "Persistenz %.4f (Warnschwelle 0.99): Schocks klingen kaum ab, auf langen Pfaden (Jahre) kann die Schwankung weit über der historischen liegen (in den Rändern ein Mehrfaches)",
+    "m.garch_w_instat" => "Persistenz %.4f (mindestens 1; alpha + beta + kappa gamma mit dem Anteil kappa = mean(z^2 1(z < 0)) der gezogenen Residuen; die Schätzung begrenzt nur alpha + beta + gamma/2 unter der Normalverteilung): Das Modell der Pfade hat keine endliche Langfrist-Varianz, einzelne Pfade können weit über der historischen Schwankung liegen; die Pfade starten bei der Stichprobenvarianz",
+    "m.garch_w_lang" => "Langfrist-Volatilität der Schätzung (omega / (1 - Persistenz)) %.3g-fach der Datenvolatilität, außerhalb des 0.5- bis 2-Fachen: Die Pfade starten bei der Stichprobenvarianz und laufen zum geschätzten Niveau",
     "m.from_idx" => "Unbekannte Methode: %s",
     "m.boot_setup" => "Vorberechnung fehlgeschlagen: %s",
     "m.bootstrap" => "Keine gültigen Pfade erzeugt (%d Versuche; letzte Ursache: %s).",
@@ -1047,7 +1051,7 @@ const _MELD_EINGABE = Dict{String,String}(
     "m.to_days_2" => "Kann %s nicht als Datum interpretieren",
     "m.goal_dp" => "goal_dp: Fehler der Normalverteilung",
     "m.qp_box_simplex" => "%s: 'Q' braucht mindestens so viele Zeilen wie Spalten.",
-    "m.cabi_layout_check" => "SimLev: Feldlagen der flachen Felder in julia/src/sim_engine.jl (_CABI_LAYOUT) passen nicht zur C-Hülle (simlev_c_flat_layout in core/simlev_cabi.cpp); beide Seiten gleich halten und libslc neu bauen (Pkg.build):\n  %s",
+    "m.cabi_layout_check" => "SimLev: Feldlagen der flachen Felder in julia/src/sim_engine.jl (_CABI_LAYOUT) passen nicht zur C-Hülle (simlev_c_flat_layout in core/cabi_iho.cpp); beide Seiten gleich halten und libslc neu bauen (Pkg.build):\n  %s",
     "m.sim_check_inputs_5" => "simulation: %s %s %s in 'data'; je Asset der Strategie wird eine Spalte gleichen Namens erwartet (vorhanden: %s).",
     "m.target_klein" => "target = %s ist sehr klein; target ist in Prozent p. a. (10 = 10 %%), nicht als Anteil.",
     "m.wpr_matrix" => "withdrawal_perfect_rate: real_returns muss eine Matrix endlicher realer Brutto-Jahresrenditen sein (1.05 = +5 %%).",
@@ -1199,7 +1203,7 @@ const _MELD_EINGABE = Dict{String,String}(
     "regel_text" => "%s: Regel %d, Ausdruck '%s': %s",
     "ausdruck_text" => "%s: Ausdruck '%s': %s",
     "mwrr_na" => "result_analysis: geldgewichtete Rendite (mwrr) nicht bestimmbar: ohne Zahlungen nach dem Starttag fehlt der Startwert, die Laufzeit oder der Endwert (NA).",
-    "m.garch_rand" => "Hinweis: GARCH-Schätzung ohne Reaktion auf Schocks (Randlösung, z. B. alpha = 0 oder omega = 0); verwendet wird konstante Schwankung (omega = Stichprobenvarianz, alpha = beta = 0).",
+    "m.garch_rand" => "Hinweis: GARCH-Schätzung ohne Reaktion auf Schocks oder ohne Langfrist-Niveau (Randlösung: max(alpha, alpha + gamma) höchstens 1e-6 oder omega höchstens 1e-6 × Stichprobenvarianz); verwendet wird konstante Schwankung (omega = Stichprobenvarianz, alpha = beta = 0).",
     "b2.reset_wert" => "%s: method = \"reset\": die Bruttorendite %s in Zeile %d der Spalte '%s' %s; reset spiegelt Abschnitte um das Spaltenmittel (2 mu - v) und ergäbe einen Kurs <= 0. Daten prüfen oder ein anderes Verfahren wählen.",
     "b2.reset_ab2" => "ist >= 2 (Tagesrendite ab +100 %%)",
     "b2.reset_spiegel" => "liegt nicht unter dem doppelten Spaltenmittel",
@@ -1239,4 +1243,9 @@ const _MELD_EINGABE = Dict{String,String}(
     "b9.sens_metric" => "%s: metric = \"%s\" ist keine Spalte des Ergebnisses; möglich: %s.",
     "b9.pwr_negativ" => "%s: Hinweis: %s Pfad(e) mit negativer PWR; das Zielvermögen (legacy) ist dort nur mit Einzahlungen erreichbar.",
     "b9.pwr_ueberlauf" => "%s: Hinweis: %s Pfad(e) ohne PWR (NA): Produkt oder Summe der Renditen ist nicht als Zahl darstellbar (Überlauf).",
+    "i2.roc_smooth" => "%s: smooth gilt nur mit accel (Glättung der Beschleunigung); ohne accel weglassen.",
+    "i2.roc_ma" => "%s: ma gilt nur mit smooth (Art des Mittels der Glättung); ohne smooth weglassen.",
+    "exp.hinweis" => "Hinweis: %s ist experimentell; ein Nutzen ist nicht belegt (Hilfe, Abschnitt „Experimentell“). Der Hinweis erscheint einmal je Sitzung; abschalten mit der Umgebungsvariablen SIMLEV_EXPERIMENTAL=0.",
+    "b1.ms_getrennt" => "MS-GARCH(%d, %s): Hinweis: Die Regime sind kaum getrennt (kleinstes Verhältnis der Volatilitäten zweier Regime %.2f, Grenze 1.5). Regimeanteile, -dauern und -mittel sind dann nicht verlässlich bestimmt, auch nicht mit sehr langen Reihen; die Pfade verhalten sich nahezu wie ein Modell mit einem Regime.",
+    "b1.ms_pfad_hoch" => "%s: Warnung: Mindestens ein MS-GARCH-Pfad hat im Mittel mehr als die doppelte Volatilität der Daten (Stichprobenvolatilität). Das kommt bei einer Schätzung am Rand (Persistenz alpha + gamma/2 + beta nahe 1) oder bei stark verstärkenden Schocks vor (alpha + gamma eines Regimes groß); solche Pfade bilden die Schwankung der Daten nicht ab. Eine längere Historie, weniger Regime oder ein Verfahren ohne Modell (z. B. method = \"stationary\") ist dann verlässlicher.",
 )

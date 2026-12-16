@@ -1,0 +1,3 @@
+datei	name	grund
+python/simlev/_boo_bootstrap.py	_quiet	Dekorator für numpy-errstate; Julia Bootstrap._quiet unterdrückt den Logger (andere Aufgabe)
+julia/src/ent_bootstrap.jl	Bootstrap._quiet	unterdrückt den Logger; Python _quiet ist ein errstate-Dekorator (andere Aufgabe)

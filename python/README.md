@@ -115,7 +115,7 @@ Besonderheiten:
   Python-Funktion geht ebenfalls.
 - `result.trades` enthält je Asset die Käufe, Verkäufe und Steuerbuchungen
   (`buys`, `sells`, `taxes`); seit 1.7.0 in R ebenso `result$trades`.
-- `simlev.bootstrap`, `simlev.backcast` und `simlev.param_search` sind
+- `simlev.bootstrap`, `simlev.backcast` und `simlev.param_search` sind gewöhnliche Funktionen; bis 1.7.1 waren sie
   zugleich Modul und aufrufbare Funktion.
 - `cores > 1` rechnet mit Fork-Prozessen, wo es keinen Fork gibt (Windows,
   macOS mit `spawn`) nacheinander, stets mit denselben Ergebnissen.

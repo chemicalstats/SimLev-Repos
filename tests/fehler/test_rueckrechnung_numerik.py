@@ -11,7 +11,9 @@ import pandas as pd
 import pytest
 
 import simlev as sl
-from simlev import _lib, _lib_linalg as LA, _lib_models as LM
+from simlev import (
+    _abh_lib, _gzu_lib, _pz_boo as LM_boo, _pz_gfe as LM_gfe, _pz_gla as LA_pz_gla, _gla_lib_linalg as LA_gla
+)
 
 
 def _still(f, *a, **k):
@@ -24,43 +26,43 @@ def _still(f, *a, **k):
 def test_spd_kondition():
     A = lambda d: np.array([[1.0, 1 - d], [1 - d, 1.0]])   # noqa: E731
     d = 2.0 ** -30
-    np.testing.assert_allclose(LA.solve_spd(A(d), np.array([1.0, 0.0])), np.array([1, -(1 - d)]) / (2 * d - d * d),
+    np.testing.assert_allclose(LA_pz_gla.solve_spd(A(d), np.array([1.0, 0.0])), np.array([1, -(1 - d)]) / (2 * d - d * d),
                                rtol=1e-6)
     with pytest.raises(Exception, match="numerisch singul"):
-        LA.solve_spd(A(2.0 ** -52), np.array([1.0, 0.0]))
+        LA_pz_gla.solve_spd(A(2.0 ** -52), np.array([1.0, 0.0]))
     H = lambda n: 1.0 / (np.arange(n)[:, None] + np.arange(n)[None, :] + 1)   # noqa: E731
-    np.testing.assert_allclose(np.ravel(LA.solve_spd(H(10), H(10) @ np.ones(10))), np.ones(10), rtol=1e-2)
+    np.testing.assert_allclose(np.ravel(LA_pz_gla.solve_spd(H(10), H(10) @ np.ones(10))), np.ones(10), rtol=1e-2)
     with pytest.raises(Exception, match="numerisch singul"):
-        LA.solve_spd(H(12), np.ones(12))
+        LA_pz_gla.solve_spd(H(12), np.ones(12))
 
 
 def test_lsfit_unterlauf():
     rng = np.random.default_rng(2)
     X = np.column_stack([np.ones(50), rng.normal(size=50)])
     y = X @ [1.0, 2.0] + rng.normal(0, 0.1, 50)
-    b = np.asarray(LA.lsfit(X, y)["coefficients"])
+    b = np.asarray(LA_gla.lsfit(X, y)["coefficients"])
     for k in (500, 540, 600):
-        f = LA.lsfit(X * 2.0 ** -k, y)
+        f = LA_gla.lsfit(X * 2.0 ** -k, y)
         np.testing.assert_allclose(np.asarray(f["coefficients"]), b * 2.0 ** k, rtol=1e-12)
 
 
 def test_rollierende_volatilitaet():
     x = 1 + np.array([0.01, -0.02, 0.015, np.nan, 0.01, -0.01, 0.02, 0.005])
-    v = LM.rolling_vol(x, 3)
+    v = LM_gfe.rolling_vol(x, 3)
     assert list(np.isnan(v)) == [False, False, False, True, True, True, False, False]
     with pytest.raises(Exception, match="Zeile 4 fehlt"):
-        LM.assign_regimes(v, np.array([0.0, 0.01, 1.0]))
+        LM_boo.assign_regimes(v, np.array([0.0, 0.01, 1.0]))
 
 
 def test_stichprobe_gewichte():
     w = np.array([1.0, 2.0, 3.0]) / 6
-    st = _lib.main_stream(11, "test")
-    S = np.array([_lib.sample(3, 2, prob=w, stream=st) for _ in range(20000)])
+    st = _abh_lib.main_stream(11, "test")
+    S = np.array([_gzu_lib.sample(3, 2, prob=w, stream=st) for _ in range(20000)])
     assert (S[:, 0] != S[:, 1]).all()
     p = np.bincount(S.ravel(), minlength=4)[1:] / 20000
     np.testing.assert_allclose(p, [5 / 12, 11 / 15, 17 / 20], atol=0.02)
     with pytest.raises(Exception, match="nicht endlich"):
-        _lib.sample(2, 2, prob=np.array([1e308, 1e308]))
+        _gzu_lib.sample(2, 2, prob=np.array([1e308, 1e308]))
 
 
 def _bc_daten(rausch=5e-4, seed=1):

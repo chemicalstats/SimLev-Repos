@@ -1,7 +1,7 @@
 """Spezifikation der Indikatorfunktionen (erzeugt von core/gen_indikatoren.py aus core/indikatoren.tsv – nicht von Hand ändern).
 
 Je Funktion Familie, Auswahlargument, Methoden (Kennzahl, umgesetzt, laufend, Ausgaben) und je Argument Platz im
-Parameterfeld, Typ, Werte und je Methode gilt/Pflicht/Standard/Bereich; genutzt von ``indicators._ind_call``.
+Parameterfeld, Typ, Werte und je Methode gilt/Pflicht/Standard/Bereich; genutzt von ``_ind_indicators._ind_call``.
 """
 import math
 
@@ -362,6 +362,21 @@ IND_SPEC = {
             "unit": {"platz": 3, "typ": "auswahl", "werte": ["rows", "days", "months"],
                 "gilt": [True, True, True, True], "pflicht": [False, False, False, False],
                 "std": ["rows", "rows", "rows", "rows"],
+                "lo": [None, None, None, None], "hi": [None, None, None, None],
+                "lo_offen": [False, False, False, False], "hi_offen": [False, False, False, False]},
+            "accel": {"platz": 4, "typ": "ganz", "werte": None,
+                "gilt": [True, True, True, True], "pflicht": [False, False, False, False],
+                "std": [None, None, None, None],
+                "lo": [1, 1, 1, 1], "hi": [math.inf, math.inf, math.inf, math.inf],
+                "lo_offen": [False, False, False, False], "hi_offen": [True, True, True, True]},
+            "smooth": {"platz": 5, "typ": "ganz", "werte": None,
+                "gilt": [True, True, True, True], "pflicht": [False, False, False, False],
+                "std": [None, None, None, None],
+                "lo": [1, 1, 1, 1], "hi": [math.inf, math.inf, math.inf, math.inf],
+                "lo_offen": [False, False, False, False], "hi_offen": [True, True, True, True]},
+            "ma": {"platz": 6, "typ": "auswahl", "werte": ["sma", "ema", "wilder"],
+                "gilt": [True, True, True, True], "pflicht": [False, False, False, False],
+                "std": ["sma", "sma", "sma", "sma"],
                 "lo": [None, None, None, None], "hi": [None, None, None, None],
                 "lo_offen": [False, False, False, False], "hi_offen": [False, False, False, False]},
         },

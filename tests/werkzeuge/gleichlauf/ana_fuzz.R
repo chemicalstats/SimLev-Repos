@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/ana_fuzz.R – Fuzz von signal_analysis und den Periodenrenditen von .of_returns, deren
-# Rechnungen seit 1.6.7 im Kern liegen (core/slc_ana.cpp; bis 1.6.6 rechneten die Sprachen sie je für sich).
+# Rechnungen seit 1.7.0 im Kern liegen (core/slc_ind_ana.cpp, core/slc_ueb_ana.cpp; bis 1.6.6 rechneten die Sprachen sie je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/ana_fuzz.R <n> <seed>
 #
@@ -22,8 +22,8 @@ N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] els
 ref_bereich("ana_fuzz", alle = TRUE); ref_init("ana_fuzz")
 
 num <- function(v) sprintf("%.17g", v)
-PY <- paste0("import numpy as np\nimport pandas as pd\nimport simlev\nfrom simlev import analysis_tests as AT\n",
-             "import simlev.overfitting as OF\n")
+PY <- paste0("import numpy as np\nimport pandas as pd\nimport simlev\nfrom simlev import _ind_analysis_tests as AT\n",
+             "import simlev._ueb_overfitting as OF\n")
 JL <- "AT = SL.AnalysisTests\nOF = SL.Overfitting\n"
 lst <- function(v, f) paste(vapply(v, f, ""), collapse = ", ")
 SA <- "; if (!is.null(sa$table2d)) { sa$table2d$n <- unclass(sa$table2d$n); dimnames(sa$table2d$n) <- unname(dimnames(sa$table2d$n)) }; sa"

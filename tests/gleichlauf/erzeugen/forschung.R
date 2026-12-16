@@ -15,8 +15,8 @@ EIN <- list()   # Eingaben je bisherigem Fall (Momentaufnahme an der Stelle, an 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul param_search
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-P <- paste0("import simlev.param_search as PS\nimport simlev.overfitting as OF\nimport simlev.signals as SG\n",
-            "from simlev.config import create_strategy, asset_config\n")
+P <- paste0("from namensraum import namensraum\nPS = namensraum('_ueb_param_search', '_sim_param_search')\nfrom namensraum import namensraum\nOF = namensraum('_ueb_overfitting', '_pz_ueb')\nimport simlev._ind_signals as SG\n",
+            "from simlev._sim_config import create_strategy, asset_config\n")
 py <- function(code) paste0(P, code)
 J <- "const PS = SL.ParamSearch\n"
 jl <- function(code) paste0(J, code)
@@ -107,10 +107,11 @@ EIN[["param_search/ps_cores2_err"]] <- I
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
-            py = r"(import simlev.param_search as PS
-import simlev.overfitting as OF
-import simlev.signals as SG
-from simlev.config import create_strategy, asset_config)",
+            py = r"(from namensraum import namensraum; PS = namensraum('_ueb_param_search', '_sim_param_search')
+from namensraum import namensraum
+OF = namensraum('_ueb_overfitting', '_pz_ueb')
+import simlev._ind_signals as SG
+from simlev._sim_config import create_strategy, asset_config)",
             jl = r"(const PS = SL.ParamSearch)")
 
 ref_init("param_search", gruppe = "gleichlauf")
@@ -122,12 +123,12 @@ SZ("suchraum_und_versuchsplan", "param_space mit langer Reihe und Schrittweite, 
   design_lhs = teil(
     r"(sp <- param_space(w = param_range(0, 1), n = param_range(10, 1000, log = TRUE, integer = TRUE), k = c(1, 2, 3)); simlev_seed(3); list(SimLev:::.ps_design(sp, 'lhs', 20, NULL), SimLev:::.sl_runif(1)))",
     r"(sp = PS.param_space(w=PS.param_range(0, 1), n=PS.param_range(10, 1000, log=True, integer=True), k=[1.0, 2.0, 3.0])
-simlev.simlev_seed(3); result = [PS._ps_design(sp, 'lhs', 20, None), simlev._lib.runif(1)])",
+simlev.simlev_seed(3); result = [PS._ps_design(sp, 'lhs', 20, None), simlev._pz_gzu.runif(1)])",
     r"(sp = PS.param_space(w = PS.param_range(0, 1), n = PS.param_range(10, 1000; log = true, integer = true), k = [1.0, 2.0, 3.0])
 SL.simlev_seed(3); result = [PS._ps_design(sp, "lhs", 20, nothing), SL.SLib.runif(1)])", inp = ein("param_search/design_lhs", c())),
   design_disc = teil(
     r"(simlev_seed(5); sp <- param_space(a = c(1, 2), b = c('u', 'v', 'w')); list(SimLev:::.ps_design(sp, 'random', 10, NULL), SimLev:::.sl_runif(1)))",
-    r"(simlev.simlev_seed(5); sp = PS.param_space(a=[1.0, 2.0], b=['u', 'v', 'w']); result = [PS._ps_design(sp, 'random', 10, None), simlev._lib.runif(1)])",
+    r"(simlev.simlev_seed(5); sp = PS.param_space(a=[1.0, 2.0], b=['u', 'v', 'w']); result = [PS._ps_design(sp, 'random', 10, None), simlev._pz_gzu.runif(1)])",
     r"(SL.simlev_seed(5); sp = PS.param_space(a = [1.0, 2.0], b = ["u", "v", "w"]); result = [PS._ps_design(sp, "random", 10, nothing), SL.SLib.runif(1)])", inp = ein("param_search/design_disc", c())),
   levels = teil(
     r"(sp <- param_space(n = param_range(50, 400, n = 8, integer = TRUE, log = TRUE), band = c(0, 1, 2), w = param_range(0.3, 0.9, step = 0.1), s = c('x', 'yy'), f = c(TRUE, FALSE), m = param_range(1, 2)); unname(c(lapply(sp, SimLev:::.ps_levels), list(SimLev:::.ps_levels(param_range(1, 3, n = 9, integer = TRUE)),
@@ -173,7 +174,7 @@ dropE(s) = (s["best"] = dropcol(s["best"], "error"); s["best_plateau"] = dropcol
     r"(result = z(PS.param_search(d, b, PS.param_space(n = [10.0, 20.0, 40.0], band = [0.0, 2.0]); burn_in = 50)))", druck = TRUE, inp = ein("param_search/ps_grid", c("d"))),
   ps_random = teil(
     r"(simlev_seed(9); x <- z(param_search(d, b, param_space(n = param_range(5, 60, integer = TRUE), band = param_range(0, 3)), method = 'random', n = 5, seed = 2, burn_in = 60)); list(x, SimLev:::.sl_runif(1), param_plateau(x), param_plateau(x, k = 2)))",
-    r"(simlev.simlev_seed(9); x = z(PS.param_search(d, b, PS.param_space(n=PS.param_range(5, 60, integer=True), band=PS.param_range(0, 3)), method='random', n=5, seed=2, burn_in=60)); result = [x, simlev._lib.runif(1), PS.param_plateau(x), PS.param_plateau(x, k=2)])",
+    r"(simlev.simlev_seed(9); x = z(PS.param_search(d, b, PS.param_space(n=PS.param_range(5, 60, integer=True), band=PS.param_range(0, 3)), method='random', n=5, seed=2, burn_in=60)); result = [x, simlev._pz_gzu.runif(1), PS.param_plateau(x), PS.param_plateau(x, k=2)])",
     r"(SL.simlev_seed(9); x = z(PS.param_search(d, b, PS.param_space(n = PS.param_range(5, 60; integer = true), band = PS.param_range(0, 3)); method = "random", n = 5, seed = 2, burn_in = 60)); result = [x, SL.SLib.runif(1), PS.param_plateau(x), PS.param_plateau(x; k = 2)])", inp = ein("param_search/ps_random", c("d")), oben = TRUE),
   ps_listspace = teil(
     r"(z(param_search(d, space = list(rebalance.unit = c('month', 'year')), strategy = st2, sim_args = list(rebalance = rebalance_plan(span = 1)), objective = 'cagr')))",
@@ -186,7 +187,7 @@ dropE(s) = (s["best"] = dropcol(s["best"], "error"); s["best_plateau"] = dropcol
   ps_spec = teil(
     r"(bs <- function(p) list(strategy = create_strategy(L = asset_config('etf', 'bnh', spread = 0.1)), data = function(df) { df$L2 <- series_leverage(df, 'A', p$lev); df }, map = c(L = 'L2'), args = list(start_value = p$sv))
   z(param_search(d, bs, param_space(lev = c(1, 2), sv = c(1000, 5000)), sim_args = list(start_value = 1))))",
-    r"(import simlev.sensitivity as SE
+    r"(from namensraum import namensraum; SE = namensraum('_kon_sensitivity', '_stu_sensitivity', '_pla_sensitivity')
 def bs(p):
     def dat(df):
         df = df.copy(); df['L2'] = SE.series_leverage(df, 'A', leverage=p['lev']); return df
@@ -548,7 +549,7 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul overfitting
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-P <- "import simlev.overfitting as OF\nimport simlev.param_search as PS\n"
+P <- "from namensraum import namensraum\nOF = namensraum('_ueb_overfitting', '_pz_ueb')\nfrom namensraum import namensraum\nPS = namensraum('_ueb_param_search', '_sim_param_search')\n"
 py <- function(code) paste0(P, code)
 J <- "const OF = SL.Overfitting\nconst PS = SL.ParamSearch\n"
 jl <- function(code) paste0(J, code)
@@ -606,7 +607,7 @@ I3 <- list(h = h, db = db)
 BR <- "cfg <- bootstrap_config(c(us = 'us'))
 st <- create_strategy(us = asset_config('etf', 'signal', signal_buy = 'buy', signal_sell = 'sell', spread = 0.1))
 ps <- param_search(db, function(p) list(strategy = st, signal = function(df) signal_sma(df$us, p$n)), param_space(n = c(10, 20, 40)), burn_in = 50)\n"
-BP <- "import simlev.signals as SG\nimport simlev.bootstrap as BS\nfrom simlev.config import create_strategy, asset_config\ncfg = BS.bootstrap_config({'us': 'us'})
+BP <- "import simlev._ind_signals as SG\nfrom namensraum import namensraum\nBS = namensraum('_boo_bootstrap', '_stu_bootstrap')\nfrom simlev._sim_config import create_strategy, asset_config\ncfg = BS.bootstrap_config({'us': 'us'})
 st = create_strategy(us=asset_config(asset_class='etf', trading='signal', signal_buy='buy', signal_sell='sell', spread=0.1))
 ps = PS.param_search(db, lambda p: {'strategy': st, 'signal': lambda df: SG.signal_sma(df['us'], n=p['n'])}, PS.param_space(n=[10.0, 20.0, 40.0]), burn_in=50)\n"
 BJ <- 'cfg = SL.Bootstrap.bootstrap_config(named("us" => "us"))
@@ -615,8 +616,8 @@ ps = PS.param_search(db, p -> RList("strategy" => st, "signal" => df -> SL.Signa
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
-            py = r"(import simlev.overfitting as OF
-import simlev.param_search as PS)",
+            py = r"(from namensraum import namensraum; OF = namensraum('_ueb_overfitting', '_pz_ueb')
+from namensraum import namensraum; PS = namensraum('_ueb_param_search', '_sim_param_search'))",
             jl = r"(const OF = SL.Overfitting
 const PS = SL.ParamSearch)")
 
@@ -639,9 +640,10 @@ SZ("pbo_und_bootstrap_pruefung", "overfit_pbo mit Sharpe; Kette param_search (ei
     r"(cfg <- bootstrap_config(c(us = 'us'))
 st <- create_strategy(us = asset_config('etf', 'signal', signal_buy = 'buy', signal_sell = 'sell', spread = 0.1))
 ps <- param_search(db, function(p) list(strategy = st, signal = function(df) signal_sma(df$us, p$n)), param_space(n = c(10, 20, 40)), burn_in = 50))",
-    r"(import simlev.signals as SG
-import simlev.bootstrap as BS
-from simlev.config import create_strategy, asset_config
+    r"(import simlev._ind_signals as SG
+from namensraum import namensraum
+BS = namensraum('_boo_bootstrap', '_stu_bootstrap')
+from simlev._sim_config import create_strategy, asset_config
 cfg = BS.bootstrap_config({'us': 'us'})
 st = create_strategy(us=asset_config(asset_class='etf', trading='signal', signal_buy='buy', signal_sell='sell', spread=0.1))
 ps = PS.param_search(db, lambda p: {'strategy': st, 'signal': lambda df: SG.signal_sma(df['us'], n=p['n'])}, PS.param_space(n=[10.0, 20.0, 40.0]), burn_in=50))",
@@ -697,7 +699,7 @@ result = OF.overfit_walk_forward(mkps("grid"); train = 1, test = 0.5))", druck =
 result = OF.overfit_walk_forward(mkps('grid'), train=1, test=0.5, select='plateau'))",
     r"(mkps(method = "grid") = RList("results" => wres, "returns" => Rw, "dates" => wdates, "space" => PS.param_space(n = [50.0, 100.0, 200.0], band = [0.0, 2.0]), "params" => ["n", "band"], "method" => method, "objective" => "sharpe", "maximize" => true, "sim_args" => RList(), "burn_in" => 0; class = "SimLevParamSearch")
 result = OF.overfit_walk_forward(mkps("grid"); train = 1, test = 0.5, select = "plateau"))", druck = TRUE, inp = ein("overfitting/wf_plateau", c("Rw", "wres", "wdates")))))
-# seit 1.6.7: Rechnungen im Kern (research_vec op 61): sortierte Zufallsauswahl der Aufteilungen und Druck mit
+# seit 1.7.0: Rechnungen im Kern (research_vec op 61): sortierte Zufallsauswahl der Aufteilungen und Druck mit
 # Standardfehler; n_eff = N bei negativer mittlerer Korrelation
 SZ("pbo_dsr_restrechnungen", "overfit_pbo mit n_splits (Zufallsauswahl, Druck mit Standardfehler), sharpe_deflated mit negativer mittlerer Korrelation (n_eff = N)", vor = VOR, teile = list(
   pbo_splits = teil(
@@ -781,9 +783,10 @@ TB("param_bootstrap", "Meldungen und Warnungen von param_bootstrap je Zeile (Ein
 st <- create_strategy(us = asset_config('etf', 'signal', signal_buy = 'buy', signal_sell = 'sell', spread = 0.1))
 ps <- param_search(db, function(p) list(strategy = st, signal = function(df) signal_sma(df$us, p$n)), param_space(n = c(10, 20, 40)), burn_in = 50)
 param_bootstrap(list(a = 1), h, cfg))",
-    r"(import simlev.signals as SG
-import simlev.bootstrap as BS
-from simlev.config import create_strategy, asset_config
+    r"(import simlev._ind_signals as SG
+from namensraum import namensraum
+BS = namensraum('_boo_bootstrap', '_stu_bootstrap')
+from simlev._sim_config import create_strategy, asset_config
 cfg = BS.bootstrap_config({'us': 'us'})
 st = create_strategy(us=asset_config(asset_class='etf', trading='signal', signal_buy='buy', signal_sell='sell', spread=0.1))
 ps = PS.param_search(db, lambda p: {'strategy': st, 'signal': lambda df: SG.signal_sma(df['us'], n=p['n'])}, PS.param_space(n=[10.0, 20.0, 40.0]), burn_in=50)
@@ -797,7 +800,7 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul sensitivity
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-P <- paste0("import simlev.sensitivity as SE\nfrom simlev.config import create_strategy, asset_config\n",
+P <- paste0("from namensraum import namensraum\nSE = namensraum('_kon_sensitivity', '_stu_sensitivity', '_pla_sensitivity')\nfrom simlev._sim_config import create_strategy, asset_config\n",
             "from simlev import dca_plan, rebalance_plan, tax_profile, income_rate\n",
             "st = create_strategy(A=asset_config(asset_class='etf', trading='bnh', share=0.6, spread=0.1), B=asset_config(asset_class='etf', trading='bnh', share=0.4, spread=0.1))\n",
             "st0 = create_strategy(A=asset_config(asset_class='etf', trading='bnh', share=0.6, spread=0), B=asset_config(asset_class='etf', trading='bnh', share=0.4, spread=0))\n",
@@ -815,7 +818,7 @@ d5$A <- 100 * cumprod(1 + rnorm(m, 3e-4, 0.01)); d5$B <- 100 * cumprod(1 + rnorm
 dn <- d; dn$A[c(5, 6, 300)] <- NA
 rdf <- data.frame(date = as.Date(c("2015-01-01", "2016-01-01")), value = c(1, 3))
 I <- list(d = d, d5 = d5, dn = dn, rdf = rdf)
-# seit 1.6.7: Börsentage (ohne Wochenenden) für die Starttermine von planning_lumpsum_vs_dca
+# seit 1.7.0: Börsentage (ohne Wochenenden) für die Starttermine von planning_lumpsum_vs_dca
 dw <- d5[!format(d5$date, "%u") %in% c("6", "7"), ]; rownames(dw) <- NULL
 I2 <- c(I, list(dw = dw))
 J0 <- 'const SE = SL.Sensitivity
@@ -853,8 +856,8 @@ EIN[["sensitivity/lvs_ko"]] <- I
 VOR <- list(r = r"(st <- create_strategy(A = asset_config('etf', 'bnh', 0.6, spread = 0.1), B = asset_config('etf', 'bnh', 0.4, spread = 0.1))
 st0 <- create_strategy(A = asset_config('etf', 'bnh', 0.6, spread = 0), B = asset_config('etf', 'bnh', 0.4, spread = 0))
 st1 <- create_strategy(A = asset_config('etf', 'bnh', spread = 0.1)))",
-            py = r"(import simlev.sensitivity as SE
-from simlev.config import create_strategy, asset_config
+            py = r"(from namensraum import namensraum; SE = namensraum('_kon_sensitivity', '_stu_sensitivity', '_pla_sensitivity')
+from simlev._sim_config import create_strategy, asset_config
 from simlev import dca_plan, rebalance_plan, tax_profile, income_rate
 st = create_strategy(A=asset_config(asset_class='etf', trading='bnh', share=0.6, spread=0.1), B=asset_config(asset_class='etf', trading='bnh', share=0.4, spread=0.1))
 st0 = create_strategy(A=asset_config(asset_class='etf', trading='bnh', share=0.6, spread=0), B=asset_config(asset_class='etf', trading='bnh', share=0.4, spread=0))
@@ -935,7 +938,7 @@ SZ("hebel", "series_leverage mit Knock-out, sensitivity_leverage mit Strategie, 
     r"(x <- suppressMessages(sensitivity_leverage(d, 'A', leverages = c(1, 2, 3))); attr(x, 'optimal'))",
     r"(x = SE.sensitivity_leverage(d, 'A', leverages=[1, 2, 3]); result = x.attrs['optimal'])",
     r"(x = SE.sensitivity_leverage(d, "A"; leverages = [1, 2, 3]); result = attrs(x)["optimal"])", inp = ein("sensitivity/lvs_tie", c("d")))))
-# seit 1.6.7: Hebelreihe mit Knock-out (Werte <= 0 als 1e-8, research_vec op 61 Art 8) und bester Hebel im Kern (Art 7)
+# seit 1.7.0: Hebelreihe mit Knock-out (Werte <= 0 als 1e-8, research_vec op 61 Art 8) und bester Hebel im Kern (Art 7)
 SZ("hebel_restrechnungen", "sensitivity_leverage mit Knock-out der Hebelreihe (Werte <= 0 als 1e-8), Druck und optimaler Hebel", vor = VOR, teile = list(
   lvs_ko = teil(
     r"(sensitivity_leverage(d, 'A', leverages = c(1, 80)))",
@@ -1007,12 +1010,12 @@ TB("planning_lumpsum_vs_dca", "Meldungen und Warnungen von planning_lumpsum_vs_d
 ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Grenzfälle der Sharpe-Korrekturen und ihrer Hilfen (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Rechnungen
+# Grenzfälle der Sharpe-Korrekturen und ihrer Hilfen (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug der Rechnungen
 # in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed), die Fälle davor bleiben unverändert.
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(import simlev.overfitting as OF
-import simlev.param_search as PS)",
+            py = r"(from namensraum import namensraum; OF = namensraum('_ueb_overfitting', '_pz_ueb')
+from namensraum import namensraum; PS = namensraum('_ueb_param_search', '_sim_param_search'))",
             jl = r"(const OF = SL.Overfitting
 const PS = SL.ParamSearch)")
 set.seed(167); a167 <- rnorm(500, 4e-4, 0.01)
@@ -1100,7 +1103,7 @@ SZ("parameterraum_raender", ".ps_levels mit step, log und integer; .ps_map mit l
     r"(u = [0, 1e-12, 0.25, 0.5, 0.999999, 1]; result = [PS._ps_map(PS.param_range(3, 300; log = true), u), PS._ps_map(PS.param_range(2, 30; log = true, integer = true), u), PS._ps_map(PS.param_range(-1.5, 1.5; integer = true), u), PS._ps_map([10.0, 20.0, 30.0], u), PS._ps_map(["x", "y"], u)])")))
 ref_done()
 VOR <- list(r = r"()",
-            py = r"(import simlev.sensitivity as SE)",
+            py = r"(from namensraum import namensraum; SE = namensraum('_kon_sensitivity', '_stu_sensitivity', '_pla_sensitivity'))",
             jl = r"(const SE = SL.Sensitivity)")
 set.seed(181); nl19 <- 200
 dl19 <- data.frame(date = seq.Date(as.Date("2020-01-01"), by = "day", length.out = nl19)); dl19$A <- 100 * cumprod(1 + rnorm(nl19, 3e-4, 0.01))
@@ -1125,8 +1128,8 @@ SZ("hebel_zins_spaet", "series_leverage und sensitivity_leverage mit Zins als be
 ref_done()
 
 VOR <- list(r = r"()",
-            py = r"(import simlev.overfitting as OF
-import simlev.param_search as PS)",
+            py = r"(from namensraum import namensraum; OF = namensraum('_ueb_overfitting', '_pz_ueb')
+from namensraum import namensraum; PS = namensraum('_ueb_param_search', '_sim_param_search'))",
             jl = r"(const OF = SL.Overfitting
 const PS = SL.ParamSearch)")
 set.seed(183); nw21 <- 900
@@ -1136,8 +1139,8 @@ SZ("walk_forward_raender", "Kette param_search über zwei Parameter (einmal gere
   gemein = teil(
     r"(st <- create_strategy(us = asset_config('etf', 'signal', signal_buy = 'buy', signal_sell = 'sell', spread = 0.1))
 ps <- param_search(dbw, function(p) list(strategy = st, signal = function(df) signal_sma(df$us, p$n, band = p$band)), param_space(n = c(10, 20, 40, 80), band = c(0, 1, 3)), burn_in = 80))",
-    r"(import simlev.signals as SG
-from simlev.config import create_strategy, asset_config
+    r"(import simlev._ind_signals as SG
+from simlev._sim_config import create_strategy, asset_config
 st = create_strategy(us=asset_config(asset_class='etf', trading='signal', signal_buy='buy', signal_sell='sell', spread=0.1))
 ps = PS.param_search(dbw, lambda p: {'strategy': st, 'signal': lambda df: SG.signal_sma(df['us'], n=p['n'], band=p['band'])}, PS.param_space(n=[10.0, 20.0, 40.0, 80.0], band=[0.0, 1.0, 3.0]), burn_in=80))",
     r"(st = create_strategy("us" => asset_config("etf", "signal"; signal_buy = "buy", signal_sell = "sell", spread = 0.1))
@@ -1163,13 +1166,14 @@ SZ("plateau_ganzzahlig", "param_plateau einer ganzzahligen Kennzahl (Mittel ganz
 ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Folgen und Datum der R-Nachbildungen in Python/Julia (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug in den Kern
+# Folgen und Datum der R-Nachbildungen in Python/Julia (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug in den Kern
 # erzeugt): Raster mit überlaufender Spanne und mit ±0, Zeitfenster über den 29.02. Eigene Zufallsfolge (set.seed).
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"(st9 <- create_strategy(A = asset_config('etf', 'bnh', spread = 0)))",
-            py = r"(import simlev.param_search as PS
-import simlev.sensitivity as SE
-from simlev.config import create_strategy, asset_config
+            py = r"(from namensraum import namensraum; PS = namensraum('_ueb_param_search', '_sim_param_search')
+from namensraum import namensraum
+SE = namensraum('_kon_sensitivity', '_stu_sensitivity', '_pla_sensitivity')
+from simlev._sim_config import create_strategy, asset_config
 st9 = create_strategy(A=asset_config(asset_class='etf', trading='bnh', spread=0)))",
             jl = r"(const PS = SL.ParamSearch
 const SE = SL.Sensitivity
@@ -1195,12 +1199,12 @@ ref_done()
 
 # ═══════════════════════════════════════════════════════════
 # PSR und Mindestlänge mit Nenner 1 - g3 sr + (g4 - 1) / 4 sr^2 unter 1e-12 (stark schiefe Reihe mit großem Sharpe,
-# seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den Kern erzeugt). Zwei Werte, 36-mal a und
+# seit 1.7.0; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den Kern erzeugt). Zwei Werte, 36-mal a und
 # 14-mal 1 (Nenner -0,024) bzw. 30-mal a und 20-mal 1 (Nenner -0,30).
 # ═══════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(import simlev.overfitting as OF
-from simlev import analysis_tests as AT)",
+            py = r"(from namensraum import namensraum; OF = namensraum('_ueb_overfitting', '_pz_ueb')
+from simlev import _ueb_analysis_tests as AT)",
             jl = r"(const OF = SL.Overfitting
 AT = SL.AnalysisTests)")
 r25a <- c(rep(0.41072989920487285, 36), rep(1, 14)); r25b <- c(rep(0.74053013542494084, 30), rep(1, 20))
@@ -1219,10 +1223,10 @@ SZ("psr_nenner_negativ", "sharpe_probabilistic und sharpe_min_track_record mit n
 ref_done()
 
 VOR <- list(r = r"()",
-            py = r"(import simlev.sensitivity as SE)",
+            py = r"(from namensraum import namensraum; SE = namensraum('_kon_sensitivity', '_stu_sensitivity', '_pla_sensitivity'))",
             jl = r"(const SE = SL.Sensitivity)")
 ref_init("sensitivity", gruppe = "gleichlauf")
-SZ("vergleich_kennzahlen_raender", ".ls_summary ohne Gewinne, nur mit Gleichstand und mit einem Wert (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug in den gemeinsamen Kern erzeugt)", vor = VOR, teile = list(
+SZ("vergleich_kennzahlen_raender", ".ls_summary ohne Gewinne, nur mit Gleichstand und mit einem Wert (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug in den gemeinsamen Kern erzeugt)", vor = VOR, teile = list(
   ls_raender = teil(
     r"(list(SimLev:::.ls_summary(c(-0.1, -0.2, 0)), SimLev:::.ls_summary(c(1e-13, -1e-13)), SimLev:::.ls_summary(0.5), SimLev:::.ls_summary(c(2, -1, 3, -4))))",
     r"(result = [SE._ls_summary(np.array([-0.1, -0.2, 0])), SE._ls_summary(np.array([1e-13, -1e-13])), SE._ls_summary(np.array([0.5])), SE._ls_summary(np.array([2.0, -1, 3, -4]))])",
@@ -1231,11 +1235,11 @@ ref_done()
 
 # ═══════════════════════════════════════════════════════════
 # .of_returns mit -1, -1 und Inf in einer Periode, Spalte nur NA, doppelten Tagen, einer Zeile je Monat und den
-# Meldungen für Inf und eine Periode (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Periodenrenditen in den
+# Meldungen für Inf und eine Periode (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug der Periodenrenditen in den
 # gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed).
 # ═══════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(import simlev.overfitting as OF)",
+            py = r"(from namensraum import namensraum; OF = namensraum('_ueb_overfitting', '_pz_ueb'))",
             jl = r"(const OF = SL.Overfitting)")
 set.seed(191); dts31 <- sort(c(seq.Date(as.Date("2020-12-14"), by = "day", length.out = 70), as.Date(c("2020-12-16", "2021-01-05", "2021-01-05"))))
 R31 <- matrix(rnorm(73 * 4, 3e-4, 0.01), 73, dimnames = list(NULL, c("a", "b", "c", "d")))
@@ -1264,12 +1268,12 @@ ref_done()
 # ═══════════════════════════════════════════════════════════
 # Parametersuche: Rasternachbarn in drei Dimensionen (Zellenweg und paarweise, doppelte Zeile, Wert außerhalb der
 # Stufen), Zufallssuche mit Bindungen, NA und Text, Plateau mit Richtung und ganzzahliger Spalte, summary() mit
-# Gleichstand und ohne Plateau, lhs mit verwerfender Nebenbedingung, param_bootstrap(by = "plateau") (seit 1.6.7;
+# Gleichstand und ohne Plateau, lhs mit verwerfender Nebenbedingung, param_bootstrap(by = "plateau") (seit 1.7.0;
 # Erwartung mit dem Stand vor dem Umzug in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed).
 # ═══════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(import simlev.param_search as PS
-import simlev.overfitting as OF)",
+            py = r"(from namensraum import namensraum; PS = namensraum('_ueb_param_search', '_sim_param_search')
+from namensraum import namensraum; OF = namensraum('_ueb_overfitting', '_pz_ueb'))",
             jl = r"(const PS = SL.ParamSearch
 const OF = SL.Overfitting)")
 set.seed(213)
@@ -1315,7 +1319,7 @@ x2 = SL.RList("results" => PTn13, "params" => ["n", "band"], "method" => "grid",
 result = [PS.param_plateau(x), SL.r_summary(x; top = 6), SL.r_summary(x2; top = 2)])"),
   lhs_verworfen = teil(
     r"(sp <- param_space(a = param_range(0, 1), b = c(1, 2, 3)); simlev_seed(11); list(SimLev:::.ps_design(sp, 'lhs', 12, function(p) p$a < 0.3), SimLev:::.sl_runif(1)))",
-    r"(sp = PS.param_space(a=PS.param_range(0, 1), b=[1.0, 2.0, 3.0]); simlev.simlev_seed(11); result = [PS._ps_design(sp, 'lhs', 12, lambda p: p['a'] < 0.3), simlev._lib.runif(1)])",
+    r"(sp = PS.param_space(a=PS.param_range(0, 1), b=[1.0, 2.0, 3.0]); simlev.simlev_seed(11); result = [PS._ps_design(sp, 'lhs', 12, lambda p: p['a'] < 0.3), simlev._pz_gzu.runif(1)])",
     r"(sp = PS.param_space(a = PS.param_range(0, 1), b = [1.0, 2.0, 3.0]); SL.simlev_seed(11); result = [PS._ps_design(sp, "lhs", 12, p -> p["a"] < 0.3), SL.SLib.runif(1)])")),
   inp = list(PTg13 = PTg13, PTk13 = PTk13, PTs13 = PTs13, PTn13 = PTn13))
 ref_done()
@@ -1324,9 +1328,10 @@ SZ("bootstrap_nach_plateau", "param_bootstrap(by = 'plateau') mit top 2 über ei
     r"(cfg <- bootstrap_config(c(us = 'us'))
 st <- create_strategy(us = asset_config('etf', 'signal', signal_buy = 'buy', signal_sell = 'sell', spread = 0.1))
 ps <- param_search(db, function(p) list(strategy = st, signal = function(df) signal_sma(df$us, p$n)), param_space(n = c(10, 20, 30, 40)), burn_in = 50))",
-    r"(import simlev.signals as SG
-import simlev.bootstrap as BS
-from simlev.config import create_strategy, asset_config
+    r"(import simlev._ind_signals as SG
+from namensraum import namensraum
+BS = namensraum('_boo_bootstrap', '_stu_bootstrap')
+from simlev._sim_config import create_strategy, asset_config
 cfg = BS.bootstrap_config({'us': 'us'})
 st = create_strategy(us=asset_config(asset_class='etf', trading='signal', signal_buy='buy', signal_sell='sell', spread=0.1))
 ps = PS.param_search(db, lambda p: {'strategy': st, 'signal': lambda df: SG.signal_sma(df['us'], n=p['n'])}, PS.param_space(n=[10.0, 20.0, 30.0, 40.0]), burn_in=50))",
@@ -1344,12 +1349,12 @@ ref_done()
 # ═══════════════════════════════════════════════════════════
 # Walk-Forward: Fenster ohne Schwankung (Warnung), Überrendite unter -1 bei "geometric" (Warnung), Plateau bei
 # Zufallssuche mit fehlendem Punkt, Testfenster mit Lücken (step > test) auf Werktagen, Start am Monatsende, "mean" mit
-# zwei Punkten (wfc NA), gleiche Spalten (Gleichstand), kein Punkt mit Kennzahl im Training (Fehler) (seit 1.6.7;
+# zwei Punkten (wfc NA), gleiche Spalten (Gleichstand), kein Punkt mit Kennzahl im Training (Fehler) (seit 1.7.0;
 # Erwartung mit dem Stand vor dem Umzug in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed).
 # ═══════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(import simlev.overfitting as OF
-import simlev.param_search as PS)",
+            py = r"(from namensraum import namensraum; OF = namensraum('_ueb_overfitting', '_pz_ueb')
+from namensraum import namensraum; PS = namensraum('_ueb_param_search', '_sim_param_search'))",
             jl = r"(const OF = SL.Overfitting
 const PS = SL.ParamSearch)")
 set.seed(214)
@@ -1410,15 +1415,15 @@ TB("overfit_walk_forward_kern", "overfit_walk_forward ohne Kennzahl im ersten Tr
     inp = ein("overfitting/wf9_keine", c("rw9", "Rf9", "dw9")))))
 ref_done()
 
-# Studien auf einer Reihe ohne Schwankung (seit 1.6.7): param_search mit Sammelhinweis (alle Punkte ohne Zielgröße),
+# Studien auf einer Reihe ohne Schwankung (seit 1.7.0): param_search mit Sammelhinweis (alle Punkte ohne Zielgröße),
 # param_bootstrap bricht mit der Ursache ab (auch mit include), bootstrap_study mit Sammelhinweis (Läufe ohne Sharpe
 # Ratio). Historie und Kurse konstant.
 hk <- data.frame(us = rep(1, 300))
 dbk <- data.frame(date = seq.Date(as.Date("2012-01-02"), by = "day", length.out = 301), us = rep(100, 301))
 KK4 <- list(h = hk, db = dbk)
 VOR <- list(r = r"()",
-            py = r"(import simlev.overfitting as OF
-import simlev.param_search as PS)",
+            py = r"(from namensraum import namensraum; OF = namensraum('_ueb_overfitting', '_pz_ueb')
+from namensraum import namensraum; PS = namensraum('_ueb_param_search', '_sim_param_search'))",
             jl = r"(const OF = SL.Overfitting
 const PS = SL.ParamSearch)")
 ref_init("overfitting", gruppe = "fehler")
@@ -1438,8 +1443,8 @@ TB("studien_ohne_schwankung", "Studien auf einer Reihe ohne Schwankung: Sammelhi
   zeile("kv_bs_hinweis",
     r"(cfg <- bootstrap_config(c(us = 'us'))
 bootstrap_study(h, cfg, strategies = list(bh = create_strategy(us = asset_config('etf', 'bnh', spread = 0.1))), method = 'raw', n = 2, seed = 4, progress = FALSE, burn_in = 60)$results)",
-    r"(import simlev.bootstrap as BS
-from simlev.config import create_strategy, asset_config
+    r"(from namensraum import namensraum; BS = namensraum('_boo_bootstrap', '_stu_bootstrap')
+from simlev._sim_config import create_strategy, asset_config
 cfg = BS.bootstrap_config({'us': 'us'})
 result = BS.bootstrap_study(h, cfg, strategies={'bh': create_strategy(us=asset_config(asset_class='etf', trading='bnh', spread=0.1))}, method='raw', n=2, seed=4, progress=False, burn_in=60)['results'])",
     r"(cfg = SL.Bootstrap.bootstrap_config(named("us" => "us"))

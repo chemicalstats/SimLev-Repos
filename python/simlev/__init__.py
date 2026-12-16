@@ -7,7 +7,7 @@ die Schnittstelle darum. Alle drei Fassungen rechnen bitgleich (geprüft unter L
 """
 import importlib as _importlib
 
-from .config import (
+from ._sim_config import (
     AssetConfig,
     Strategy,
     strategy_add_asset,
@@ -17,65 +17,45 @@ from .config import (
     strategy_update_asset,
     strategy_validate,
 )
-from .engine import simulation
+from ._sim_simulation import simulation
 from ._sim_blocks import (
-    sim_costs,
-    dca_plan,
-    rebalance_plan,
-    split_rule,
-    tax_profile,
-    income_rate,
-    income_tariff,
-    harvest_rule,
-    funds_costs,
-    SimLevSimCosts,
-    SimLevDcaPlan,
-    SimLevRebalancePlan,
-    SimLevSplitRule,
-    SimLevTaxProfile,
-    SimLevIncomeRate,
-    SimLevIncomeTariff,
-    SimLevHarvestRule,
-    SimLevFundsCosts,
+    sim_costs, rebalance_plan, split_rule, tax_profile, income_rate, income_tariff, harvest_rule, funds_costs,
+    SimLevSimCosts, SimLevRebalancePlan, SimLevSplitRule, SimLevTaxProfile, SimLevIncomeRate, SimLevIncomeTariff,
+    SimLevHarvestRule, SimLevFundsCosts
 )
-from .wrapper import wrapper_config, wrapper_nav, SimLevWrapperConfig, SimLevWrapperNav
-from .result import SimLevResult, SimLevSummary
-from .svg import SimLevPlot
-from ._tax_tariff import SimLevTaxTariff, SimLevTaxTariffCompare, tax_tariff, tax_tariff_compare
-from .trigger import rebalance_trigger
-# Zufallszustand der C-Bibliothek slc (simlev/_lib.py)
-from ._lib import simlev_seed
-# Warnklasse aller Warnungen des Pakets (seit 1.6.7; bei jedem Aufruf wie in R, filterbar über die Klasse)
-from ._warnung import SimLevWarning
+from ._pla_sim_blocks import dca_plan, SimLevDcaPlan
+from ._wra_wrapper import wrapper_config, wrapper_nav, SimLevWrapperConfig, SimLevWrapperNav
+from ._sim_result import SimLevResult, SimLevSummary
+from ._iau_svg import SimLevPlot
+from ._sim_tax_tariff import SimLevTaxTariff, SimLevTaxTariffCompare, tax_tariff, tax_tariff_compare
+from ._sim_trigger import rebalance_trigger
+# Zufallszustand der C-Bibliothek slc (simlev/_gzu_lib.py)
+from ._gzu_lib import simlev_seed
+# Warnklasse aller Warnungen des Pakets (seit 1.7.0; bei jedem Aufruf wie in R, filterbar über die Klasse)
+from ._irn_warnung import SimLevWarning
 
 
 # Erweiterungsmodule (R-Dateien gleichen Namens)
-from .data_prep import (  # noqa: E402
-    series_align,
-    series_check,
-    series_roles,
-    SimLevDataCheck,
-    series_align_macro,
-    series_convert_currency,
-    index_total_return,
-    series_deflate,
-    series_splice,
-    strategy_from_weights,
-    portfolio_template,
+from ._kon_data_prep import (  # noqa: E402
+    series_align, series_check, series_roles, SimLevDataCheck, series_align_macro, series_convert_currency,
+    series_deflate, series_splice
 )
-from .backcast import (  # noqa: E402
+from ._idx_data_prep import index_total_return  # noqa: E402
+from ._sim_data_prep import strategy_from_weights  # noqa: E402
+from ._por_data_prep import portfolio_template  # noqa: E402
+from ._kon_backcast import (  # noqa: E402
     backcast_fit,
     backcast,
     SimLevBackcastFit,
     SimLevBackcast,
 )
-from .bonds import (  # noqa: E402
+from ._idx_bonds import (  # noqa: E402
     index_bond,
     index_money_market,
     index_currency_hedged,
     RVector,
 )
-from .signals import (  # noqa: E402
+from ._ind_signals import (  # noqa: E402
     signal_sma,
     signal_ema,
     signal_crossover,
@@ -90,50 +70,69 @@ from ._r.rnum import NA_REAL as NA  # noqa: E402,F401  fehlender Wert (nan)
 
 # Analysemodule (Schicht 3) werden erst beim ersten Zugriff auf einen ihrer Namen geladen
 # (PEP 562: __getattr__ und __dir__ unten); `from simlev import X`, `simlev.X`, `dir(simlev)`
-# und __all__ wirken wie beim sofortigen Laden. Der Name des Moduls selbst (bootstrap,
-# param_search) ist das aufrufbare Modul.
+# und __all__ wirken wie beim sofortigen Laden.
 _LAZY = {
-    "indicators": ("indicator_adx", "indicator_aroon", "indicator_atr", "indicator_bands", "indicator_cci",
-                   "indicator_connors_rsi", "indicator_correlation", "indicator_distance", "indicator_drawdown",
-                   "indicator_efficiency", "indicator_ichimoku", "indicator_ma", "indicator_macd", "indicator_quantile",
-                   "indicator_regression", "indicator_roc", "indicator_rolling", "indicator_rsi", "indicator_sar",
-                   "indicator_schaff", "indicator_sharpe", "indicator_stochastic", "indicator_stop", "indicator_trix",
-                   "indicator_tsi", "indicator_volatility",
-                   "series_trading_days"),   # seit 1.6.6
-    "indicators_ehlers": ("indicator_adaptive_ma", "indicator_cog", "indicator_filter", "indicator_trend_mode"),   # 1.6.6, Ehlers-Funktionen
-    "indicators_persistence": ("indicator_persistence", "indicator_turbulence", "indicator_variance_ratio"),  # 1.6.6, Persistenz
-    "bootstrap": ("bootstrap_config", "BootstrapConfig", "bootstrap_block_length", "bootstrap", "BootstrapResult",
-                  "bootstrap_validate", "bootstrap_data", "bootstrap_study_metrics", "bootstrap_study",
-                  "SimLevBootstrapStudy", "SummarySimLevBootstrapStudy", "bootstrap_probability"),
-    "withdrawal": ("withdrawal_rule", "WithdrawalRule", "withdrawal_cohorts", "WithdrawalPaths",
-                   "result_index", "withdrawal_paths", "withdrawal_perfect_rate", "withdrawal_simulation",
-                   "SimLevWithdrawal", "SummarySimLevWithdrawal", "withdrawal_max_rate", "withdrawal_horizon",
-                   "SimLevHorizon"),
-    "dependence": ("copula_fit", "tail_dependence", "dependence_dcc", "dependence_analysis", "quantile_regression",
-                   "tail_regression", "tail_covar", "dependence_validate", "regime_subset",
-                   "SimLevDependence", "SimLevTailRegression", "SimLevCoVaR"),
-    "vine": ("copula_vine_fit", "SimLevVine"),   # seit 1.6.6
-    "regimes": ("regime_hmm", "regime_states", "SimLevHMM"),
-    "scenarios": ("view_mean", "view_prob", "view_vol", "view_cor", "view_rank", "scenario_entropy_pooling",
-                  "scenario_copula",
-                  "scenario_risk", "scenario_crisis", "SimLevScenarios"),
-    "optimize": ("portfolio_optimize", "portfolio_frontier", "portfolio_rolling", "portfolio_risk_contributions",
+    "_ind_indicators": (   # seit 1.6.6
+        "indicator_adx", "indicator_aroon", "indicator_atr", "indicator_bands", "indicator_cci",
+        "indicator_connors_rsi", "indicator_correlation", "indicator_distance", "indicator_drawdown",
+        "indicator_efficiency", "indicator_ichimoku", "indicator_ma", "indicator_macd", "indicator_quantile",
+        "indicator_regression", "indicator_roc", "indicator_rolling", "indicator_rsi", "indicator_sar",
+        "indicator_schaff", "indicator_sharpe", "indicator_stochastic", "indicator_stop", "indicator_trix",
+        "indicator_tsi", "indicator_volatility"
+    ),
+    "_kon_indicators": ("series_trading_days",),
+    "_ind_indicators_ehlers": ("indicator_adaptive_ma", "indicator_cog", "indicator_filter", "indicator_trend_mode"),   # 1.6.6, Ehlers-Funktionen
+    "_ind_indicators_persistence": ("indicator_persistence", "indicator_turbulence", "indicator_variance_ratio"),  # 1.6.6, Persistenz
+    "_boo_bootstrap": (
+        "bootstrap_config", "BootstrapConfig", "bootstrap_block_length", "bootstrap", "BootstrapResult",
+        "bootstrap_validate", "bootstrap_data", "bootstrap_probability"
+    ),
+    "_stu_bootstrap": (
+        "bootstrap_study_metrics", "bootstrap_study", "SimLevBootstrapStudy", "SummarySimLevBootstrapStudy"
+    ),
+    "_ent_withdrawal": (
+        "withdrawal_rule", "WithdrawalRule", "withdrawal_cohorts", "WithdrawalPaths", "withdrawal_paths",
+        "withdrawal_perfect_rate", "withdrawal_simulation", "SimLevWithdrawal", "SummarySimLevWithdrawal",
+        "withdrawal_max_rate", "withdrawal_horizon", "SimLevHorizon"
+    ),
+    "_aus_withdrawal": ("result_index",),
+    "_abh_dependence": (
+        "copula_fit", "tail_dependence", "dependence_dcc", "dependence_analysis", "quantile_regression",
+        "tail_regression", "tail_covar", "dependence_validate", "SimLevDependence", "SimLevTailRegression",
+        "SimLevCoVaR"
+    ),
+    "_reg_dependence": ("regime_subset",),
+    "_abh_vine": ("copula_vine_fit", "SimLevVine"),   # seit 1.6.6
+    "_reg_regimes": ("regime_hmm", "regime_states", "SimLevHMM"),
+    "_por_scenarios": ("view_mean", "view_prob", "view_vol", "view_cor", "view_rank", "scenario_entropy_pooling"),
+    "_abh_scenarios": ("scenario_copula",),
+    "_sze_scenarios": ("scenario_risk", "scenario_crisis", "SimLevScenarios"),
+    "_por_optimize": ("portfolio_optimize", "portfolio_frontier", "portfolio_rolling", "portfolio_risk_contributions",
                  "portfolio_cpcv", "SimLevOptimization", "SimLevFrontier", "SimLevCPCV",
                  "SimLevBoundsPercent"),
-    "tactical": ("SimLevWeights", "signal_state", "momentum_score", "tactical_rules", "tactical_rotation",
-                 "tactical_target_volatility", "tactical_conditional_volatility", "tactical_glidepath", "tactical_blend",
-                 "tactical_simulation"),
-    "deep_analysis": ("result_analysis", "SimLevAnalysis"),
-    "planning": ("series_shift_return", "bootstrap_pooled", "portfolio_returns", "planning_goal",
-                 "SimLevGoalPlan"),
-    "analysis_tests": ("signal_analysis", "sharpe_test", "overfit_reality_check", "sharpe_min_track_record",
-                       "result_heatmap", "SimLevSignalAnalysis", "SimLevRealityCheck", "SimLevHeatmap"),
-    "overfitting": ("overfit_pbo", "sharpe_probabilistic", "sharpe_deflated", "overfit_walk_forward", "param_bootstrap",
+    "_por_tactical": ("SimLevWeights",),
+    "_ind_tactical": ("signal_state", "momentum_score"),
+    "_tak_tactical": (
+        "tactical_rules", "tactical_rotation", "tactical_target_volatility", "tactical_conditional_volatility",
+        "tactical_glidepath", "tactical_blend", "tactical_simulation"
+    ),
+    "_aus_deep_analysis": ("result_analysis", "SimLevAnalysis"),
+    "_kon_planning": ("series_shift_return",),
+    "_boo_planning": ("bootstrap_pooled",),
+    "_por_planning": ("portfolio_returns",),
+    "_pla_planning": ("planning_goal", "SimLevGoalPlan"),
+    "_ind_analysis_tests": ("signal_analysis", "SimLevSignalAnalysis"),
+    "_ueb_analysis_tests": ("sharpe_test", "overfit_reality_check", "sharpe_min_track_record", "SimLevRealityCheck"),
+    "_aus_analysis_tests": ("result_heatmap", "SimLevHeatmap"),
+    "_ueb_overfitting": ("overfit_pbo", "sharpe_probabilistic", "sharpe_deflated", "overfit_walk_forward", "param_bootstrap",
                     "sharpe_haircut", "SimLevPBO", "SimLevDSR", "SimLevWalkForward"),
-    "param_search": ("param_search", "param_space", "param_range", "param_plateau", "SimLevParamSpace",
-                     "SimLevParamRange", "SimLevParamSearch", "SummarySimLevParamSearch"),
-    "sensitivity": ("sensitivity_grid", "sensitivity_rebalancing", "planning_lumpsum_vs_dca", "series_leverage",
-                    "sensitivity_leverage", "SimLevSensitivity", "SimLevLumpSum"),
+    "_ueb_param_search": (
+        "param_search", "param_space", "param_range", "param_plateau", "SimLevParamSpace", "SimLevParamRange",
+        "SimLevParamSearch", "SummarySimLevParamSearch"
+    ),
+    "_stu_sensitivity": ("sensitivity_grid", "sensitivity_rebalancing", "sensitivity_leverage", "SimLevSensitivity"),
+    "_pla_sensitivity": ("planning_lumpsum_vs_dca", "SimLevLumpSum"),
+    "_kon_sensitivity": ("series_leverage",),
 }
 
 
@@ -153,7 +152,7 @@ def isna_strict(x):
     """
     import numpy as _np
     from ._r.rnum import r_isna, r_isna_arr
-    from ._pruefen import chk_stop
+    from ._ipr_pruefen import chk_stop
     # seit 1.6.4: nur Zahlen bzw. Zahlenfelder (Text und None mit Meldung statt TypeError/ValueError)
     a = _np.asarray(x) if not isinstance(x, str) else None
     if a is None or a.dtype.kind not in "biuf":
@@ -164,42 +163,25 @@ def isna_strict(x):
 
 
 
-def _callable_module(name):
-    """Macht das Untermodul ``simlev.<name>`` aufrufbar wie die gleichnamige Funktion.
-
-    So gilt ``simlev.backcast(...)`` wie in R, und ``simlev.backcast.backcast_fit``
-    bzw. ``import simlev.backcast`` erreichen weiter das Modul. Die erst bei Bedarf geladenen
-    Module ``bootstrap`` und ``param_search`` rufen diese Funktion am Ende ihrer
-    Datei selbst auf (bis 1.6.0 je eine eigene Kopie ``_make_callable``)."""
-    import sys
-    import types
-
-    mod = sys.modules[__name__ + "." + name]
-
-    class _CallableModule(types.ModuleType):
-        def __call__(self, *args, **kwargs):
-            return getattr(self, name)(*args, **kwargs)
-
-    mod.__class__ = _CallableModule
-    return mod
-
-
-backcast = _callable_module("backcast")
-
 _LAZY_NAMES = {name: mod for mod, names in _LAZY.items() for name in names}
 # Untermodule, die beim sofortigen Laden als Attribute von simlev entstanden (für dir(simlev))
-_LAZY_SUBMODULES = tuple(_LAZY) + ("_dependence_core", "_optimize_core", "_withdrawal_core")
+_LAZY_SUBMODULES = tuple(_LAZY) + ("_abh_dependence_core", "_reg_dependence_core", "_pla_dependence_core", "_ueb_dependence_core", "_sim_dependence_core", "_gnu_dependence_core", "_por_optimize_core", "_ent_withdrawal_core", "_sim_withdrawal_core")
 
 
 def __getattr__(name):
     """Lädt das Analysemodul zu ``name`` beim ersten Zugriff (PEP 562)."""
     mod = _LAZY_NAMES.get(name)
     if mod is None:
-        if name in _LAZY_SUBMODULES:
-            return _importlib.import_module(__name__ + "." + name)
+        if name in _LAZY_SUBMODULES or name.startswith("_pz_"):          # Prüfzugang: nur für Tests, nicht in dir()
+            try:
+                return _importlib.import_module(__name__ + "." + name)
+            except ModuleNotFoundError as e:
+                # nur das fehlende Untermodul selbst ist ein fehlendes Attribut; jeder andere Importfehler bleibt
+                if e.name != __name__ + "." + name:
+                    raise
         raise AttributeError("module %r has no attribute %r" % (__name__, name))
     m = _importlib.import_module(__name__ + "." + mod)
-    value = m if name == mod else getattr(m, name)
+    value = getattr(m, name)
     globals()[name] = value
     return value
 
@@ -212,7 +194,7 @@ _LAZY_HIDDEN = frozenset({"_importlib", "_LAZY", "_LAZY_NAMES", "_LAZY_SUBMODULE
 def __dir__():
     return sorted((set(globals()) - _LAZY_HIDDEN) | set(_LAZY_NAMES) | set(_LAZY_SUBMODULES))
 
-__version__ = "1.7.0"
+__version__ = "1.8.0"
 
 __all__ = [
     "AssetConfig",
@@ -513,7 +495,7 @@ def export_dashboard(x, filename: str = "dashboard.svg", *, width: float = 14, h
         bleiben Grafik und Ausgabe unverändert.
 
     Hinweise (Python):
-        Weitere Argumente gehen an :func:`simlev.dashboard.plot_dashboard`.
+        Weitere Argumente gehen an :func:`simlev._dsh_dashboard.plot_dashboard`.
 
     Beispiel::
 
@@ -526,7 +508,7 @@ def export_dashboard(x, filename: str = "dashboard.svg", *, width: float = 14, h
         res = simlev.simulation(d, simlev.create_strategy(ETF=simlev.asset_config(asset_class="etf")))
         f = simlev.export_dashboard(res, filename=os.path.join(tempfile.mkdtemp(), "bericht.svg"))
     """
-    from .dashboard import export_dashboard as _impl
+    from ._dsh_dashboard import export_dashboard as _impl
     return _impl(x, filename=filename, width=width, height=height, **kwargs)
 
 
@@ -550,7 +532,7 @@ def summary(object, *args, **kwargs):  # noqa: A002 - R-Name
             if ps is not None and not any(p.kind is inspect.Parameter.VAR_KEYWORD for p in ps.values()):
                 kwargs = {k: v for k, v in kwargs.items() if k in ps}
         return meth(object, *args, **kwargs)
-    from ._pruefen import chk_stop
+    from ._ipr_pruefen import chk_stop
     chk_stop("e5.methode", "summary")   # seit 1.6.4 ohne Typ
 
 
@@ -567,5 +549,5 @@ def plot(x, *args, **kwargs):
     meth = getattr(type(x), "plot", None)
     if callable(meth):
         return meth(x, *args, **kwargs)
-    from ._pruefen import chk_stop
+    from ._ipr_pruefen import chk_stop
     chk_stop("e5.methode", "plot")   # seit 1.6.4 ohne Typ

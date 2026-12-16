@@ -1,7 +1,7 @@
 # =============================================================================
-# simulation(), Phasen 4 und 5 ueber den gemeinsamen C++-Kern: Tagesengine core/engine_core_impl.h
+# simulation(), Phasen 4 und 5 ueber den gemeinsamen C++-Kern: Tagesengine core/slk_sim_engine.h
 # =============================================================================
-# rechnet der Kern auch die Vorbereitung (core/prepare_core_impl.h): Termine, Splits,
+# rechnet der Kern auch die Vorbereitung (core/slk_sim_prepare.h): Termine, Splits,
 # Tages-Flags, Aktivierung, Freibetrag, Jahreswechsel und Startgewichte aus den Angaben von .sim_build_calendar.
 # Der Kern rechnet die Tagesschleife (Batch- und Marktupdate, Aktivierung, Splits, Sparplan, Handel,
 # Rebalancing, Freibetrag, Vorabpauschale, Liquidation, Jahreswechsel und Abrechnungen mit Steuer) und den
@@ -43,8 +43,8 @@
            if (length(ok)) min(md[ok]) else 9999L
          }
   split_on <- isTRUE(cfg$split_mode) && !is.null(split_thresh)
-  # Vorbereitung (enum PrepInt, PrepDbl in core/prepare_core_impl.h)
-  # seit 1.6.7: Tage ohne eigenen Handel je Anlage (.sim_check_inputs) auf die Tage der Engine (Kalenderraster: Tage
+  # Vorbereitung (enum PrepInt, PrepDbl in core/slk_sim_prepare.h)
+  # seit 1.7.0: Tage ohne eigenen Handel je Anlage (.sim_check_inputs) auf die Tage der Engine (Kalenderraster: Tage
   # ohne Datenzeile handeln nicht); ohne verschiedene Handelstage NULL
   nh <- if (!is.null(cfg$nohandel)) .sim_nohandel_raster(cfg$nohandel, fl$flag_date, cfg$data$date, nm)
   pint <- c(isTRUE(liquidate), isTRUE(fl$event_replace), split_on, person, harvest_on, hmd, fl$dca$si, fl$balance$si,
@@ -99,7 +99,7 @@
   list(inp = inp, nm = nm, person = person, env = env, tax_regimes = tax_regimes)
 }
 
-# seit 1.6.7: Hinweis, wenn Investmentfonds ohne Basiszins besteuert werden (ohne Vorabpauschale); einmal je Lauf
+# seit 1.7.0: Hinweis, wenn Investmentfonds ohne Basiszins besteuert werden (ohne Vorabpauschale); einmal je Lauf
 .sim_hint_base_rate <- function(cfg, base_rate_flex, tax_regimes, nm) {
   if (!identical(cfg$tax_mode, "person") || !is.null(cfg$base_rate) || isTRUE(base_rate_flex)) return(invisible(NULL))
   f <- nm[tax_regimes == "investment_fund"]
@@ -118,7 +118,7 @@
     sim_mem[["report"]][[a]] <- out$report[[k]]
     sim_mem[["trades"]][[a]] <- list(n_buys = out$n_buys[k], n_sells = out$n_sells[k],
                                      open_lots = if (person) out$open_lots[[k]],
-                                     raw = list(out$lots[[k]], out$sells[[k]], out$taxes[[k]]))   # seit 1.6.7 res$trades
+                                     raw = list(out$lots[[k]], out$sells[[k]], out$taxes[[k]]))   # seit 1.7.0 res$trades
     if (!is.null(out$prices[[k]])) sim_mem[["market"]][[a]][["asset_price"]] <- out$prices[[k]]
   }
   tv <- out$totals
@@ -133,7 +133,7 @@
   }
   .fee_env$paid <- out$fee_paid
   .sim_engine_signal(out$events, out$ev_ints, out$ev_vals, out$error, nm, fl$flag_date)
-  # flag_harvest seit 1.6.7 mit den Tagen vorgezogener Ernte (Bit 15)
+  # flag_harvest seit 1.7.0 mit den Tagen vorgezogener Ernte (Bit 15)
   list(sim_mem = sim_mem, tax_unpaid = out$tax_unpaid, flag_harvest = bitwAnd(out$flags, 128L + 32768L) != 0L,
        tax_regimes = tax_regimes)
 }
@@ -154,15 +154,15 @@
       message(chk_msg("a.event_gewicht", format(ev$d0[i]), dstr(ev$day[i])))
       next
     }
-    if (code == 8L) {   # seit 1.6.7: Hinweis zu Tagen mit Kauf- und Verkaufssignal zugleich
+    if (code == 8L) {   # seit 1.7.0: Hinweis zu Tagen mit Kauf- und Verkaufssignal zugleich
       message(chk_msg("a.signal_beide", format(ev$d0[i]), dstr(ev$day[i])))
       next
     }
-    if (code == 9L) {   # seit 1.6.7: Hinweis zu Terminen an Tagen, an denen eine Anlage nicht handelt
+    if (code == 9L) {   # seit 1.7.0: Hinweis zu Terminen an Tagen, an denen eine Anlage nicht handelt
       message(chk_msg("a.termin_je_anlage", format(ev$d0[i]), dstr(ev$day[i])))
       next
     }
-    if (code == 10L) {   # seit 1.6.7: Hinweis zu vorgezogenen Ernten
+    if (code == 10L) {   # seit 1.7.0: Hinweis zu vorgezogenen Ernten
       message(chk_msg("a.ernte_vorgezogen", format(ev$d0[i]), dstr(ev$day[i])))
       next
     }
@@ -203,14 +203,14 @@
 .sim_engine_label <- function(aux, years) {
   m <- .MELD_ENGINE_LABEL
   switch(as.character(aux), "0" = m[["0"]], "1" = m[["1"]], "3" = chk_msg("a.label_depot"),   # 3 seit 1.6.5
-         "4" = chk_msg("a.label_zins"),                                                        # 4 seit 1.6.7
+         "4" = chk_msg("a.label_zins"),                                                        # 4 seit 1.7.0
          sprintf(m[["2"]], paste(years, collapse = "/")))
 }
 
-#' details-Ausgabe eines Ereignisses (DT_* in engine_core_impl.h) wortgleich zu den bisherigen cat()-Aufrufen
+#' details-Ausgabe eines Ereignisses (DT_* in slk_sim_engine.h) wortgleich zu den bisherigen cat()-Aufrufen
 #' der Phasen (.perform_trade_buy/.perform_trade_sell, .sim_day_*, .pay_one, .settle_*, .handle_year_change,
 #' .tariff_close, .perform_asset_split, .perform_gain_harvest); Texte aus .MELD_ENGINE_DETAIL, Anlass der Kaeufe
-#' und Verkaeufe (enum Reason in engine_core_impl.h) aus .MELD_ENGINE_REASON (R/meldungen.R)
+#' und Verkaeufe (enum Reason in slk_sim_engine.h) aus .MELD_ENGINE_REASON (R/meldungen.R)
 #' @keywords internal
 #' @noRd
 .sim_engine_detail <- function(code, name, aux, v, ints, nm, day, flag_date) {
@@ -308,7 +308,7 @@
     },
     "248" = cat(sprintf(m[["248"]], v[1])),
     "249" = cat(sprintf(m[["249"]], v[1], as.integer(v[2]), v[3], v[4])),
-    "250" = {   # Jahreszeile in der Reihenfolge TR_* (tariff_core_impl.h)
+    "250" = {   # Jahreszeile in der Reihenfolge TR_* (slk_sim_tariff.h)
       year <- as.integer(v[1]); X1 <- v[21]; fav <- v[22] != 0; D <- v[23]
       cat(sprintf(m[["250.1"]], year, v[2], v[5], v[3], v[4], v[6], v[7]))
       if (bitwAnd(aux, 2L)) cat(sprintf(m[["250.p23"]], v[8], v[9], v[10], v[11], v[12]))

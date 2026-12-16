@@ -73,4 +73,25 @@
     # Momente mit der Rauschschwelle
     g = 100 .* 1.0001 .^ (0:399); rg = diff(g) ./ g[1:end-1]
     @test isnan(SL.calculate_skewness(rg)) && isnan(SL.calculate_kurtosis(rg))
+    # seit 1.7.1: RSI nach Ehlers und Keltner-%B ohne Auslöschung, Eigenzerlegung subnormal (Sollwerte und Herleitung
+    # in tests/methodik/test-konstante-verlaeufe.R und test-slc.R)
+    for c0 in (1.0, 1000.0, 1e6)
+        r, _ = mit_stderr(() -> SL.Indicators.indicator_rsi(c0 .+ [0.0, 1, 1]; method = "ehlers", gamma = 0.6))
+        @test isnan(r[1])
+        @test isapprox(r[2:3], [3400 / 49, 7500 / 101]; rtol = 1e-14, atol = 0)
+    end
+    soll = 0.5 .+ (2 / 3) .^ (0:58) ./ 8
+    for c0 in (1.0, 1000.7)
+        xk = c0 .* [1.0; fill(2.0, 59)]
+        b, _ = mit_stderr(() -> SL.Indicators.indicator_bands(xk; type = "keltner", n = 2, k = 2))
+        p = Float64.(b["pctb"])
+        @test all(isnan, p[1:2])
+        @test isapprox(p[3:60], soll[2:59]; rtol = 1e-14, atol = 0)
+    end
+    for k in (-1060, -1072)
+        s = ldexp(1.0, k)
+        e = SL.SLib.eigen_sym([2.0 1.0; 1.0 2.0] .* s)
+        @test e["values"] == [3 * s, s]
+        @test isapprox(e["vectors"], [1.0 1.0; 1.0 -1.0] ./ sqrt(2); rtol = 1e-15)
+    end
 end

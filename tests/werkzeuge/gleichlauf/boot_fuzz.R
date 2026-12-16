@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/boot_fuzz.R – Fuzz des Pfadaufbaus im Bootstrap (seit 1.6.0 im Kern,
-# core/slc_bootpath.cpp sl_boot_path; bis 1.5.2 je Sprache .build_path/_build_path je Pfad).
+# core/slc_boo_bootpath.cpp sl_boot_path; bis 1.5.2 je Sprache .build_path/_build_path je Pfad).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/boot_fuzz.R <n> <seed>
 #

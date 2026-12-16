@@ -44,7 +44,7 @@ def main(argv):
         sfx = "_parallel"
         os.environ["JULIA_NUM_THREADS"] = "2"   # cores = 2 braucht in Julia zwei Threads; BLAS bleibt bei einem
     lauf("Rscript", os.path.join(HERE, "bench.R"), os.path.join(out, "r%s.csv" % sfx), *ta)
-    lauf("python3", os.path.join(HERE, "bench.py"), os.path.join(out, "python%s.csv" % sfx), *ta)
+    lauf(sys.executable, "-B", "-s", os.path.join(HERE, "bench.py"), os.path.join(out, "python%s.csv" % sfx), *ta)
     lauf("julia", "--project=julia", os.path.join(HERE, "bench.jl"), os.path.join(out, "julia%s.csv" % sfx), *ta)
     # Ergebnisdatei ohne Überschreiben: ergebnis_<Datum><sfx>.csv, sonst mit _2, _3, …
     erg = os.path.join(HERE, "ergebnis_%s%s" % (datetime.date.today().isoformat(), sfx))
@@ -53,7 +53,7 @@ def main(argv):
         while os.path.exists("%s_%d.csv" % (erg, i)):
             i += 1
         erg = "%s_%d" % (erg, i)
-    lauf("python3", os.path.join(HERE, "merge.py"), "--out", erg + ".csv", "--alt", os.path.join(HERE, "anhang_e_2026-10-20.csv"),
+    lauf(sys.executable, "-I", "-B", os.path.join(HERE, "merge.py"), "--out", erg + ".csv", "--alt", os.path.join(HERE, "anhang_e_2026-10-20.csv"),
          *(os.path.join(out, "%s%s.csv" % (s, sfx)) for s in ("r", "python", "julia")))
     print("Ergebnis: %s.csv" % erg)
     return 0

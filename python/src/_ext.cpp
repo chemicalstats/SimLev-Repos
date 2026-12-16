@@ -8,12 +8,12 @@
  *
  * Ein Modul statt eines je Kern: ein Bau- und Ladeschritt, ein gemeinsamer Satz
  * Hilfen (_ext_common.h) und ein Wheel-Inhalt. Seit 1.0.0 auch die Huellen der
- * C-Bibliothek slc (_ext_slc*.cpp). Seit 1.0.0 ist die Erweiterung Pflicht (kein Schalter
+ * C-Bibliothek slc (_ext_*.cpp). Seit 1.0.0 ist die Erweiterung Pflicht (kein Schalter
  * SIMLEV_NO_EXT, keine reinen Python-Kerne mehr); die Huellen der entfallenen Kerne
  * (Bootstrap, DCC, MS-GARCH-Filter, rugarch, evd, imputeTS, truncnorm, R-Zufall) sind entfernt.
  *
  * Auslass der Fehlwerte (Kernvertrag Regel 6): jede Funktion des Moduls laeuft ueber auslass_call. Nach einem
- * erfolgreichen Aufruf setzt sl_na_auslass (core/slc_ctx.cpp) in einem Durchgang jedes fehlende double auf das
+ * erfolgreichen Aufruf setzt sl_na_auslass (core/slc_gkx_ctx.cpp) in einem Durchgang jedes fehlende double auf das
  * eine Bitmuster: in schreibbaren float64-Feldern der Argumente (die slc-Huellen schreiben dorthin) und des
  * Ergebnisses (auch in Tupeln, Listen und Woerterbuechern) und in Python-Zahlen des Ergebnisses. bytearray ist
  * untypisiert und bleibt hier unberuehrt; die Huellen, die Zahlen als bytearray liefern, setzen das Muster selbst
@@ -24,31 +24,34 @@
 #include <vector>
 
 static PyMethodDef* const tables[] = {
-    simlev_ext_research_methods,
-    simlev_ext_withdrawal_methods,
-    simlev_ext_engine_methods,
-    simlev_ext_slc_methods,     /* C-Bibliothek slc (_ext_slc.cpp) */
-    simlev_ext_slc_linalg_methods,  /* _ext_slc_linalg.cpp */
-    simlev_ext_slc_opt_methods, /* Optimierer der C-Bibliothek slc (_ext_slc_opt.cpp) */
-    simlev_ext_slc_models_methods, /* Modelle der C-Bibliothek slc (_ext_slc_models.cpp) */
-    simlev_ext_slc_rbase_methods, /* Grundfunktionen mit R-Regeln (_ext_slc_rbase.cpp) */
-    simlev_ext_slc_prep_methods, /* seit 1.6.0: Kerne fuer Wirtsfunktionen, Brent fmin (_ext_slc_prep.cpp) */
-    simlev_ext_slc_kal_methods,  /* seit 1.6.7: Kalender-, Fuell- und Haltebausteine (_ext_slc_kal.cpp) */
-    simlev_ext_slc_sig_methods,  /* seit 1.6.7: Signal-Bausteine (_ext_slc_sig.cpp) */
-    simlev_ext_slc_idx_methods,  /* seit 1.6.7: Indexreihen (_ext_slc_idx.cpp) */
-    simlev_ext_slc_pf_methods,   /* seit 1.6.7: Portfolio-Schätzer (_ext_slc_pf.cpp) */
-    simlev_ext_slc_bst_methods,  /* seit 1.6.7: Hilfsrechnungen des Bootstraps (_ext_slc_bst.cpp) */
-    simlev_ext_slc_ps_methods,   /* seit 1.6.7: Parametersuche (_ext_slc_ps.cpp) */
-    simlev_ext_slc_da_methods,   /* seit 1.6.7: Auswertung result_analysis (_ext_slc_da.cpp) */
-    simlev_ext_slc_tac_methods,  /* seit 1.6.7: Taktik (_ext_slc_tac.cpp) */
-    simlev_ext_slc_chk_methods,  /* seit 1.6.7: Auslöser und Prüfung von Kursreihen (_ext_slc_chk.cpp) */
-    simlev_ext_slc_wd_methods,   /* seit 1.6.7: Laufzeiten der Entnahme (_ext_slc_wd.cpp) */
-    simlev_ext_slc_ana_methods,  /* seit 1.6.7: Signal-Analyse und Periodenrenditen (_ext_slc_ana.cpp) */
-    simlev_ext_slc_dep_methods,  /* seit 1.6.7: Kennzahlen von Abhängigkeit und Szenarien (_ext_slc_dep.cpp) */
-    simlev_ext_slc_ret_methods,  /* seit 1.6.7: Renditen aus Kursreihen (_ext_slc_ret.cpp) */
-    simlev_ext_slc_rbase2_methods, /* Grundfunktionen mit R-Regeln, Teil 2 (_ext_slc_rbase2.cpp, seit 1.6.0) */
-    simlev_ext_indicator_methods, /* Indikatorbibliothek (_ext_indicator.cpp, seit 1.6.6) */
-    simlev_ext_slc_cop_methods, /* Copula-Familien (_ext_slc_cop.cpp, seit 1.6.6) */
+    simlev_ext_gel_methods,   /* _ext_gel.cpp */
+    simlev_ext_gpa_methods,   /* _ext_gpa.cpp */
+    simlev_ext_gnu_methods,   /* _ext_gnu.cpp */
+    simlev_ext_gfe_methods,   /* _ext_gfe.cpp */
+    simlev_ext_gsp_methods,   /* _ext_gsp.cpp */
+    simlev_ext_gla_methods,   /* _ext_gla.cpp */
+    simlev_ext_gop_methods,   /* _ext_gop.cpp */
+    simlev_ext_gka_methods,   /* _ext_gka.cpp */
+    simlev_ext_gre_methods,   /* _ext_gre.cpp */
+    simlev_ext_gzu_methods,   /* _ext_gzu.cpp */
+    simlev_ext_gfm_methods,   /* _ext_gfm.cpp */
+    simlev_ext_kon_methods,   /* _ext_kon.cpp */
+    simlev_ext_idx_methods,   /* _ext_idx.cpp */
+    simlev_ext_ind_methods,   /* _ext_ind.cpp */
+    simlev_ext_sim_methods,   /* _ext_sim.cpp */
+    simlev_ext_aus_methods,   /* _ext_aus.cpp */
+    simlev_ext_gmo_methods,   /* _ext_gmo.cpp */
+    simlev_ext_boo_methods,   /* _ext_boo.cpp */
+    simlev_ext_abh_methods,   /* _ext_abh.cpp */
+    simlev_ext_reg_methods,   /* _ext_reg.cpp */
+    simlev_ext_por_methods,   /* _ext_por.cpp */
+    simlev_ext_tak_methods,   /* _ext_tak.cpp */
+    simlev_ext_ent_methods,   /* _ext_ent.cpp */
+    simlev_ext_pla_methods,   /* _ext_pla.cpp */
+    simlev_ext_sze_methods,   /* _ext_sze.cpp */
+    simlev_ext_ueb_methods,   /* _ext_ueb.cpp */
+    simlev_ext_iba_methods,   /* _ext_iba.cpp */
+    simlev_ext_prn_methods,   /* _ext_prn.cpp */
 };
 
 static std::vector<PyMethodDef> all_methods;

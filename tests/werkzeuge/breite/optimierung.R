@@ -10,12 +10,12 @@ ref_bereich("breite_optimierung", alle = TRUE)
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul optimize
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für optimize.R und die Optimierungskerne aus research_core.cpp
-# (.proj_box_simplex, .qp_box_simplex, .min_cvar_core, .min_cdar_core).
+# Referenzfälle für por_optimize.R und die Optimierungskerne aus b_por.cpp
+# (.proj_box_simplex, .qp_box_simplex, .min_cvar_core).
 # Aufruf aus der Repo-Wurzel:
 ref_init("optimize")
 
-P <- "from simlev import optimize as O\nfrom simlev import _optimize_core as C\n"
+P <- "from namensraum import namensraum\nO = namensraum('_pz_por', '_por_optimize')\nfrom namensraum import namensraum\nC = namensraum('_por_optimize_core', '_pz_por')\n"
 J <- "O = SL.Optimize; C = SL.OptimizeCore\n"   # Kopf des Julia-Codes (jl)
 cs <- function(id, r, py, inputs = I, jl = NULL, ...) {
   used <- names(inputs)[vapply(names(inputs), function(k) grepl(sprintf("(^|[^A-Za-z0-9_.])%s([^A-Za-z0-9_.]|$)", k), r), TRUE)]
@@ -74,12 +74,6 @@ cs("core_qp", "list(SimLev:::.qp_box_simplex(Sq, rep(0, 4), rep(0, 4), rep(1, 4)
    jl = 'result = [C.qp_box_simplex(Sq, zeros(4), zeros(4), ones(4), fill(0.25, 4), 2.5, 20000, 1e-12),
           C.qp_box_simplex(Sq, cq, lq, hq, [1.0, 0, 0, 0], 3, 20000, 1e-12),
           C.qp_box_simplex(Sq, cq, lq, hq, [1.0, 0, 0, 0], 3, 7, 1e-12)]')
-Ic <- list(Rs = R[1:120, ])
-cs("core_cdar", "list(SimLev:::.min_cdar_core(Rs, 0.05, rep(0, 3), rep(1, 3), 300L),
-                      SimLev:::.min_cdar_core(Rs, 0.1, c(0.1, 0, 0), c(0.5, 1, 0.6), 100L))",
-   "result = [C.min_cdar_core(Rs, 0.05, [0.0] * 3, [1.0] * 3, 300), C.min_cdar_core(Rs, 0.1, [0.1, 0, 0], [0.5, 1, 0.6], 100)]",
-   inputs = Ic,
-   jl = 'result = [C.min_cdar_core(Rs, 0.05, zeros(3), ones(3), 300), C.min_cdar_core(Rs, 0.1, [0.1, 0, 0], [0.5, 1, 0.6], 100)]')
 
 # ── Interne Helfer ───────────────────────────────────────────────────────────
 for (ct in c("sample", "ledoit_wolf", "ewma", "denoise", "gerber"))
@@ -183,10 +177,10 @@ cs("po_resample_ms", "portfolio_optimize(R4, method = 'max_sharpe', resample = 3
    "result = O.portfolio_optimize(R4, method='max_sharpe', resample=3, block=5, seed=7)",
    jl = 'result = O.portfolio_optimize(R4; method = "max_sharpe", resample = 3, block = 5, seed = 7)')
 cs("po_resample_null", "simlev_seed(3); x <- portfolio_optimize(R, method = 'risk_parity', resample = 4); list(x, SimLev:::.sl_runif(2))",
-   "simlev.simlev_seed(3); x = O.portfolio_optimize(R, method='risk_parity', resample=4); result = [x, simlev._lib.runif(2)]",
+   "simlev.simlev_seed(3); x = O.portfolio_optimize(R, method='risk_parity', resample=4); result = [x, simlev._pz_gzu.runif(2)]",
    jl = 'SL.simlev_seed(3); x = O.portfolio_optimize(R; method = "risk_parity", resample = 4); result = [x, SL.SLib.runif(2)]')
 cs("po_resample_restore", "simlev_seed(4); x <- portfolio_optimize(R, method = 'hrp', resample = 3, seed = 9); list(x$weights, x$resampled, SimLev:::.sl_runif(2))",
-   "simlev.simlev_seed(4); x = O.portfolio_optimize(R, method='hrp', resample=3, seed=9); result = [x.weights, x.resampled, simlev._lib.runif(2)]",
+   "simlev.simlev_seed(4); x = O.portfolio_optimize(R, method='hrp', resample=3, seed=9); result = [x.weights, x.resampled, simlev._pz_gzu.runif(2)]",
    jl = 'SL.simlev_seed(4); x = O.portfolio_optimize(R; method = "hrp", resample = 3, seed = 9); result = [x["weights"], x["resampled"], SL.SLib.runif(2)]')
 cs("po_resample_n1", "portfolio_optimize(R1, resample = 5, seed = 1)", "result = O.portfolio_optimize(R1, resample=5, seed=1)",
    jl = 'result = O.portfolio_optimize(R1; resample = 5, seed = 1)')

@@ -1,6 +1,6 @@
 {
  "language": "R",
- "stand": "2026-11-22 – 1.6.7: Fenster der rollierenden Renditen im Dashboard",
+ "stand": "2026-12-01 – 1.8.0: Julia-Vertretermethode nach Ladefolge (attrs; Schnittstelle unverändert)",
  "hinweis": "Erzeugt von tests/schnittstelle/run.py --freeze (mit Eintrag in CHANGES.md); nicht von Hand ändern.",
  "functions": {
   "asset_config": [
@@ -145,7 +145,7 @@
    {"name": "x", "kind": "arg", "default": null},
    {"name": "y", "kind": "arg", "default": null},
    {"name": "families", "kind": "arg", "default": "NULL"},
-   {"name": "criterion", "kind": "arg", "default": "c(\"aic\", \"bic\")"}
+   {"name": "criterion", "kind": "arg", "default": "c(\"bic_aic\", \"aic\", \"bic\")"}
   ],
   "copula_vine_fit": [
    {"name": "x", "kind": "arg", "default": null},
@@ -153,7 +153,7 @@
    {"name": "families", "kind": "arg", "default": "NULL"},
    {"name": "structure", "kind": "arg", "default": "c(\"rvine\", \"cvine\", \"dvine\")"},
    {"name": "truncation", "kind": "arg", "default": "NULL"},
-   {"name": "criterion", "kind": "arg", "default": "c(\"aic\", \"bic\")"},
+   {"name": "criterion", "kind": "arg", "default": "c(\"bic_aic\", \"aic\", \"bic\")"},
    {"name": "independence", "kind": "arg", "default": "NULL"},
    {"name": "order", "kind": "arg", "default": "NULL"},
    {"name": "frequency", "kind": "arg", "default": "c(\"week\", \"day\", \"month\")", "match_arg": true}
@@ -467,6 +467,9 @@
    {"name": "type", "kind": "arg", "default": "c(\"return\", \"log\", \"diff\", \"sign\")"},
    {"name": "skip", "kind": "arg", "default": "NULL"},
    {"name": "unit", "kind": "arg", "default": "NULL"},
+   {"name": "accel", "kind": "arg", "default": "NULL"},
+   {"name": "smooth", "kind": "arg", "default": "NULL"},
+   {"name": "ma", "kind": "arg", "default": "NULL"},
    {"name": "trading", "kind": "arg", "default": "NULL"},
    {"name": "data", "kind": "arg", "default": "NULL"},
    {"name": "columns", "kind": "arg", "default": "NULL"},
@@ -815,7 +818,7 @@
    {"name": "k", "kind": "arg", "default": "2L"},
    {"name": "frequency", "kind": "arg", "default": "c(\"week\", \"day\", \"month\")", "match_arg": true},
    {"name": "n_start", "kind": "arg", "default": "5L"},
-   {"name": "max_iter", "kind": "arg", "default": "300L"},
+   {"name": "max_iter", "kind": "arg", "default": "5000L"},
    {"name": "tol", "kind": "arg", "default": "1e-07"},
    {"name": "seed", "kind": "arg", "default": "1L"}
   ],
@@ -861,7 +864,7 @@
    {"name": "families", "kind": "arg", "default": "NULL"},
    {"name": "structure", "kind": "arg", "default": "NULL"},
    {"name": "truncation", "kind": "arg", "default": "NULL"},
-   {"name": "criterion", "kind": "arg", "default": "c(\"aic\", \"bic\")"},
+   {"name": "criterion", "kind": "arg", "default": "c(\"bic_aic\", \"aic\", \"bic\")"},
    {"name": "independence", "kind": "arg", "default": "NULL"},
    {"name": "copula", "kind": "arg", "default": "NULL"}
   ],
@@ -991,7 +994,7 @@
    {"name": "x", "kind": "arg", "default": null},
    {"name": "id", "kind": "arg", "default": "NULL"},
    {"name": "n_trials", "kind": "arg", "default": "NULL"},
-   {"name": "effective", "kind": "arg", "default": "TRUE"},
+   {"name": "effective", "kind": "arg", "default": "FALSE"},
    {"name": "frequency", "kind": "arg", "default": "c(\"week\", \"day\", \"month\")", "match_arg": true},
    {"name": "dates", "kind": "arg", "default": "NULL"},
    {"name": "risk_free", "kind": "arg", "default": "0"},

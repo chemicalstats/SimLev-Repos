@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/nav_fuzz.R – Fuzz von wrapper_nav() (seit 1.5.1: Tagesschleife des NAV im Kern
-# wrapper_nav_core, core/wrapper_core_impl.h; Jahr je Tag und Abgleich der Tage ohne format()/match() je Tag)
+# wrapper_nav_core, core/slk_sim_wrapper.h; Jahr je Tag und Abgleich der Tage ohne format()/match() je Tag)
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/nav_fuzz.R <n> <seed>
 #

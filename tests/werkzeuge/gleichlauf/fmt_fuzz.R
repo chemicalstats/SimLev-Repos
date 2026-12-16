@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/fmt_fuzz.R – Fuzz des Zahlformats (seit 1.6.0 in Python und Julia im C-Kern
-# core/slc_rbase_fmt.cpp: sl_r_sprintf, sl_r_str_signif, sl_r_format_real, sl_r_encode_real, sl_r_as_character_real,
+# core/slc_gfm_rbase_fmt.cpp: sl_r_sprintf, sl_r_str_signif, sl_r_format_real, sl_r_encode_real, sl_r_as_character_real,
 # sl_r_fround, sl_r_fprec; bis 1.5.2 je zwei sprintf-Nachbildungen in python/simlev/_r/ und julia/src/r/)
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/fmt_fuzz.R <n> <seed>

@@ -90,7 +90,7 @@ def _(k):
                    "Entnahmen (Entnahme zu Periodenbeginn: bis zum Pfadende aufgezinst einschließlich der eigenen "
                    "Periode; zum Periodenende: ohne die eigene Periode).",
     quelle="Strategie 5.2 (Bilanz)", gilt="heute", felder={"endvermoegen": toleranz(c=16, bezug="eins")},
-    bausteine=["withdrawal_simulation", "withdrawal_core_impl.h:wd_simulate"])
+    bausteine=["withdrawal_simulation", "slk_ent_withdrawal.h:wd_simulate"])
 def _(k):
     for i, s in enumerate(k.startwerte(3, 9)):
         rng = k.rng(s)
@@ -258,7 +258,7 @@ _QUOTE = ("success", "depletion_year", "spending_drawdown", "pwr")
                    "2^k; Quoten bleiben gleich.",
     quelle="Strategie 5.2 (Skalierung)", gilt="heute",
     felder={"betraege": gleich(), "quoten": gleich()},
-    bausteine=["withdrawal_simulation", "withdrawal_core_impl.h:wd_simulate", "withdrawal_core_impl.h:wd_metrics"])
+    bausteine=["withdrawal_simulation", "slk_ent_withdrawal.h:wd_simulate", "slk_ent_withdrawal.h:wd_metrics"])
 def _(k):
     for i, s in enumerate(k.startwerte(2, 6)):
         rng = k.rng(s)
@@ -343,7 +343,7 @@ def _(k):
     "W-09", gesetz="Basiszins der Entnahme: ändert sich der Basiszins nur nach der ersten Periode des Jahres, bleibt "
                    "die Steuer gleich (maßgeblich ist der Wert der ersten Periode des Jahres).",
     quelle="Bündelplan B5, Abnahme (S-6, § 18 Abs. 4 InvStG)", gilt="heute",
-    felder={"steuer": gleich()}, bausteine=["withdrawal_simulation", "withdrawal_core_impl.h:wd_simulate"])
+    felder={"steuer": gleich()}, bausteine=["withdrawal_simulation", "slk_ent_withdrawal.h:wd_simulate"])
 def _(k):
     for i, s in enumerate(k.startwerte(2, 8)):
         rng = k.rng(s)
@@ -378,7 +378,7 @@ def _(k):
 @eigenschaft(
     "W-10", gesetz="Gescheiterte Pfade geben ce_spending NA.",
     quelle="Bündelplan B5, Abnahme (E-CE)", gilt="heute",
-    felder={"ce_spending": gleich()}, bausteine=["withdrawal_simulation", "withdrawal_core_impl.h:wd_metrics"])
+    felder={"ce_spending": gleich()}, bausteine=["withdrawal_simulation", "slk_ent_withdrawal.h:wd_metrics"])
 def _(k):
     for i, s in enumerate(k.startwerte(3, 8)):
         rng = k.rng(s)
@@ -431,7 +431,7 @@ def _(k):
     "W-12", gesetz="Regel \"hebeler\": die Entnahme im letzten Planjahr übersteigt das Vermögen zu Beginn des "
                    "Jahres nicht (sie verzehrt das Depot planmäßig).",
     quelle="Bündelplan B5, Abnahme (letztes Planjahr der Regel hebeler)", gilt="heute",
-    felder={"entnahme": gleich()}, bausteine=["withdrawal_rule", "withdrawal_core_impl.h:rule_amount"])
+    felder={"entnahme": gleich()}, bausteine=["withdrawal_rule", "slk_ent_withdrawal.h:rule_amount"])
 def _(k):
     for i, s in enumerate(k.startwerte(3, 8)):
         rng = k.rng(s)
@@ -467,7 +467,7 @@ def _kandidaten(rng, n_szen=200, n_kand=3):
     "W-13", gesetz="planning_goal: Wahrscheinlichkeiten in [0, 1]; Ziel 0 ohne Auszahlungen erreicht jeder Pfad "
                    "(Erfolgsquote 1, Standardfehler 0).",
     quelle="Hilfe planning_goal; Das et al. 2020", gilt="heute", felder={"wahrscheinlichkeit": gleich()},
-    bausteine=["planning_goal", "research_core_impl.h:goal_dp"])
+    bausteine=["planning_goal", "slk_pla_research.h:goal_dp"])
 def _(k):
     for i, s in enumerate(k.startwerte(3, 8)):
         rng = k.rng(s)
@@ -518,7 +518,7 @@ def _bester_verlauf(R, start, zahlungen):
                    "Plänen liegen DP-Wert und static je nach Raster zwischen 1e-12 und 4e-8.",
     quelle="Bündelplan B5, Abnahme (Obergrenze des Rasters aus den Zahlungen)", gilt="heute",
     felder={"wahrscheinlichkeit": toleranz(1e-6, bezug="eins")},
-    bausteine=["planning_goal", "research_core_impl.h:goal_dp"])
+    bausteine=["planning_goal", "slk_pla_research.h:goal_dp"])
 def _(k):
     for i, s in enumerate(k.startwerte(3, 8)):
         rng = k.rng(s)
@@ -705,7 +705,7 @@ def _(k):
     "W-18", gesetz="Knock-out eines Hebels (Tagesrendite des Hebelprodukts <= -100 %, die Reihe bleibt danach bei 0) "
                    "wird mit cagr −1 ausgewiesen.",
     quelle="Bündelplan B5, Abnahme (Sollwert E-SENS)", gilt="heute",
-    felder={"cagr": gleich()}, bausteine=["sensitivity_leverage", "slc_idx.cpp:sl_idx_leverage"])
+    felder={"cagr": gleich()}, bausteine=["sensitivity_leverage", "slc_kon_idx.cpp:sl_idx_leverage"])
 def _(k):
     for s in k.startwerte(3, 8):
         rng = k.rng(s)

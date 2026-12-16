@@ -19,7 +19,7 @@ import pandas as pd
 import pytest
 
 import simlev as sl
-from simlev import _ext, dashboard as DB, planning as PL, sensitivity as SE, svg as SVG
+from simlev import _ext, _dsh_dashboard as DB, _iau_svg as SVG, _pla_planning as PL, _ueb_sensitivity as SE
 from simlev._r.rformat import r_sprintf
 
 

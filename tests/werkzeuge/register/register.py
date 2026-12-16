@@ -4,7 +4,8 @@
 
     python3 tests/werkzeuge/register/register.py [<repo>] [--check] [--register ORDNER] [--abweichungen DATEI]
 
-Ohne --check: erzeugt funktionen.tsv neu (Handspalten quelle, massstab, status bleiben je Name erhalten), führt in
+Ohne --check: erzeugt funktionen.tsv neu (Handspalten quelle, massstab, status, seit 1.7.1 experimentell bleiben je
+Name erhalten), führt in
 grenzen.tsv die erzeugten Spalten nach und ergänzt Konstanten aus den Schwellenblöcken der Kerndateien, die noch keine
 Zeile haben (neue Kennung X…, begruendung offen), und führt in gleichstand.tsv die Zeilennummern nach.
 
@@ -12,7 +13,7 @@ grenzen.tsv kennt zwei Arten von Zeilen:
   Konstante   name gesetzt: eine Zeile je benannter Konstante (``#define NAME …``, ``constexpr … NAME = …``,
               ``static const … NAME[…] = …``) in datei; der Name wird aus der Definitionszeile gelesen. Erzeugt:
               zeile und ausdruck (Definition), wert, funktion (Funktionen mit Fundstellen, durch Komma getrennt),
-              fundstellen (Zahl der Verwendungen in der Datei).
+              fundstellen (Zahl der Verwendungen in der Datei, Makrorümpfe eingeschlossen).
   Fundstelle  name leer (Rundungen, bereich Rundung, und Grenzen ohne eigene Konstante): Schlüssel datei + funktion
               + ausdruck + wert, zeile wird nachgeführt.
 Schwellenblock: die Zeilen nach dem Kommentar ``/* Benannte Schwellen und Verfahrensparameter
@@ -40,7 +41,7 @@ LANGS = ("R", "Python", "Julia")
 KURZ = {"R": "r", "Python": "py", "Julia": "jl"}
 F_GEN = ["name", "sprachen", "datei_r", "datei_py", "datei_jl", "args_r", "args_py", "args_jl", "meldungen",
          "hilfe_r", "hilfe_py", "hilfe_jl", "n_kern", "kern"]
-F_HAND = ["quelle", "massstab", "status"]
+F_HAND = ["quelle", "massstab", "status", "experimentell"]
 G_COLS = ["id", "datei", "funktion", "zeile", "ausdruck", "wert", "bereich", "name", "benannt", "fundstellen", "quelle",
           "begruendung"]
 G_GEN = ["funktion", "zeile", "ausdruck", "wert", "fundstellen"]
@@ -176,7 +177,7 @@ def funktionen(K, root):
             if L == "R":
                 r["hilfe_r"] = rh.get(nm, "")
             else:
-                d = [(G.nodes[k]["datei"], G.doc.get(k)) for k in ks if G.doc.get(k)]
+                d = [(G.docdatei.get(k, G.nodes[k]["datei"]), G.doc.get(k)) for k in ks if G.doc.get(k)]
                 r["hilfe_" + KURZ[L]] = ",".join("%s:%d" % x for x in d)
         r["sprachen"] = ",".join(spr)
         r["meldungen"] = ",".join(sorted(mel))
@@ -280,8 +281,12 @@ def definitionen(root, datei, cache):
         rx = re.compile(r"(?<![\w.])%s(?!\w)" % re.escape(name))
         n, fns = 0, set()
         for i, t in enumerate(norm, 1):
-            if i == z0 or rl[i - 1].lstrip().startswith("#"):
+            if i == z0:
                 continue
+            if rl[i - 1].lstrip().startswith("#"):   # Präprozessor: nur Makrorümpfe zählen (#define … Rumpf)
+                t = re.sub(r"//.*$|/\*.*?\*/", "", rl[i - 1])
+                if not re.match(r"\s*#\s*define\b", t):
+                    continue
             k = len(rx.findall(t))
             if k:
                 n += k

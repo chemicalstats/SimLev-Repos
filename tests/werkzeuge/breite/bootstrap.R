@@ -10,11 +10,11 @@ ref_bereich("breite_bootstrap", alle = TRUE)
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul bootstrap
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für r/R/bootstrap.R (Python: simlev/bootstrap.py).
+# Referenzfälle für r/R/boo_bootstrap.R (Python: simlev/_boo_bootstrap.py).
 # Aufruf aus der Repo-Wurzel:
 ref_init("bootstrap")
 
-P <- "from simlev.bootstrap import *\nfrom simlev.withdrawal import *\nimport simlev.bootstrap as B\n"
+P <- "from simlev._boo_bootstrap import *\nfrom simlev._stu_bootstrap import *\nfrom simlev._sim_bootstrap import *\nfrom simlev._iau_bootstrap import *\nfrom simlev._aus_withdrawal import *\nfrom simlev._ent_withdrawal import *\nfrom namensraum import namensraum\nB = namensraum('_boo_bootstrap', '_pz_boo', '_gnu_bootstrap', '_ent_bootstrap', '_stu_bootstrap')\n"
 CFG_R <- "cfg <- bootstrap_config(c(us = 'us', eu = 'eu'), regime_index = 'us', aux = c(rate = 'rate'),
   letfs = list(list(base = 'eu', leverage = 2, finance = 'rate', expense = 0.5), list(base = 'us', leverage = -1, finance = 'rate', expense = 0.6)))\n"
 CFG_P <- "cfg = bootstrap_config({'us': 'us', 'eu': 'eu'}, regime_index='us', aux={'rate': 'rate'},
@@ -188,23 +188,23 @@ case("base_params", "SimLev:::.get_base_params(list(L = 3, foo = 1))", "result =
 
 # Seeds und globaler Zufallszustand
 case("seed_keeps_state", "simlev_seed(99); invisible(bootstrap(d, bootstrap_config(c(us = 'us')), 'stationary', n = 2, seed = 1, progress = FALSE)); SimLev:::.sl_runif(3)",
-     "simlev.simlev_seed(99); bootstrap(d, bootstrap_config({'us': 'us'}), method='stationary', n=2, seed=1, progress=False); result = simlev._lib.runif(3)", I,
+     "simlev.simlev_seed(99); bootstrap(d, bootstrap_config({'us': 'us'}), method='stationary', n=2, seed=1, progress=False); result = simlev._pz_gzu.runif(3)", I,
      jl = 'SL.simlev_seed(99); bootstrap(d, bootstrap_config((us = "us",)), "stationary"; n = 2, seed = 1, progress = false); result = SL.SLib.runif(3)')
 # seit 1.0.0: R's Zufallszustand (set.seed, RNGkind) wirkt auf SimLev nicht (Regel 10). Seit 1.0.0 neu
 # gefasst: R setzt seinen Zustand weiter um; Python und Julia haben keine Nachbildung von R's Zufall mehr
 # (set_seed/rng_kind entfallen) und rechnen dieselben SimLev-Aufrufe ohne diese Zwischenschritte.
 case("seed_rkind_ignored", "simlev_seed(5); set.seed(5, kind = \"L'Ecuyer-CMRG\"); b <- bootstrap(d, bootstrap_config(c(us = 'us')), 'raw', n = 1, progress = FALSE, path_length = 4); set.seed(6); b2 <- bootstrap(d, bootstrap_config(c(us = 'us')), 'raw', n = 1, seed = b$seed, progress = FALSE, path_length = 4); RNGkind('Mersenne-Twister'); list(b$seed, b$paths, identical(b$paths, b2$paths), SimLev:::.sl_runif(2))",
-     "simlev.simlev_seed(5); b = bootstrap(d, bootstrap_config({'us': 'us'}), method='raw', n=1, progress=False, path_length=4); b2 = bootstrap(d, bootstrap_config({'us': 'us'}), method='raw', n=1, seed=b['seed'], progress=False, path_length=4); result = [b['seed'], b['paths'], all((x.to_numpy() == y.to_numpy()).all() for x, y in zip(b['paths'], b2['paths'])), simlev._lib.runif(2)]", I,
+     "simlev.simlev_seed(5); b = bootstrap(d, bootstrap_config({'us': 'us'}), method='raw', n=1, progress=False, path_length=4); b2 = bootstrap(d, bootstrap_config({'us': 'us'}), method='raw', n=1, seed=b['seed'], progress=False, path_length=4); result = [b['seed'], b['paths'], all((x.to_numpy() == y.to_numpy()).all() for x, y in zip(b['paths'], b2['paths'])), simlev._pz_gzu.runif(2)]", I,
      jl = 'SL.simlev_seed(5); b = bootstrap(d, bootstrap_config((us = "us",)), "raw"; n = 1, progress = false, path_length = 4); b2 = bootstrap(d, bootstrap_config((us = "us",)), "raw"; n = 1, seed = b["seed"], progress = false, path_length = 4); result = Any[b["seed"], b["paths"], all(x.data == y.data for (x, y) in zip(b["paths"], b2["paths"])), SL.SLib.runif(2)]')
-case("streams", "lapply(SimLev:::.sl_streams(7, 3), SimLev:::.sl_state_hex)", "result = [s.hex() for s in simlev._lib.streams(7, 3)]",
+case("streams", "lapply(SimLev:::.sl_streams(7, 3), SimLev:::.sl_state_hex)", "result = [s.hex() for s in simlev._gzu_lib.streams(7, 3)]",
      jl = 'result = [SL.SLib.state_hex(s) for s in SL.SLib.streams(7, 3)]')
 # seit 1.0.0: Hauptstrom (Regeln 3 und 4): seed = NULL zieht einmal aus G, seed = s laesst G unberuehrt
 # seit 1.0.0: Einheiten ziehen aus ihrem Strom (Regel 6); G ist in Einheiten gesperrt (Regel 7)
 case("par_lapply", "simlev_seed(1); s <- SimLev:::.sl_streams(3, 3); a <- SimLev:::.par_lapply(1:3, function(i) SimLev:::.sl_runif(1, stream = s[[i]]), 2L); b <- SimLev:::.sl_runif(1); s2 <- SimLev:::.sl_streams(4, 2); c1 <- SimLev:::.par_lapply(1:2, function(i) SimLev:::.sl_runif(1, stream = s2[[i]]), 1L); list(a, b, c1)",
-     "simlev.simlev_seed(1); s = simlev._lib.streams(3, 3); a = B._par_lapply([1, 2, 3], lambda i: simlev._lib.runif(1, stream=s[i - 1]), 2); b = simlev._lib.runif(1); s2 = simlev._lib.streams(4, 2); c1 = B._par_lapply([1, 2], lambda i: simlev._lib.runif(1, stream=s2[i - 1]), 1); result = [a, b, c1]",
+     "simlev.simlev_seed(1); s = simlev._gzu_lib.streams(3, 3); a = B._par_lapply([1, 2, 3], lambda i: simlev._pz_gzu.runif(1, stream=s[i - 1]), 2); b = simlev._pz_gzu.runif(1); s2 = simlev._gzu_lib.streams(4, 2); c1 = B._par_lapply([1, 2], lambda i: simlev._pz_gzu.runif(1, stream=s2[i - 1]), 1); result = [a, b, c1]",
      jl = 'SL.simlev_seed(1); s = SL.SLib.streams(3, 3); a = B._par_lapply(1:3, i -> SL.SLib.runif(1; stream = s[i]), 2); b = SL.SLib.runif(1); s2 = SL.SLib.streams(4, 2); c1 = B._par_lapply(1:2, i -> SL.SLib.runif(1; stream = s2[i]), 1); result = [a, b, c1]')
 case("par_lapply_global_err", "SimLev:::.par_lapply(1:2, function(i) SimLev:::.sl_runif(1), 1L)",
-     "result = B._par_lapply([1, 2], lambda i: simlev._lib.runif(1), 1)",
+     "result = B._par_lapply([1, 2], lambda i: simlev._pz_gzu.runif(1), 1)",
      jl = 'result = B._par_lapply(1:2, i -> SL.SLib.runif(1), 1)')
 case("bs_seed_null_repro", "simlev_seed(11); b1 <- bootstrap(d, bootstrap_config(c(us = 'us')), 'stationary', n = 3, progress = FALSE, path_length = 30); b2 <- bootstrap(d, bootstrap_config(c(us = 'us')), 'stationary', n = 3, progress = FALSE, path_length = 30, seed = b1$seed, cores = 2); list(b1$seed, identical(b1$paths, b2$paths), b1$paths[[3]])",
      "simlev.simlev_seed(11); b1 = bootstrap(d, bootstrap_config({'us': 'us'}), method='stationary', n=3, progress=False, path_length=30); b2 = bootstrap(d, bootstrap_config({'us': 'us'}), method='stationary', n=3, progress=False, path_length=30, seed=b1['seed'], cores=2); result = [b1['seed'], all((x.to_numpy() == y.to_numpy()).all() for x, y in zip(b1['paths'], b2['paths'])), b1['paths'][2]]", I,
@@ -497,13 +497,13 @@ case("study_print_paired", paste0(SB_R, "st <- bootstrap_study(ds, cfgb, 'statio
 
 # ── cores = 2: Ergebnis und Zufallszustand danach wie bei Fork ───
 case("bs_cores2_rng", paste0(CFG_R, "simlev_seed(4); b <- bootstrap(d, cfg, 'stationary', n = 5, seed = 1, progress = FALSE, cores = 2, path_length = 120); list(b, SimLev:::.sl_runif(1))"),
-     paste0(CFG_P, "simlev.simlev_seed(4); b = bootstrap(d, cfg, method='stationary', n=5, seed=1, progress=False, cores=2, path_length=120); result = [b, simlev._lib.runif(1)]"), I,
+     paste0(CFG_P, "simlev.simlev_seed(4); b = bootstrap(d, cfg, method='stationary', n=5, seed=1, progress=False, cores=2, path_length=120); result = [b, simlev._pz_gzu.runif(1)]"), I,
      jl = paste0(CFG_J, 'SL.simlev_seed(4); b = bootstrap(d, cfg, "stationary"; n = 5, seed = 1, progress = false, cores = 2, path_length = 120); result = [b, SL.SLib.runif(1)]'))
 case("bs_cores2_garch", "bootstrap(d, bootstrap_config(c(us = 'us', eu = 'eu')), 'gjr_garch', n = 3, seed = 6, progress = FALSE, path_length = 80, cores = 2)",
      "result = bootstrap(d, bootstrap_config({'us': 'us', 'eu': 'eu'}), method='gjr_garch', n=3, seed=6, progress=False, path_length=80, cores=2)", I,
      jl = 'result = bootstrap(d, bootstrap_config((us = "us", eu = "eu")), "gjr_garch"; n = 3, seed = 6, progress = false, path_length = 80, cores = 2)')
 case("study_cores2", paste0(STR_R, "simlev_seed(8); st <- bootstrap_study(ds, cfgs, 'stationary', n = 4, params = list(L = 30), path_length = 400, burn_in = 35, seed = 1, progress = FALSE, benchmark = 'bnh', strategies = strats, chunk_size = 1, cores = 2); st$elapsed <- 0; list(st, SimLev:::.sl_runif(1))"),
-     paste0(STR_P, "simlev.simlev_seed(8); st = bootstrap_study(ds, cfgs, 'stationary', n=4, params={'L': 30}, path_length=400, burn_in=35, seed=1, progress=False, benchmark='bnh', strategies=strats, chunk_size=1, cores=2); st['elapsed'] = 0; result = [st, simlev._lib.runif(1)]"), Is,
+     paste0(STR_P, "simlev.simlev_seed(8); st = bootstrap_study(ds, cfgs, 'stationary', n=4, params={'L': 30}, path_length=400, burn_in=35, seed=1, progress=False, benchmark='bnh', strategies=strats, chunk_size=1, cores=2); st['elapsed'] = 0; result = [st, simlev._pz_gzu.runif(1)]"), Is,
      jl = paste0(STR_J, 'SL.simlev_seed(8); st = bootstrap_study(ds, cfgs, "stationary"; n = 4, params = (L = 30,), path_length = 400, burn_in = 35, seed = 1, progress = false, benchmark = "bnh", strategies = strats, chunk_size = 1, cores = 2); st["elapsed"] = 0; result = [st, SL.SLib.runif(1)]'))
 case("study_cores2_warn", paste0(SB_R, "mk <- function(k) function(df) { for (j in seq_len(k)) warning(paste('W', j)); list(x = 1) }; st <- bootstrap_study(ds, cfgb, 'raw', n = 3, path_length = 100, seed = 1, progress = FALSE, chunk_size = 1, cores = 2, strategies = list(a = list(strategy = bnh, signal = mk(3)), b = list(strategy = bnh, signal = mk(2)))); list(st$results, st$warnings)"),
      paste0(SB_P, "def mk(k):\n    def f(df):\n        for j in range(1, k + 1):\n            warnings.warn('W %d' % j)\n        return {'x': 1}\n    return f\nimport warnings\nst = bootstrap_study(ds, cfgb, 'raw', n=3, path_length=100, seed=1, progress=False, chunk_size=1, cores=2, strategies={'a': {'strategy': bnh, 'signal': mk(3)}, 'b': {'strategy': bnh, 'signal': mk(2)}}); result = [st['results'], st['warnings']]"), Is,

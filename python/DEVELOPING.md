@@ -48,7 +48,7 @@ künftig nur lokal liegen (dort Abschnitt „Lokal aufbewahren“); Bauen, `pip 
   [`COPYRIGHTS.md`](COPYRIGHTS.md)).
 - Referenzfälle erzeugt R 4.3.3 mit dem installierten R-Paket SimLev
   und `jsonlite`; kein Generator braucht ein weiteres Paket. MS-GARCH, GARCH, GPD, DCC und die Bootstrap-Kerne
-  rechnet die C-Bibliothek (`simlev._lib_models`).
+  rechnet die C-Bibliothek (`simlev._kon_lib_models`).
 - Bitgleichheit setzt Linux x86-64 (80-Bit-`long double`), glibc-libm und denselben Compiler
   mit denselben Flags für die C-Bibliothek voraus (seit 1.0.0 keine System-LAPACK mehr).
 - Immer mit `LC_ALL=C.UTF-8` arbeiten; unter dem C-Locale schlagen die
@@ -103,8 +103,8 @@ strategies, *, …)`, `param_search(data, builder, space, *, …)`,
   `env = parent.frame()` in R tragen den Dekorator `env_from_caller`
   (`simlev/_r/base.py`); `quiet_fp` setzt dann bei fehlendem `env` den
   Namensraum des Aufrufers ein, die Funktion selbst liest keinen Frame.
-- Meldungen: `stop()` → `ValueError`, `warning()` → `simlev._warnung.warn`
-  (`SimLevWarning`, Unterklasse von `UserWarning`; seit 1.6.7 ohne Register der
+- Meldungen: `stop()` → `ValueError`, `warning()` → `simlev._irn_warnung.warn`
+  (`SimLevWarning`, Unterklasse von `UserWarning`; seit 1.7.0 ohne Register der
   Wiederholungen, also bei jedem Aufruf wie in R; die C-Erweiterung warnt über
   dieselbe Funktion), `message()` → `sys.stderr`; `cat()` und `print()` gehen
   nach `stdout`. Neue Warnungen nie über `warnings.warn` direkt.
@@ -115,7 +115,7 @@ strategies, *, …)`, `param_search(data, builder, space, *, …)`,
    keine mathematisch gleichwertigen.
 2. R akkumuliert `sum`, `mean`, `cumsum`, `prod`, `rowSums`, `colSums`,
    `var`/`cov` in 80-Bit-`long double`. Dafür gibt es die C-Kerne
-   `core/slc_rbase*.cpp` hinter `simlev._r.rnum` bzw. `simlev._r.base` (`r_sum`,
+   `core/slc_g*_rbase*.cpp` hinter `simlev._r.rnum` bzw. `simlev._r.base` (`r_sum`,
    `r_mean`, `r_colmeans`, …; seit 1.3.0 kein `numpy.longdouble` mehr); `np.sum`
    und `np.cumsum` ergeben andere Bits. `cumprod` nutzt in R `LDOUBLE`,
    `cummax`/`cummin` nicht.
@@ -125,9 +125,9 @@ strategies, *, …)`, `param_search(data, builder, space, *, …)`,
    Stattdessen `simlev._r.libm` (`exp`, `log`, `log1p`, `expm1`, `pow`,
    `tanh`, … elementweise über `math`). `+ - * / sqrt abs floor` von numpy
    sind exakt gerundet. `x^2` ist in R `x*x`, `x^y` sonst libm-`pow` (siehe
-   `_r.rnum.r_pow`, vektoriell `r_pow_vec`).
-4. Zufallszahlen ausschließlich über `simlev._lib` (Zustand von SimLev bzw. ein `Stream`, siehe
-   [Zufall](#zufall)); die Reihenfolge der Ziehungen muss exakt der in R entsprechen.
+   `_r.rnum.r_pow`).
+4. Zufallszahlen ausschließlich über den Zustand von SimLev (`simlev._gzu_lib`) bzw. einen `Stream`
+   (`simlev._abh_lib`), siehe [Zufall](#zufall); die Reihenfolge der Ziehungen muss exakt der in R entsprechen.
 5. R-Grundfunktionen (`quantile`, `median`, `cor`, `optimize`, `hclust`, `approx`,
    `filter`, `p.adjust`, …) kommen aus `simlev._r.stats`, Formatierung (`format`, `formatC`,
    `round`, `signif`, `print` von Vektoren, Matrizen und data.frames) aus
@@ -135,12 +135,13 @@ strategies, *, …)`, `param_search(data, builder, space, *, …)`,
    Eintrag in `COPYRIGHTS.md`), nicht im aufrufenden Modul nachgebaut.
 6. Lineare Algebra (`%*%`, `crossprod`, `solve`, `chol`, `eigen`, `qr`, kleinste Quadrate),
    Verteilungen (`qnorm`, `pt`, `qt`, `lgamma`, …), Optimierer und Modelle kommen aus der
-   C-Bibliothek slc (`simlev._lib`, `_lib_linalg`, `_lib_opt`, `_lib_models`; in R `.sl_*`).
+   C-Bibliothek slc (`simlev._gzu_lib` und die übrigen Hüllen `simlev._*_lib*`, z. B. `_gla_lib_linalg`,
+   `_gop_lib_opt`, `_kon_lib_models`; in R `.sl_*`).
    Ein neues Verfahren gehört nach `core/` (nach Veröffentlichungen, Quellen im Dateikopf und im
    [`LITERATUR.md`](../LITERATUR.md)), nicht in ein Python-Modul.
 7. Nichts erfinden: Maßgeblich sind R-Code und R-Ergebnis. Bei Unklarheit
    in R nachrechnen.
-8. Grafiken (SVG über `simlev/svg.py`, wie in Julia) müssen nicht bitgleich
+8. Grafiken (SVG über `simlev/_iau_svg.py`, wie in Julia) müssen nicht bitgleich
    sein, aber dasselbe zeigen; die berechneten Daten dahinter und
    `SimLevPlot.data` sind bitgleich.
 9. Zeichenketten sortieren und vergleichen nur über `simlev._r.stats`
@@ -157,21 +158,21 @@ Modul der R-Datei, aus der sie stammen, mit derselben Signatur:
 
 | Helfer | Modul |
 |---|---|
-| `_to_date`, `_add_months`, `series_align`, `_num_text_cols`, `_num_text_stop`, `_cpi_level` | `data_prep.py` |
-| `_fill_na`, `_resolve_series` | `backcast.py` |
-| `_roll_mean`, `_roll_var`, `_roll_cov` | `signals.py` |
-| `_extract_returns`, `_pw_block`, `_fit_garch11`, `_wquantile` | `bootstrap.py` |
-| `_par_lapply` (= `par_lapply`; `bootstrap._par_lapply` leitet weiter) | `_r/parallel.py` |
-| `_hmm_em`, `_hmm_init_rank`, `_hmm_init_cl`, `_hmm_viterbi` | `regimes.py` |
-| `_ms_garch_fit`, `_ms_garch_check`, `_ms_garch_stat` | `ms_garch.py` |
-| `result_index`, `_wd_ppy`, `_anniv_ends` | `withdrawal.py` |
-| `_dep_sort_dates`, `_dep_check_prices`, `_dep_returns`, `_kendall` | `dependence.py` |
-| `_as_weights`, `_period_last`, `_hold_rows` | `tactical.py` |
-| `_of_returns`, `_as_spec`, `_ps_neighbours`, `param_plateau` | `overfitting.py`, `param_search.py` |
-| `_da_series`, `_da_deflate` | `deep_analysis.py` |
-| `simulation`, `_xirr_rate`, `calculate_dates_flags` | `engine.py` (`simulation`; die übrigen stehen in `_sim_base.py` und sind über `engine` erreichbar) |
-| `_strategy_columns`, `_strategy_wrappers`, `_wrapper_assets_text` (R `wrapper.R`) | `config.py` (Schicht 1, weil `strategy_validate` sie braucht; `wrapper.py` holt sie von dort) |
-| `_wrapper_nav_calc` (R `.wrapper_nav_calc`), `_nav_raw` (Tage und Anteilswerte ohne Kopie der `attrs`) | `wrapper.py` |
+| `_to_date`, `_add_months`, `series_align`, `_num_text_cols`, `_num_text_stop`, `_cpi_level` | `_kon_data_prep.py` |
+| `_fill_na`, `_resolve_series` | `_kon_backcast.py, _idx_backcast.py` |
+| `_roll_mean`, `_roll_var`, `_roll_cov` | `_ind_signals.py` |
+| `_extract_returns`, `_pw_block`, `_fit_garch11`, `_wquantile` | `_boo_bootstrap.py, _ent_bootstrap.py, _gnu_bootstrap.py` |
+| `_par_lapply` (= `par_lapply`; `_boo_bootstrap._par_lapply` leitet weiter) | `_r/parallel.py` |
+| `_hmm_em`, `_hmm_init_rank`, `_hmm_init_cl`, `_hmm_viterbi` | `_reg_regimes.py` |
+| `_ms_garch_fit`, `_ms_garch_check` | `_boo_ms_garch.py` |
+| `result_index`, `_wd_ppy`, `_anniv_ends` | `_ent_withdrawal.py, _aus_withdrawal.py` |
+| `_dep_sort_dates`, `_dep_check_prices`, `_dep_returns`, `_kendall` | `_abh_dependence.py, _gnu_dependence.py, _sze_dependence.py` |
+| `_as_weights`, `_period_last`, `_hold_rows` | `_tak_tactical.py, _por_tactical.py` |
+| `_of_returns`, `_as_spec`, `_ps_neighbours`, `param_plateau` | `_ueb_overfitting.py`, `_ueb_param_search.py` |
+| `_da_series`, `_da_deflate` | `_aus_deep_analysis.py` |
+| `simulation`, `_xirr_rate`, `calculate_dates_flags` | `_sim_simulation.py` (`simulation`; die übrigen stehen in `_sim_base.py` und sind über `_sim_simulation` erreichbar) |
+| `_strategy_columns`, `_strategy_wrappers`, `_wrapper_assets_text` (R `wra_wrapper.R`) | `_sim_config.py, _wra_config.py` (Schicht 1, weil `strategy_validate` sie braucht; `_wra_wrapper.py` holt sie von dort) |
+| `_wrapper_nav_calc` (R `.wrapper_nav_calc`), `_nav_raw` (Tage und Anteilswerte ohne Kopie der `attrs`) | `_sim_wrapper.py` |
 
 `.par_lapply(X, FUN, cores)` wird zu
 `simlev._r.parallel.par_lapply(X, FUN, cores)` und rechnet wie R mit Fork
@@ -191,7 +192,7 @@ Zufallszustand; Ausgaben, Warnungen und Fehler erscheinen dort wie mit `cores = 
 
 - `cores` wird wie in `mclapply` ganzzahlig abgeschnitten; unter zwei Kernen
   oder mit höchstens einem Element ist es `lapply`.
-- Jede Einheit läuft als parallele Einheit (`simlev._lib.in_unit`): Der globale Zufallszustand ist
+- Jede Einheit läuft als parallele Einheit (`simlev._ils_lib.in_unit`): Der globale Zufallszustand ist
   darin gesperrt, auch bei `cores = 1`; zufällige Einheiten bekommen ihren Strom als Argument.
   Ergebnisse in Eingangsreihenfolge, gleich für jedes `cores`.
 - Kinder über `multiprocessing` mit Kontext `"fork"`, je Kern ein Prozess mit
@@ -209,14 +210,14 @@ Zufallszustand; Ausgaben, Warnungen und Fehler erscheinen dort wie mit `cores = 
 
 **`cores = "auto"` (Standard seit 1.6.4):** `par_lapply` ruft `_auto`. Die ersten
 Einheiten laufen nacheinander im Elternprozess, bis die Startzeit eines weiteren Laufs vergangen ist
-(`_lib.par_probe`, mindestens zwei Einheiten); dann wählt der Planer im Kern (`sl_par_plan`, `core/slc_prep.cpp`,
+(`_gpa_lib.par_probe`, mindestens zwei Einheiten); dann wählt der Planer im Kern (`sl_par_plan`, `core/slc_gpa_prep.cpp`,
 gleiche Regel wie R und Julia) Läufe und Kern-Threads je Lauf aus der Zahl der freien Prozessoren (Prozessoren minus
 andere laufende Prozesse; ohne die mit niedrigerer Priorität, also größerem `nice`), dem freien Speicher, der gemessenen Rechenzeit je Einheit, der Ergebnisgröße und den
 gemessenen Startkosten (Konstanten im Kern; Fork-Kosten wachsen mit dem Speicher des eigenen Prozesses). Bei c > 1
 schneidet `_forked(record=True)` im Kind auch die Warnungen und Änderungen der Warnungsfilter mit; der Elternprozess
 gibt sie in Elementreihenfolge über `warnings.warn_explicit` mit dem Register des auslösenden Moduls wieder, so dass
 Ausgaben, Warnungen und Fehler wie bei `cores = 1` erscheinen. Testschalter (nicht öffentlich): `SIMLEV_TEST_RUNNING`
-(Zahl der laufenden Prozesse) und die Argumente von `_lib.par_plan` (Zahl der Prozessoren, Speicher, Last).
+(Zahl der laufenden Prozesse) und die Argumente von `_gpa_lib.par_plan` (Zahl der Prozessoren, Speicher, Last).
 
 **Regeln für neue Module (Prozess-Sicherheit):**
 
@@ -232,7 +233,7 @@ Ausgaben, Warnungen und Fehler wie bei `cores = 1` erscheinen. Testschalter (nic
 4. Ausgaben nur über `sys.stdout`/`sys.stderr` (zur Laufzeit nachschlagen,
    nicht beim Import binden), Meldungen über die `_message`-Helfer; direkte
    Schreibzugriffe auf die Dateideskriptoren 1/2 fängt `par_lapply` nicht ein.
-5. Zufall in einer Einheit nur über den mitgegebenen `Stream` (`simlev._lib`), nie über den
+5. Zufall in einer Einheit nur über den mitgegebenen `Stream` (`simlev._abh_lib`), nie über den
    globalen Zustand (siehe [Zufall](#zufall)).
 6. Eine neue Funktion mit `cores` braucht Referenzfälle mit `cores = 1` und
    `cores = 2` (wie `sg_cores1_rng`/`sg_cores2_rng` in `tests/gleichlauf/faelle/forschung.jsonl.gz`).
@@ -241,51 +242,51 @@ Ausgaben, Warnungen und Fehler wie bei `cores = 1` erscheinen. Testschalter (nic
 
 | R-Quelle | Python |
 |---|---|
-| `simulation.R`, `utils.R` | `engine.py` (Einstieg `simulation()`, Engine `_simulation_flat()`), `_dates.py` (Numerik aus `_r/rnum.py`) |
-| `sim_blocks.R` | `_sim_blocks.py` (Bausteine, Übersetzer `_sim_from_blocks`, `sim_args` und Pfade der Aufrufer: `_sim_args_set`, `_sim_check_names`, `_sim_call`) |
+| `sim_simulation.R`, `sim_utils.R` | `_sim_simulation.py` (Einstieg `simulation()`, Engine `_simulation_flat()`), `_sim_dates.py` (Numerik aus `_r/rnum.py`) |
+| `sim_blocks.R` | `_sim_blocks.py, _ueb_sim_blocks.py` (Bausteine, Übersetzer `_sim_from_blocks`, `sim_args` und Pfade der Aufrufer: `_sim_args_set`, `_sim_check_names`, `_sim_call`) |
 | `sim_base.R` | `_sim_base.py` |
 | `sim_validate.R`, `sim_prepare.R` | `_sim_phases.py` |
-| `sim_engine.R` | `_sim_engine.py` (Phasen 4 und 5 über den C++-Kern `core/engine_core_impl.h`) |
+| `sim_engine.R` | `_sim_engine.py` (Phasen 4 und 5 über den C++-Kern `core/slk_sim_engine.h`) |
 | `sim_evaluate.R` | `_sim_evaluate.py` |
-| `engine_core.cpp` (Kerne `core/engine_core_impl.h`, `prepare_core_impl.h`, `evaluate_core_impl.h`, `tariff_core_impl.h`) | Hülle `src/_ext_engine.cpp` in `simlev._ext`, aufgerufen aus `_sim_engine.py` (siehe [C-Erweiterung](#c-erweiterung)) |
-| `asset_config.R`, `strategy.R` | `config.py` |
-| `wrapper.R` (Fonds-Wrapper, seit 0.10.0) | `wrapper.py` (`wrapper_config`, `wrapper_nav`, `SimLevWrapperConfig`, `SimLevWrapperNav`; Engine-Schicht, rechnet mit `simulation()`) |
-| `compute_rebal_trigger.R` | `trigger.py` |
-| `tax_tariff.R`, `inst/extdata/steuertarif_<VZ>.csv` (2000 bis 2026, `steuertarif.csv` = Kopie der neuesten) | `_tax_tariff.py`, `data/steuertarif_<VZ>.csv` (gleiche Dateien) |
-| `print`/`summary` von `SimLevResult` | `result.py` |
-| `plot_dashboard.R` | `dashboard.py` (Daten und Panels; R-Farbnamen in `data/r_colors.csv`) |
-| Grafik (ohne R-Datei; R zeichnet mit Basisgrafik) | `svg.py` (`SimLevPlot`, plot-API, alle SVG-Zeichenbausteine) |
-| `data_prep.R` | `data_prep.py` |
-| `backcast.R` | `backcast.py` |
-| `bonds.R` | `bonds.py` |
-| `signals.R`; `.roll_mean_core`, `.roll_cov_core` aus `research_core.cpp` | `signals.py`, `_signals_core.py` |
-| `indicators.R`, `indicators_spec.R` (erzeugt); Kern `indicator_core.cpp` (seit 1.6.6) | `indicators.py`, `_indicators_spec.py` (erzeugt; Kern `src/_ext_indicator.cpp`) |
-| `bootstrap.R` (Kerne `.sl_boot_*` in der C-Bibliothek) | `bootstrap.py` (`simlev._lib_models.boot_*`) |
-| `ms_garch.R` (Kern `.sl_ms_garch_fit` in der C-Bibliothek) | `ms_garch.py` (`simlev._lib_models`) |
-| `withdrawal.R`, `withdrawal_core.cpp` | `withdrawal.py`, `_withdrawal_core.py` |
-| `dependence.R`; `.kendall_tau_core`, `.quantile_reg_core`, `.hmm_em_core` aus `research_core.cpp`; DCC in der C-Bibliothek | `dependence.py`, `_dependence_core.py` (Hüllen um `simlev._ext`) |
-| `regimes.R` | `regimes.py` |
-| `scenarios.R` | `scenarios.py` |
-| `optimize.R`; `.proj_box_simplex`, `.qp_box_simplex`, `.min_cvar_core`, `.min_cdar_core` aus `research_core.cpp` | `optimize.py`, `_optimize_core.py` |
-| `tactical.R` | `tactical.py` |
-| `deep_analysis.R` | `deep_analysis.py` |
-| `planning.R` | `planning.py` |
-| `analysis_tests.R` | `analysis_tests.py` |
-| `overfitting.R` | `overfitting.py` |
-| `param_search.R` | `param_search.py` |
-| `sensitivity.R` | `sensitivity.py` |
+| `b_sim.cpp` (Kerne `core/slk_sim_engine.h`, `slk_sim_prepare.h`, `slk_sim_evaluate.h`, `slk_sim_tariff.h`) | Hülle `src/_ext_sim.cpp` in `simlev._ext`, aufgerufen aus `_sim_engine.py` (siehe [C-Erweiterung](#c-erweiterung)) |
+| `sim_asset_config.R`, `sim_strategy.R` | `_sim_config.py` |
+| `wra_wrapper.R` (Fonds-Wrapper, seit 0.10.0) | `_wra_wrapper.py` (`wrapper_config`, `wrapper_nav`, `SimLevWrapperConfig`, `SimLevWrapperNav`; Engine-Schicht, rechnet mit `simulation()`) |
+| `sim_compute_rebal_trigger.R` | `_sim_trigger.py` |
+| `sim_tax_tariff.R`, `inst/extdata/steuertarif_<VZ>.csv` (2000 bis 2026, `steuertarif.csv` = Kopie der neuesten) | `_sim_tax_tariff.py`, `data/steuertarif_<VZ>.csv` (gleiche Dateien) |
+| `print`/`summary` von `SimLevResult` | `_sim_result.py` |
+| `dsh_plot_dashboard.R` | `_dsh_dashboard.py` (Daten und Panels; R-Farbnamen in `data/r_colors.csv`) |
+| Grafik (ohne R-Datei; R zeichnet mit Basisgrafik) | `_iau_svg.py` (`SimLevPlot`, plot-API, alle SVG-Zeichenbausteine) |
+| `kon_data_prep.R` | `_kon_data_prep.py` |
+| `kon_backcast.R` | `_kon_backcast.py` |
+| `idx_bonds.R` | `_idx_bonds.py` |
+| `ind_signals.R`; `.roll_mean_core`, `.roll_cov_core` aus `b_gfe.cpp` | `_ind_signals.py`, `_gfe_signals_core.py` |
+| `ind_indicators.R`, `indicators_spec.R` (erzeugt); Kern `b_ind.cpp` (seit 1.6.6) | `_ind_indicators.py`, `_indicators_spec.py` (erzeugt; Kern `src/_ext_ind.cpp`) |
+| `boo_bootstrap.R` (Kerne `.sl_boot_*` in der C-Bibliothek) | `_boo_bootstrap.py` (`simlev._boo_lib_models.boot_*`) |
+| `boo_ms_garch.R` (Kern `.sl_ms_garch_fit` in der C-Bibliothek) | `_boo_ms_garch.py` (`simlev._kon_lib_models`) |
+| `ent_withdrawal.R`, `b_ent.cpp` | `_ent_withdrawal.py`, `_ent_withdrawal_core.py` |
+| `abh_dependence.R`; `.kendall_tau_core`, `.quantile_reg_core`, `.hmm_em_core` aus `b_abh.cpp` und `b_reg.cpp`; DCC in der C-Bibliothek | `_abh_dependence.py`, `_abh_dependence_core.py` (Hüllen um `simlev._ext`) |
+| `reg_regimes.R` | `_reg_regimes.py` |
+| `por_scenarios.R` | `_por_scenarios.py` |
+| `por_optimize.R`; `.proj_box_simplex`, `.qp_box_simplex`, `.min_cvar_core` aus `b_por.cpp` | `_por_optimize.py`, `_por_optimize_core.py` |
+| `tak_tactical.R` | `_tak_tactical.py` |
+| `aus_deep_analysis.R` | `_aus_deep_analysis.py` |
+| `pla_planning.R` | `_pla_planning.py` |
+| `ind_analysis_tests.R` | `_ind_analysis_tests.py` |
+| `ueb_overfitting.R` | `_ueb_overfitting.py` |
+| `ueb_param_search.R` | `_ueb_param_search.py` |
+| `stu_sensitivity.R` | `_stu_sensitivity.py` |
 | R-Grundfunktionen (R 4.3.3) | `_r/`: `rnum.py` (unterste Schicht: `NA_REAL`, long-double-Summen, `R_pow`), `rformat.py` (Hülle über `fmt.py` für Runden und `formatReal`; `sprintf` für die Engine), `parallel.py` (`.par_lapply`, siehe [Parallelität](#parallelität-cores)), `stats.py` (Sammelmodul der Themen `stats_sort.py`, `stats_cor.py`, `stats_smooth.py`, `stats_optim.py`, `stats_models.py`, `stats_cluster.py`), `linalg.py` (`outer`, `diag`, `isSymmetric`), `base.py`, `libm.py`, `fmt.py`, `_collate.py`, `rlist.py`, `rexpr.py`, `env.py`; Herkunft in [`COPYRIGHTS.md`](COPYRIGHTS.md) |
-| C-Bibliothek slc (`core/slc*.cpp`) | `_lib.py` (Zufall, `simlev_seed`, Verteilungen), `_lib_linalg.py`, `_lib_opt.py`, `_lib_models.py` (Hüllen um `simlev._ext`) |
+| C-Bibliothek slc (`core/slc*.cpp`) | `_gzu_lib.py` (Zufall, `simlev_seed`, Verteilungen), `_gla_lib_linalg.py`, `_gop_lib_opt.py`, `_kon_lib_models.py` (Hüllen um `simlev._ext`) |
 
-Die `.Call`-Hüllen (`r/R/cores.R`, `r/src/init.cpp`, `r/src/simlev_capi.h`)
+Die `.Call`-Hüllen (`r/R/ent_cores.R`, `r/src/init.cpp`, `r/src/simlev_capi.h`)
 haben kein Gegenstück. Ein
 Python-Modul je R-Datei (Ausnahmen: die Engine-Phasen, siehe
 [Aufbau der Engine](#aufbau-der-engine), und die stats-Interna, siehe
 [stats-Interna](#stats-interna)); C++-Kerne stehen in `simlev/_<name>_core.py`.
 Öffentliche Funktionen stehen in `__all__` des Moduls und werden in
-`simlev/__init__.py` exportiert. `bootstrap`, `backcast` und
-`param_search` sind dort zugleich Modul und aufrufbare Funktion
-(`_callable_module`); `result_analysis` steht im Modul `deep_analysis`.
+`simlev/__init__.py` exportiert (seit 1.8.0 sind `bootstrap`, `backcast` und
+`param_search` dort nur die Funktionen, kein aufrufbares Modul mehr); `result_analysis` steht in
+den Teilen von `deep_analysis`.
 
 ## stats-Interna
 
@@ -303,9 +304,9 @@ Julia-Dateien heißen gleich und gehören alle zum Untermodul `RStats`.
 | `stats_sort.py` | `stats_sort.jl` | Hilfen, `order`, `sort`, `rank`, `cut`, partielle Sortierung, `quantile`, `median`; nur Julia `rle`, `tabulate`, `findInterval` (seit 1.6.1; `complete_cases`, `weighted_mean` in beiden entfallen, ohne Aufrufer) |
 | `stats_cor.py` | `stats_cor.jl` | `cor`, `cov`, `var`, `sd`, `cov2cor`, `scale` (cov.c) |
 | `stats_smooth.py` | `stats_smooth.jl` | `approx`, `filter`; nur Julia `approxfun` (seit 1.6.1) (seit 1.0.0 ohne `fft`, `bw_nrd0`, `density`, `smooth_spline`) |
-| `stats_optim.py` | `stats_optim.jl` | `optimize` (seit 1.0.0 ohne `optim`, `optimhess`, `nlminb`; seit 1.5.2 ohne `uniroot`) |
+| `stats_optim.py` | `r/pz_irn_rstats.jl` | `optimize` (seit 1.0.0 ohne `optim`, `optimhess`, `nlminb`; seit 1.5.2 ohne `uniroot`) |
 | `stats_models.py` | `stats_models.jl` | `coef`, `fitted`, `residuals`, `p_adjust`; nur Julia `ecdf`, `ave`, `aggregate` (seit 1.6.1; seit 1.0.0 ohne `lm`, `glm`, `poly`, `summary_lm`, `predict`, `t_test`) |
-| `stats_cluster.py` | `stats_cluster.jl` | `dist`, `as_dist`, `dist_as_matrix`, `hclust` |
+| `stats_cluster.py` | `r/pz_irn_rstats.jl` | `dist`, `as_dist`, `dist_as_matrix`, `hclust` |
 
 Importrichtung (ohne Kreise): `stats_sort` ← `stats_cor`, `stats_sort` ← `stats_smooth` ←
 `stats_models`; `stats_optim` und `stats_cluster` brauchen nur `stats_sort`.
@@ -313,12 +314,12 @@ Importrichtung (ohne Kreise): `stats_sort` ← `stats_cor`, `stats_sort` ← `st
 ## Engine (`simulation()`)
 
 Dieser Abschnitt gilt für `simulation()` und alles, was daran hängt
-(`engine.py`, `_sim_base.py`, `_sim_phases.py`, `_sim_engine.py`,
-`_sim_evaluate.py`, `_dates.py`, `config.py`, `trigger.py`,
-`result.py`, `_tax_tariff.py`, `_sim_blocks.py`, `wrapper.py`, `dashboard.py`), und für Module, die die
+(`_sim_simulation.py`, `_sim_base.py`, `_sim_phases.py`, `_sim_engine.py`,
+`_sim_evaluate.py`, `_sim_dates.py`, `_sim_config.py`, `_sim_trigger.py`,
+`_sim_result.py`, `_sim_tax_tariff.py`, `_sim_blocks.py`, `_wra_wrapper.py`, `_dsh_dashboard.py`), und für Module, die die
 Engine aufrufen oder ihre Helfer verwenden.
 
-**Fonds-Wrapper (`wrapper.py`, seit 0.10.0).** `_sim_check_inputs` rechnet nach der Prüfung der
+**Fonds-Wrapper (`_wra_wrapper.py`, seit 0.10.0).** `_sim_check_inputs` rechnet nach der Prüfung der
 Datumsspalte je Wrapper-Asset den Anteilswert mit `_wrapper_nav_calc` aus den normalisierten Daten
 (ein `_Frame`; `simulation()` nimmt ihn über `_to_frame` als Kopie an) und hängt ihn als Kursspalte an;
 `cfg["no_split"]` nimmt die Wrapper von den Splits aus, `cfg["wrappers"]` (nur mit `details`) wird
@@ -337,17 +338,17 @@ Die Engine ist wie in R und Julia nach Phasen auf Dateien verteilt:
 
 | Python | R | Julia | Inhalt |
 |---|---|---|---|
-| `_sim_blocks.py` | `sim_blocks.R` | `sim_blocks.jl` | Bausteine `sim_costs()`, `dca_plan()`, `rebalance_plan()`, `split_rule()`, `tax_profile()`, `income_rate()`, `income_tariff()`, `harvest_rule()`, `funds_costs()` mit Prüfung und Druck; `_sim_from_blocks` übersetzt sie in die flachen Engine-Argumente; `_sim_args_set` setzt `sim_args` und Pfade wie `"dca.value"` der Aufrufer |
-| `engine.py` | `simulation.R` | `engine.jl` (Kopf, `include`s), `sim_evaluate.jl` (`simulation`, `_simulation_flat`) | Einstieg `simulation()` (Bausteine) und Engine `_simulation_flat()` (flache Argumente); bietet die öffentlichen Helfer und `_as_date`, `_r_class_name` weiter an |
-| `_sim_base.py` | `sim_base.R` | `engine.jl` | Ausgabe- und Datumshilfen, Spaltendaten (`_Frame`), Gebühren, Termine und Flags, Handels- und Steuerfunktionen, Tarifweg, Jahreswechsel, Kennzahlen (`_xirr_rate`, Schiefe, Wölbung) |
+| `_sim_blocks.py, _ueb_sim_blocks.py, _pla_sim_blocks.py` | `sim_blocks.R` | `sim_blocks.jl, ueb_sim_blocks.jl, pla_sim_blocks.jl` | Bausteine `sim_costs()`, `dca_plan()`, `rebalance_plan()`, `split_rule()`, `tax_profile()`, `income_rate()`, `income_tariff()`, `harvest_rule()`, `funds_costs()` mit Prüfung und Druck; `_sim_from_blocks` übersetzt sie in die flachen Engine-Argumente; `_sim_args_set` setzt `sim_args` und Pfade wie `"dca.value"` der Aufrufer |
+| `_sim_simulation.py` | `sim_simulation.R` | `sim_simulation.jl` (Kopf, `include`s), `sim_evaluate.jl` (`simulation`, `_simulation_flat`) | Einstieg `simulation()` (Bausteine) und Engine `_simulation_flat()` (flache Argumente); bietet die öffentlichen Helfer und `_as_date`, `_r_class_name` weiter an |
+| `_sim_base.py` | `sim_base.R` | `sim_simulation.jl` | Ausgabe- und Datumshilfen, Spaltendaten (`_Frame`), Gebühren, Termine und Flags, Handels- und Steuerfunktionen, Tarifweg, Jahreswechsel, Kennzahlen (`_xirr_rate`, Schiefe, Wölbung) |
 | `_sim_phases.py` | `sim_validate.R`, `sim_prepare.R` | `sim_phases.jl` | Phase 1 `_sim_check_inputs`, Phase 2 `_sim_prepare_data`, `_sim_build_state`, `_sim_build_calendar`, `_sim_init_weights`, `_sim_build_schedule` |
-| `_sim_engine.py` | `sim_engine.R` | `sim_engine.jl` | Phasen 4 und 5 über den gemeinsamen C++-Kern (`core/engine_core_impl.h`, Vorbereitung `core/prepare_core_impl.h`): Tagesschleife und Abschluss des letzten Jahres (Eingabe `_sim_engine_input`, Abschluss `_sim_engine_finish`); die Texte der Warnungen, `details`-Ausgaben und Abbrüche setzt `_sim_engine_signal` |
+| `_sim_engine.py` | `sim_engine.R` | `sim_engine.jl` | Phasen 4 und 5 über den gemeinsamen C++-Kern (`core/slk_sim_engine.h`, Vorbereitung `core/slk_sim_prepare.h`): Tagesschleife und Abschluss des letzten Jahres (Eingabe `_sim_engine_input`, Abschluss `_sim_engine_finish`); die Texte der Warnungen, `details`-Ausgaben und Abbrüche setzt `_sim_engine_signal` |
 | `_sim_evaluate.py` | `sim_evaluate.R` | `sim_evaluate.jl` | Phase 6 `_sim_compact_trades`, `_sim_returns`, `_sim_risk_stats`, `_sim_undefined_metrics`, `_sim_result` |
 
-`simulation()` steht in Python in `engine.py` (in Julia in `sim_evaluate.jl`),
-weil `engine.py` alle Phasenmodule einbindet und diese ihrerseits
-`_sim_base.py` nutzen; so gibt es keine Kreisimporte. Bestehende Importe
-`from .engine import …` bleiben gültig.
+`simulation()` steht in Python in `_sim_simulation.py` (in Julia in `sim_evaluate.jl`),
+weil `_sim_simulation.py` alle Phasenmodule einbindet und diese ihrerseits
+`_sim_base.py` nutzen; so gibt es keine Kreisimporte.
+
 
 ### Stand
 
@@ -383,8 +384,8 @@ weil `engine.py` alle Phasenmodule einbindet und diese ihrerseits
   Gebührenbuchungen je Asset). In R gibt es kein Gegenstück, die
   Golden-Vergleiche lassen es aus.
 - `match.arg` mit typografischen Anführungszeichen:
-  `config._match_arg(value, choices, argname)`; `pmatch` liegt in
-  `config._pmatch`.
+  `_por_util._match_arg(value, choices, argname)`; `pmatch` liegt in
+  `_por_util._pmatch`.
 - `summary(res)` druckt nicht, sondern gibt `SimLevSummary` zurück.
   `print(res)` bzw. `res.print()` druckt.
 
@@ -401,7 +402,7 @@ R-Namen aus `_r.base` bzw. `_r.fmt`). In `rnum.py` stehen die Summen
 (`r_sum`, `r_mean` mit Korrekturdurchlauf, `r_mean_int`, `r_cumsum`,
 `r_prod`, `r_cumprod`, `r_cummax`, `r_var`, `r_sd`, `r_median`,
 `r_rowsums`, `r_colsums`, `r_rowmeans`, `r_colmeans`; alle über die C-Kerne
-`core/slc_rbase*.cpp`) und `r_pow` (`core/slc_rbase_num.cpp`, seit 1.3.0), in
+`core/slc_g*_rbase*.cpp`) und `r_pow` (`core/slc_gnu_rbase_num.cpp`, seit 1.3.0), in
 `rformat.py` Runden und Textausgabe (seit 1.5.2 rechnen Runden und `formatReal` die Funktionen
 aus `fmt.py`; nur `r_sprintf` ist eine eigene, skalare Fassung):
 
@@ -412,8 +413,8 @@ aus `fmt.py`; nur `r_sprintf` ist eine eigene, skalare Fassung):
   Funktion unterstützt `%*.*f`; NA, Inf und -Inf werden wie in R als `%s`
   mit `"NA"`, `"Inf"` bzw. `"-Inf"` ausgegeben.
 
-`_dates.py` enthält Tageszahlen ab 1970; R-`strptime` für `"%Y-%m-%d"` (Semantik von get_number)
-rechnet der Kern `core/slc_rbase_date.cpp` (`data_prep._strptime_ymd`).
+`_sim_dates.py` enthält Tageszahlen ab 1970; R-`strptime` für `"%Y-%m-%d"` (Semantik von get_number)
+rechnet der Kern `core/slc_gka_rbase_date.cpp` (`_kon_data_prep._strptime_ymd`).
 
 ### Öffentliche Engine-Helfer für andere Module
 
@@ -421,7 +422,7 @@ rechnet der Kern `core/slc_rbase_date.cpp` (`data_prep._strptime_ymd`).
 `_apply_spread`, `create_strategy`, `asset_config` (sowie `strategy_add_asset`,
 `strategy_update_asset`, `strategy_remove_asset`, `strategy_validate`),
 `rebalance_trigger` und `tax_tariff`. Dazu kommen die
-Dashboard-Daten `dashboard._dashboard_returns(res)` (wie
+Dashboard-Daten `_dsh_dashboard._dashboard_returns(res)` (wie
 `.dashboard_returns`).
 
 ### Grafik
@@ -438,12 +439,12 @@ Korrelationen sowie die Farben der Vergleichstabelle. Abgeglichen wurde das übe
 angenähert. R-Farbnamen stehen in `simlev/data/r_colors.csv`
 (`grDevices::colors()`).
 
-Alle Zeichenbausteine stehen im Grafikmodul `simlev/svg.py`, dem
-Gegenstück zu `julia/src/svg.jl`: gleiche Gliederung, gleiche Namen
+Alle Zeichenbausteine stehen im Grafikmodul `simlev/_iau_svg.py`, dem
+Gegenstück zu `julia/src/iau_svg.jl`: gleiche Gliederung, gleiche Namen
 (Julias `name!` heißt in Python `name`). Die Module enthalten nur ihre
 Zeichenfunktionen (`_plot_*`, `plot_SimLev*`) mit der Datenaufbereitung
-und holen die Bausteine mit `from .svg import …`; `dashboard.py` hat die
-Dashboard-Daten und die Panels. Abschnitte von `svg.py`:
+und holen die Bausteine mit `from ._iau_svg import …`; `_dsh_dashboard.py` hat die
+Dashboard-Daten und die Panels. Abschnitte von `_iau_svg.py`:
 
 1. Grafikobjekt `SimLevPlot`.
 2. Einheitliche Grafik-API: `_plot_method`, `_check_svg_file`,
@@ -472,7 +473,7 @@ Dashboard-Daten und die Panels. Abschnitte von `svg.py`:
 Die Grafiken von withdrawal und bootstrap entstehen direkt in der
 Zeichenfunktion.
 Ein neuer Baustein kommt in den Abschnitt seines Stils (mit dessen Präfix)
-und zugleich nach `julia/src/svg.jl`.
+und zugleich nach `julia/src/iau_svg.jl`.
 
 ## Referenzfälle und Prüfung
 
@@ -564,7 +565,7 @@ Alle Umgebungsschalter liest (und setzt) `simlev/_r/env.py`; Paket,
 Tests und Werkzeuge holen sie von dort. Ausnahme: `SIMLEV_THREADS` (Threads der elementweisen Kerne,
 seit 1.6.0; seit 1.6.4 höchstens und ohne Angabe Zahl der Prozessoren, mindestens 1, mehr mit Hinweis begrenzt; in jedem
 Kindprozess von `par_lapply` höchstens Prozessoren // Kinder)
-liest `simlev/_lib.py` (`nthreads`) direkt.
+liest `simlev/_abh_lib.py` (`nthreads`) direkt.
 Wann gelesen wird, bestimmt die aufrufende Stelle: `tests/lib/reftree.py` und
 `tests/werkzeuge/gleichlauf/vergleich.py` beim Laden, `_collate` beim ersten Vergleich.
 
@@ -573,6 +574,7 @@ Wann gelesen wird, bestimmt die aufrufende Stelle: `tests/lib/reftree.py` und
 | `SIMLEV_COLLATE` | Sortierung: `icu:<Locale>` (`icu:root` wie R unter C.UTF-8) oder `C` (Bytes); ohne Angabe nach `LC_ALL`/`LC_COLLATE`/`LANG` | Nutzer |
 | `SIMLEV_ICU` | Pfad zur ICU-Bibliothek (`libicui18n`) | Nutzer |
 | `SIMLEV_STRICT_ZERO` | `0`: −0 = +0 im Vergleich (`tests/lib/reftree.py`) | Prüfung |
+| `SIMLEV_LOCPATH` | glibc-Locale-Ordner mit übersetzter Locale `de_DE.UTF-8` für den Test der Zahltexte unter deutscher Spracheinstellung (`tests/fehler/test_ausgabe_dashboard.py`, Eigenschaft A-10); ohne ihn übersprungen; nur Tests, nicht über die Schalterstelle gelesen | Prüfung |
 | `SIMLEV_FAELLE_DIR` | anderer Ordner der Bereichsdateien für `tests/` (pytest) (seit 1.4.1; `SIMLEV_GOLDEN_DIR` und `SIMLEV_MODULE_DIR` entfallen seit 1.4.2) | Prüfung |
 
 Seit 1.0.0 entfallen `SIMLEV_NO_EXT` (die C-Erweiterung ist Pflicht),
@@ -589,9 +591,9 @@ lesen eigene Schalter (u. a. `SIMLEV_FAELLE_DIR`, `SIMLEV_GEN_ALLE`, `SIMLEV_GEN
 lineare Algebra, Optimierer, Modelle, Bootstrap-Kerne) und die mit R geteilten Kerne der Engine,
 FIFO, Steuer, Research und Entnahme. `setup.py` baut sie mit `optional=False`: Ohne C++-Compiler
 scheitert die Installation mit der Meldung von setuptools. Reine Python-Kerne als Rückfall gibt es
-nicht mehr (`SIMLEV_NO_EXT` entfällt); `_dependence_core.py`, `_optimize_core.py`,
-`_signals_core.py` und `_withdrawal_core.py` sind dünne Hüllen, die die Argumente wie R umwandeln
-und `simlev._ext` rufen. Julia ruft seit 1.2.0 dieselben Kerne über die C-ABI-Hülle `core/simlev_cabi.cpp` per `ccall` auf
+nicht mehr (`SIMLEV_NO_EXT` entfällt); `_ueb_dependence_core.py`, `_por_optimize_core.py`,
+`_gfe_signals_core.py` und `_ent_withdrawal_core.py` sind dünne Hüllen, die die Argumente wie R umwandeln
+und `simlev._ext` rufen. Julia ruft seit 1.2.0 dieselben Kerne über die C-ABI-Hülle `core/cabi_*.cpp` per `ccall` auf
 (vorher eigene Ports).
 
 **Ort der Quellen (`core/`):** Kanonisch sind alle C-Quellen in `core/` (nur dort
@@ -599,22 +601,25 @@ und `simlev._ext` rufen. Julia ruft seit 1.2.0 dieselben Kerne über die C-ABI-H
 
 | Dateien in `core/` | Kopien | Hüllen |
 |---|---|---|
-| `slc*.cpp`, `slc*.h` (C-Bibliothek slc) | `r/src/`, `python/src/core/`, `julia/deps/core/` | R `r/src/slc_r*.cpp` (`.Call`, `R/slc*.R`), Python `src/_ext_slc*.cpp` (`simlev._lib*`), Julia `src/slib*.jl` (`ccall`) |
-| seit 1.6.6 `indicator_core_impl.h`, `indicator_ids.h` (erzeugt aus `indikatoren.tsv`), `indicator_roll.h`, `indicator_rec.h`, `indicator_stat.h` (seit 1.6.6), `indicator_mom.h`, `indicator_vol.h` (seit 1.6.6), `indicator_trend.h`, `indicator_state.h` (seit 1.6.6), `indicator_ehlers.h` (seit 1.6.6), `indicator_persist.h` (seit 1.6.6; Indikatorbibliothek) | `r/src/`, `python/src/core/`, `julia/deps/core/` | R `r/src/indicator_core.cpp` (`C_ind_mask`, `C_ind_run`), Python `src/_ext_indicator.cpp`, Julia `simlev_cabi.cpp` (`simlev_c_ind_mask`, `simlev_c_indicator`; `src/indicators.jl`, seit 1.6.6 auch `src/indicators_ehlers.jl`, seit 1.6.6 `src/indicators_persistence.jl`) |
-| `simlev_core.h`, `research_core_impl.h`, `withdrawal_core_impl.h`, `engine_core_impl.h`, `prepare_core_impl.h`, `evaluate_core_impl.h`, `tariff_core_impl.h`, seit 1.5.1 `wrapper_core_impl.h` (geteilte Kerne) | `r/src/`, `python/src/core/`, `julia/deps/core/` (dort mit der C-ABI-Hülle `simlev_cabi.cpp`) | R `r/src/<kern>.cpp` (`.Call`, `R/cores.R`), Python `src/_ext_research.cpp`, `_ext_withdrawal.cpp`, `_ext_engine.cpp` |
+| `slc*.cpp`, `slc*.h` (C-Bibliothek slc) | `r/src/`, `python/src/core/`, `julia/deps/core/` | R `r/src/b_*.cpp` (`.Call`, `R/*_slc*.R`), Python `src/_ext_*.cpp` (`simlev._gzu_lib*`), Julia `src/*_slib*.jl` (`ccall`) |
+| seit 1.6.6 `slk_ind_core.h`, `indicator_ids.h` (erzeugt aus `indikatoren.tsv`), `slk_ind_roll.h`, `slk_ind_rec.h`, `slk_ind_stat.h` (seit 1.6.6), `slk_ind_mom.h`, `slk_ind_vol.h` (seit 1.6.6), `slk_ind_trend.h`, `slk_ind_state.h` (seit 1.6.6), `slk_ind_ehlers.h` (seit 1.6.6), `slk_ind_persist.h` (seit 1.6.6; Indikatorbibliothek) | `r/src/`, `python/src/core/`, `julia/deps/core/` | R `r/src/b_gka.cpp` und `r/src/b_ind.cpp` (`C_ind_mask`, `C_ind_run`), Python `src/_ext_gka.cpp`, `src/_ext_ind.cpp`, Julia `cabi_*.cpp` (`simlev_c_ind_mask`, `simlev_c_indicator`; `src/indicators.jl`, seit 1.6.6 auch `src/ind_indicators_ehlers.jl`, seit 1.6.6 `src/ind_indicators_persistence.jl`) |
+| `slk_iho_core.h`, `slk_por_research.h`, `slk_ent_withdrawal.h`, `slk_sim_engine.h`, `slk_sim_prepare.h`, `slk_sim_evaluate.h`, `slk_sim_tariff.h`, seit 1.5.1 `slk_sim_wrapper.h` (geteilte Kerne) | `r/src/`, `python/src/core/`, `julia/deps/core/` (dort mit der C-ABI-Hülle `cabi_*.cpp`) | R `r/src/<kern>.cpp` (`.Call`, `R/ent_cores.R`), Python `src/_ext_abh.cpp`, `src/_ext_gfe.cpp`, `src/_ext_iba.cpp`, `src/_ext_pla.cpp`, `src/_ext_por.cpp`, `src/_ext_reg.cpp`, `src/_ext_sim.cpp`, `src/_ext_ueb.cpp`, `_ext_ent.cpp`, `_ext_sim.cpp` |
 
 `core/sync.py --write` kopiert (nur geänderte Dateien) und entfernt veraltete Kopien;
 `--check` vergleicht alle Kopien per SHA-256 (Ende 1 bei Abweichung) und läuft in jeder
-Gleichlaufprüfung.
+Gleichlaufprüfung. Quellen und Kopfdateien der Erweiterung liest `setup.py` aus `src/core/dateien.tsv`, der Kopie
+der Bau-Tabelle `core/dateien.tsv` (Bindungen `src/*.cpp` in der Reihenfolge der Spalte `platz`, danach die
+Kerndateien mit `ziel_py`); `MANIFEST.in` erzeugt `core/sync.py --write` aus der Tabelle. Eine neue Datei in `src/`
+oder `simlev/` braucht eine Zeile in der Tabelle.
 Die Python-Hüllen binden die Kopien als `#include "core/<datei>"` ein. Beim Verschieben nach
 `core/` (1.0.0) blieb der Maschinencode der R-Kerne gleich (Vergleich der Objektdateien Funktion
-für Funktion). `garch_filter` (seit 1.0.0 ohne Aufrufer) ist aus `research_core_impl.h` und den
+für Funktion). `garch_filter` (seit 1.0.0 ohne Aufrufer) ist aus `slk_por_research.h` und den
 Hüllen entfernt; die Ergebnisse der übrigen Research-Kerne blieben bitgleich.
 
-- **Aufbau der geteilten Kerne:** wie seit 0.9.1: Rechnung in `<datei>_impl.h` ohne R- und
+- **Aufbau der geteilten Kerne:** Rechnung in `core/slk_<bereich>_<thema>.h` ohne R- und
   Python-Header, Host über `simlev_host::NumVec`, `IntVec`, `NumMat` (Engine: `Obj` und die
-  Zugriffe) und die Makros `SIMLEV_*` (`simlev_core.h`); R-Host `r/src/simlev_capi.h`,
-  Python-Host `src/_ext_common.h` bzw. `_ext_engine.cpp`. Fehler: `SIMLEV_FAIL` → R `stop()`,
+  Zugriffe) und die Makros `SIMLEV_*` (`slk_iho_core.h`); R-Host `r/src/simlev_capi.h`,
+  Python-Host `src/_ext_common.h` bzw. `_ext_sim.cpp`. Fehler: `SIMLEV_FAIL` → R `stop()`,
   Python `ValueError` (die Hülle setzt es in `WdError`, `QuantileRegError` um).
 - **Hüllen:** nehmen Felder über das Buffer-Protokoll (numpy `float64`/`int32`, zusammenhängend),
   prüfen Typ, Länge und Beschreibbarkeit und melden unpassende Eingaben als `ValueError`
@@ -632,7 +637,7 @@ Hüllen entfernt; die Ergebnisse der übrigen Research-Kerne blieben bitgleich.
   gemeinsamen Hilfen der slc-Hüllen (`py_interrupted`, `ctx_init`, `finish`, Puffer) stehen seit
   1.6.3 einmal in `src/_ext_slc_hull.h`.
 - **Neuen Kern hinzufügen:** Rechnung in `core/` (slc: Regeln in `core/README.md`; geteilter
-  C++-Kern: `core/<datei>_impl.h` mit Host-Namen), `core/sync.py --write`, R-Hülle und
+  C++-Kern: `core/slk_<bereich>_<thema>.h` mit Host-Namen), `core/sync.py --write`, R-Hülle und
   Registrierung in `r/src/init.cpp`, Python-Hülle `src/_ext_<kern>.c(pp)` mit Methodentabelle (in
   `_ext_common.h` deklarieren, in `_ext.cpp` eintragen, in `setup.py` aufnehmen), Julia-Hülle per
   `ccall` (slc) bzw. eigener Port; Referenzfälle in `tests/gleichlauf/erzeugen/slc.R`.
@@ -641,7 +646,7 @@ Hüllen entfernt; die Ergebnisse der übrigen Research-Kerne blieben bitgleich.
 ## Zufall
 
 Alle Ziehungen rechnet die C-Bibliothek (xoshiro256**, SplitMix64-Seeding, Ströme über Sprünge um
-2^128); `simlev._lib` hält den globalen Zustand G (prozessweit, mit Sperre). Die
+2^128); `simlev._gzu_lib` hält den globalen Zustand G (prozessweit, mit Sperre). Die
 Regeln sind in R, Python und Julia gleich, damit die Ergebnisse bitgleich sind:
 
 1. `simlev_seed(seed)` setzt G reproduzierbar (ganze Zahl, |seed| < 2^53); `simlev_seed()` und das
@@ -671,20 +676,19 @@ Funktionen.
 ## Schichten und Laden
 
 Die Module gehören zu fünf Schichten:
-0 R-Interna (`simlev/_r/`), 1 Daten und Strategie (`config`, `data_prep`,
-`backcast`, `bonds`, `signals`, `trigger`, `_tax_tariff`, `_dates`),
-2 Engine (`engine`, `_sim_*` einschließlich `_sim_blocks`, `result`), 3 Analysen (je ein Modul
-mit seinem Kern), 4 Ausgabe (`svg`, `dashboard`). Kein Modul importiert eine höhere Schicht;
+0 R-Interna (`simlev/_r/`), 1 Daten und Strategie (die Teile von config, data_prep, backcast, bonds,
+signals, trigger, `_sim_tax_tariff`, die Teile von dates; seit 1.8.0 je Bereich eine Datei `_<ber>_<name>.py`),
+2 Engine (`_sim_simulation`, `_sim_*` einschließlich `_sim_blocks`, `_sim_result`), 3 Analysen (je Bereich ein
+Teil mit seinem Kern), 4 Ausgabe (`_iau_svg`, `_dsh_dashboard`). Funktionen, die nur die Tests rufen, liegen je Bereich in
+`_pz_<ber>.py` (Prüfzugang; `simlev._pz_<ber>` lädt beim ersten Zugriff). Kein Modul importiert eine höhere Schicht;
 Ausnahmen sind vor allem die plot-Methoden der Analysen, die die
-Grafikbausteine aus `svg` holen.
+Grafikbausteine aus `_iau_svg` holen.
 
 `import simlev` lädt die Analysemodule nicht: `__init__.py` nennt ihre
 Namen in `_LAZY` und lädt ein Modul beim ersten Zugriff auf einen seiner
 Namen (PEP 562, `__getattr__`/`__dir__`). `from simlev import X`,
 `simlev.X`, `dir(simlev)` und `__all__` wirken wie zuvor. Ein neuer
-öffentlicher Name eines Analysemoduls kommt in `_LAZY` und `__all__`;
-`bootstrap` und `param_search` machen sich am Dateiende
-selbst aufrufbar (`simlev._callable_module`, wie `backcast`).
+öffentlicher Name eines Analysemoduls kommt in `_LAZY` und `__all__`.
 
 ## Codestil
 

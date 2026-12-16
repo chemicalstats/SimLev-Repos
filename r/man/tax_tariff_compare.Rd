@@ -1,4 +1,4 @@
-% Please edit documentation in R/tax_tariff.R
+% Please edit documentation in R/sim_tax_tariff.R
 \encoding{UTF-8}
 \name{tax_tariff_compare}
 \alias{tax_tariff_compare}

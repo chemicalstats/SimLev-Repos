@@ -15,7 +15,9 @@ eine Zahl oder eine Auswahl erzeugen können:
 Kommentare und Zeichenketten zählen nicht (auch keine Docstrings und Beispiele darin).
 
 Jede Fundstelle wird gegen tests/werkzeuge/restliste/erlaubt.tsv geprüft. Eine Regel trifft, wenn Sprache, Ort und
-alle Teile des Musters passen. Ort: Datei-Glob (relativ zum Repo), optional `::<regex>` für die Funktion. Muster:
+alle Teile des Musters passen. Ort: Datei-Glob (relativ zum Repo), optional `::<regex>` für die Funktion; eine Datei
+des Prüfzugangs (Schritte „Prüfzugang“ in register/umbenennung.tsv) passt auch über die Dateien, aus denen ihre Einheiten
+kamen, die Regel folgt also der Funktion. Muster:
 Teile mit ` && `; ohne Vorsatz ein regulärer Ausdruck auf den Ausdruck der Fundstelle, `in:` auf die umgebenden
 Aufrufe (außen nach innen, durch Leerzeichen getrennt, `[` für Indizes, `if`/`while`/`for` für Köpfe in Python und
 Julia), `zeile:` auf die ganze Zeile (ohne Kommentare und Zeichenketten), `naechste:` auf die nächste nicht leere
@@ -485,7 +487,7 @@ class Regel:
     def passt(self, lang, f):
         if self.sprache not in ("*", lang):
             return False
-        if not fnmatch.fnmatchcase(f["datei"], self.datei):
+        if not any(fnmatch.fnmatchcase(d, self.datei) for d in (f["datei"],) + HERKUNFT.get(f["datei"], ())):
             return False
         if self.fun is not None and not self.fun.fullmatch(f["funktion"]):
             return False
@@ -567,9 +569,26 @@ def dateien(root):
 ROOT = None
 
 
+HERKUNFT = {}   # Datei des Prüfzugangs -> Dateien, aus denen ihre Einheiten kamen (register/umbenennung.tsv)
+
+
+def lade_herkunft(root):
+    h = collections.defaultdict(set)
+    p = os.path.join(root, "register", "umbenennung.tsv")
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as fh:
+            k = fh.readline().rstrip("\n").split("\t")
+            for z in fh:
+                d = dict(zip(k, z.rstrip("\n").split("\t")))
+                if "Prüfzugang" in d.get("schritt", ""):
+                    h[d["neu"]].add(d["alt"])
+    return {n: tuple(sorted(a)) for n, a in h.items()}
+
+
 def lauf(root, erlaubt):
-    global ROOT
+    global ROOT, HERKUNFT
     ROOT = root
+    HERKUNFT = lade_herkunft(root)
     regeln = lade_regeln(erlaubt)
     funde = []
     for lang, rel in dateien(root):

@@ -15,7 +15,7 @@ EIN <- list()   # Eingaben je bisherigem Fall (Momentaufnahme an der Stelle, an 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul data_prep
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-P <- "from simlev import data_prep as DP, bonds as BO\n"
+P <- "from simlev import _idx_bonds as BO\nfrom namensraum import namensraum\nDP = namensraum('_kon_data_prep', '_idx_data_prep', '_sim_data_prep', '_por_data_prep')\n"
 # ── Julia-Code je Fall (Feld jl; Eingaben als Variablen, siehe tests/lib/faelle.jl) ──
 J <- "const DP = SL.DataPrep; const BO = SL.Bonds\n"
 ALJ <- function(call) sprintf('x = %s\nresult = RList("df" => x, "filled" => attrs(x)["filled"])', call)
@@ -395,7 +395,7 @@ for (id in names(WRC)) {
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
-            py = r"(from simlev import data_prep as DP, bonds as BO)",
+            py = r"(from simlev import _idx_bonds as BO; from namensraum import namensraum; DP = namensraum('_kon_data_prep', '_idx_data_prep', '_sim_data_prep', '_por_data_prep'))",
             jl = r"(const DP = SL.DataPrep; const BO = SL.Bonds)")
 
 ref_init("data_prep", gruppe = "gleichlauf")
@@ -491,7 +491,7 @@ result = [DP.series_align_macro(dts, c29; transform = "yoy"), DP.series_align_ma
     r"(d1 = DP.series_align_macro(d, cpi, name='cpi'); result = DP.series_deflate(d1, ['depot', 'd2'], cpi='cpi', suffix='_r'))",
     r"(d1 = DP.series_align_macro(d, cpi; name = "cpi")
 result = DP.series_deflate(d1, ["depot", "d2"], "cpi"; suffix = "_r"))", inp = ein("data_prep/df_macro", c("d", "cpi")))))
-# Preisindex vor seinem ersten Datum, Bezugszeile und Zeitraum (seit 1.6.7 im Kern, research_vec op 59 Art 5 bis 7)
+# Preisindex vor seinem ersten Datum, Bezugszeile und Zeitraum (seit 1.7.0 im Kern, research_vec op 59 Art 5 bis 7)
 ua <- data.frame(date = as.Date("2024-01-01") + 0:9, A = 1:10); ub <- data.frame(date = as.Date("2024-01-04") + 0:9, B = 11:20)
 SZ("deflation_restrechnungen", "series_deflate mit Preisindex als Tabelle (später Beginn), Bezugsdatum, benanntem Vektor und Vektor mit Bezugsdatum nach dem Ende; series_align mit gemeinsamem Zeitraum und start/end", vor = VOR, teile = list(
   df_dfcpi = teil(
@@ -583,7 +583,7 @@ SZ("reihen_verketten", "series_splice mit Wochenenden und Vektoren", vor = VOR, 
     r"(series_splice(a = v1, b = v2, dates = format(as.Date('2024-01-01') + 0:7)))",
     r"(result = DP.series_splice(a=v1, b=v2, dates=[str(np.datetime64('2024-01-01') + np.timedelta64(i, 'D')) for i in range(8)]))",
     r"(result = DP.series_splice(a = v1, b = v2, dates = string.(Date(2024, 1, 1) .+ Day.(0:7))))", inp = ein("data_prep/sp_vec2", c("v1", "v2")))))
-# Rolle "ereignis" (seit 1.6.7 im Katalog): Kaufsignal am Samstag 06.01.2024 gilt am Montag 08.01. (Kurse am Wochenende NA)
+# Rolle "ereignis" (seit 1.7.0 im Katalog): Kaufsignal am Samstag 06.01.2024 gilt am Montag 08.01. (Kurse am Wochenende NA)
 kal_ev <- seq.Date(as.Date("2024-01-01"), as.Date("2024-03-31"), by = "day"); we_ev <- format(kal_ev, "%u") %in% c("6", "7")
 k2_ev <- data.frame(date = kal_ev, A = 100 * 1.001^cumsum(!we_ev)); k2_ev$A[we_ev] <- NA
 k2_ev$kauf <- k2_ev$date == as.Date("2024-01-06"); k2_ev$verk <- FALSE
@@ -886,7 +886,7 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul backcast
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-P <- "from simlev import backcast as BC\n"
+P <- "from namensraum import namensraum\nBC = namensraum('_kon_backcast', '_pz_kon', '_idx_backcast')\n"
 # ── Julia-Code je Fall (Feld jl; Eingaben als Variablen, siehe tests/lib/faelle.jl) ──
 J <- "const BC = SL.Backcast\n"
 TERJ <- 'named("2005-01-01" => 0.35, "2006-06-01" => 0.6)'
@@ -1052,7 +1052,7 @@ EIN[["backcast/bc_err_fit"]] <- list()
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
-            py = r"(from simlev import backcast as BC)",
+            py = r"(from namensraum import namensraum; BC = namensraum('_kon_backcast', '_pz_kon', '_idx_backcast'))",
             jl = r"(const BC = SL.Backcast)")
 
 ref_init("backcast", gruppe = "gleichlauf")
@@ -1258,7 +1258,7 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul signals
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-P <- "from simlev import signals as SG\nfrom simlev import _signals_core as SC\n"
+P <- "from namensraum import namensraum\nSG = namensraum('_ind_signals', '_pz_ind')\nfrom simlev import _gfe_signals_core as SC\n"
 # ── Julia-Code je Fall (Feld jl; Eingaben als Variablen, siehe tests/lib/faelle.jl) ──
 J <- "const SG = SL.Signals; const SC = SL.SignalsCore\n"
 JL <- list(
@@ -1340,8 +1340,8 @@ EIN[["signals/comb_err0"]] <- list()
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
-            py = r"(from simlev import signals as SG
-from simlev import _signals_core as SC)",
+            py = r"(from namensraum import namensraum; SG = namensraum('_ind_signals', '_pz_ind')
+from simlev import _gfe_signals_core as SC)",
             jl = r"(const SG = SL.Signals; const SC = SL.SignalsCore)")
 
 ref_init("signals", gruppe = "gleichlauf")
@@ -1410,11 +1410,11 @@ TB("signal_combine", "Meldungen und Warnungen von signal_combine je Zeile (Einga
 ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Grenzfälle der Kalenderhilfen, der Datenaufbereitung und der Indexreihen (seit 1.6.7; Erwartung mit dem Stand vor dem
+# Grenzfälle der Kalenderhilfen, der Datenaufbereitung und der Indexreihen (seit 1.7.0; Erwartung mit dem Stand vor dem
 # Umzug der Rechnungen in den gemeinsamen Kern erzeugt). Eigene Daten, die Fälle davor bleiben unverändert.
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(from simlev import data_prep as DP, bonds as BO)",
+            py = r"(from simlev import _idx_bonds as BO; from namensraum import namensraum; DP = namensraum('_kon_data_prep', '_pz_kon', '_idx_data_prep', '_sim_data_prep', '_por_data_prep'))",
             jl = r"(const DP = SL.DataPrep; const BO = SL.Bonds)")
 K1 <- list(
   xam = as.Date(c("2024-01-31", "2024-02-29", "2023-03-28", "2000-12-30", NA, "2020-08-31", "2019-04-30")),
@@ -1572,7 +1572,7 @@ TB("series_align_ueberlappung", "series_align: Kalender intersect ohne gemeinsam
 ref_done()
 
 VOR <- list(r = r"()",
-            py = r"(from simlev import backcast as BC)",
+            py = r"(from namensraum import namensraum; BC = namensraum('_kon_backcast', '_pz_kon', '_idx_backcast'))",
             jl = r"(const BC = SL.Backcast)")
 ref_init("backcast", gruppe = "gleichlauf")
 SZ("fuellen_und_stufen_raender", ".fill_na je Verfahren mit führender und abschließender Lücke, einem Wert, nur NA, NaN neben NA (keep_leading beides); .step_series mit Datum vor dem ersten from, NA-Datum, doppeltem from", vor = VOR, teile = list(
@@ -1596,7 +1596,7 @@ TB(".fill_na_ein_wert", ".fill_na linear mit nur einem Wert (Meldung der Interpo
 ref_done()
 
 VOR <- list(r = r"()",
-            py = r"(from simlev import backcast as BC)",
+            py = r"(from namensraum import namensraum; BC = namensraum('_kon_backcast', '_pz_kon', '_idx_backcast'))",
             jl = r"(const BC = SL.Backcast)")
 sb7 <- make_bc_data(n = 700, seed = 7)
 K16 <- list(sb7 = sb7, eb = c(0.01, -0.03, NA, 0.02, Inf, -0.005, 0.03, -0.03))
@@ -1621,7 +1621,7 @@ SZ("anpassung_raender", "backcast_fit im Gitter mit objective return und hybrid,
   inp = K16)
 ref_done()
 VOR <- list(r = r"()",
-            py = r"(from simlev import data_prep as DP, bonds as BO)",
+            py = r"(from simlev import _idx_bonds as BO; from namensraum import namensraum; DP = namensraum('_kon_data_prep', '_idx_data_prep', '_sim_data_prep', '_por_data_prep'))",
             jl = r"(const DP = SL.DataPrep; const BO = SL.Bonds)")
 set.seed(179); nk17 <- 120
 dk17 <- data.frame(date = seq.Date(as.Date("2021-01-01"), by = "day", length.out = nk17))
@@ -1640,11 +1640,11 @@ result = [DP.series_check(dk17), DP.series_check(dd), DP.series_check(dk17; colu
   inp = list(dk17 = dk17, fl17 = fl17))
 ref_done()
 
-# Meldungen und Ränder der Indexreihen an den Stellen, die seit 1.6.7 der gemeinsame Kern rechnet (Rendite je
+# Meldungen und Ränder der Indexreihen an den Stellen, die seit 1.7.0 der gemeinsame Kern rechnet (Rendite je
 # Kuponperiode bis -100 %, Reihenfolge der Kursprüfung vor Zins- und Datumsprüfung, Hebel 0 und negativ mit führender
 # Lücke); Erwartung mit dem Stand vor dem Umzug der Rechnungen erzeugt. Eigene Daten, die Fälle davor bleiben unverändert.
 VOR <- list(r = r"()",
-            py = r"(from simlev import data_prep as DP, bonds as BO, sensitivity as SE
+            py = r"(from simlev import _idx_bonds as BO, _kon_sensitivity as SE; from namensraum import namensraum; DP = namensraum('_kon_data_prep', '_idx_data_prep', '_sim_data_prep', '_por_data_prep')
 NA = simlev._r.fmt.NA_REAL)",
             jl = r"(const DP = SL.DataPrep; const BO = SL.Bonds; const SE = SL.Sensitivity)")
 di18 <- data.frame(date = as.Date("2020-01-01") + c(0, 1, 4, 5, 6, 7), y = c(2, NA, -100, 1, 2, 3),
@@ -1694,12 +1694,12 @@ result = SL.RList("b" => b.values, "duration" => SL.attrs(b)["duration"], "conve
   inp = list(di18 = di18))
 ref_done()
 
-# Typen und Ränder der Datenaufbereitung an den Stellen, die seit 1.6.7 der gemeinsame Kern rechnet (ganzzahlige Spalten
+# Typen und Ränder der Datenaufbereitung an den Stellen, die seit 1.7.0 der gemeinsame Kern rechnet (ganzzahlige Spalten
 # in series_align und series_align_macro, Kalender union/intersect mit start/end in Lücken, Umrechnen mit NA und NaN in
 # Kurs und Index zugleich); Erwartung mit dem Stand vor dem Umzug der Rechnungen erzeugt. Eigene Daten, die Fälle davor
 # bleiben unverändert.
 VOR <- list(r = r"()",
-            py = r"(from simlev import data_prep as DP
+            py = r"(from namensraum import namensraum; DP = namensraum('_kon_data_prep', '_idx_data_prep', '_sim_data_prep', '_por_data_prep')
 NA = simlev._r.fmt.NA_REAL)",
             jl = r"(const DP = SL.DataPrep)")
 ia19 <- data.frame(date = as.Date("2020-01-01") + c(0, 2, 3, 6), a = c(1L, 2L, 3L, 4L))
@@ -1743,14 +1743,14 @@ for k in ['union', 'intersect']:
 ref_done()
 
 
-# Rückrechnung an den Stellen, die seit 1.6.7 der gemeinsame Kern rechnet: Zielfunktion und Fehler direkt (drei Ziele,
+# Rückrechnung an den Stellen, die seit 1.7.0 der gemeinsame Kern rechnet: Zielfunktion und Fehler direkt (drei Ziele,
 # fünf Verluste, nicht endliche und zu kleine Modellrenditen, horizon über der Zahl der Beobachtungen), Vorbereitung mit
 # geometrischer TER, lag und rate_lag, Kennzahltabelle des Gitters, Diagnosen, backcast_fit mit Validierung ohne
 # Regression der Trainingshälfte, lag = "auto" bei negativem Hebel und Gitterrand, Verkettung mit spät beginnendem Index,
 # früh endenden Kursen, Lücke nach der Verkettung und rebase ohne Verkettung. Erwartung mit dem Stand vor dem Umzug der
 # Rechnungen erzeugt. Eigene Daten, die Fälle davor bleiben unverändert.
 VOR <- list(r = r"()",
-            py = r"(from simlev import backcast as BC
+            py = r"(from namensraum import namensraum; BC = namensraum('_kon_backcast', '_pz_kon', '_idx_backcast')
 NA = simlev._r.fmt.NA_REAL)",
             jl = r"(const BC = SL.Backcast)")
 set.seed(211)
@@ -1844,11 +1844,11 @@ result = [BC.backcast(; a..., fill = "model"), BC.backcast(; a..., fill = "linea
   inp = K21)
 ref_done()
 
-# seit 1.6.7: series_check an den Stellen, die seit 1.6.7 der gemeinsame Kern rechnet: unendliche Werte (mitten, am Ende),
+# seit 1.7.0: series_check an den Stellen, die seit 1.7.0 der gemeinsame Kern rechnet: unendliche Werte (mitten, am Ende),
 # Obergrenzen (mehr als 20 NA-Daten, Werte <= 0 und stehende Folgen), stehend mit ±0 und ±Inf, Wochendaten mit Lücken,
 # revert = 0, Tabelle ohne Zeilen, filled ohne Eintrag der Spalte (Erwartung mit dem Stand vor dem Umzug der Rechnung in
 # den gemeinsamen Kern erzeugt)
-VOR <- list(r = r"()", py = r"(from simlev import data_prep as DP)", jl = r"(const DP = SL.DataPrep)")
+VOR <- list(r = r"()", py = r"(from namensraum import namensraum; DP = namensraum('_kon_data_prep', '_idx_data_prep', '_sim_data_prep', '_por_data_prep'))", jl = r"(const DP = SL.DataPrep)")
 set.seed(1572); nkk <- 200
 dkk <- data.frame(date = seq.Date(as.Date("2021-03-01"), by = "day", length.out = nkk))
 dkk$a <- round(100 * cumprod(1 + rnorm(nkk, 0, 0.02)), 2); dkk$a[50] <- Inf; dkk$a[120] <- dkk$a[120] * 1.4

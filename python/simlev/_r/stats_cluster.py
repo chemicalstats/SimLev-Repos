@@ -6,7 +6,7 @@
 # Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 # Änderungen:         Übertragung nach Python bzw. Julia (Julia nach der Python-Fassung) im von
 #                     SimLev genutzten Umfang; seit 1.6.0 rechnen Abstände und Clusterbaum im Kern
-#                     core/slc_rbase_clust.cpp (sl_r_dist, sl_r_hclust), hier bleiben Argumente und Rückgabe.
+#                     core/slc_gnu_rbase_clust.cpp (sl_r_dist, sl_r_hclust), hier bleiben Argumente und Rückgabe.
 """Distanzen und hierarchische Clusteranalyse (``dist``, ``as.dist``, ``hclust``), nachgebildet aus R 4.3.3
 ``stats/R/dist.R``, ``hclust.R`` und ``stats/src/distance.c``, ``hclust.f``.
 """
@@ -20,7 +20,7 @@ import pandas as pd
 from .linalg import RError, _as_matrix
 from .rlist import RList
 from .stats_sort import _warn
-from .. import _ext   # C-Kern core/slc_rbase_clust.cpp (seit 1.6.0)
+from .. import _ext   # C-Kern core/slc_gnu_rbase_clust.cpp (seit 1.6.0)
 
 __all__ = [
     "RDist", "RHclust", "dist_as_matrix", "hclust", "dist", "as_dist",
@@ -175,6 +175,6 @@ def hclust(d, method="complete", members=None):
     return res
 
 
-from .base import quiet_fp  # noqa: E402
+from .._ipr_pruefen import quiet_fp  # noqa: E402
 
 quiet_fp(globals(), __all__)

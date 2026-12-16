@@ -1,5 +1,5 @@
-# tests/werkzeuge/gleichlauf/opt_fuzz.R – Fuzz der Portfoliogewichte und der Effizienzgrenze (seit 1.6.7 im gemeinsamen
-# Kern: opt_weights und frontier in core/research_core_impl.h mit den inneren Zeigerfassungen der quadratischen und
+# tests/werkzeuge/gleichlauf/opt_fuzz.R – Fuzz der Portfoliogewichte und der Effizienzgrenze (seit 1.7.0 im gemeinsamen
+# Kern: opt_weights und frontier in core/slk_por_research.h mit den inneren Zeigerfassungen der quadratischen und
 # linearen Programme; research_vec ops 51 bis 53; bis 1.6.6 rechneten die Sprachen die Suche und die Grenze je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/opt_fuzz.R <n> <seed>
@@ -27,7 +27,7 @@ N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] els
 ref_bereich("opt_fuzz", alle = TRUE); ref_init("opt_fuzz")
 
 num <- function(v) sprintf("%.17g", v)
-PY <- "import numpy as np\nimport pandas as pd\nimport simlev\nfrom simlev import optimize as O\n"
+PY <- "import numpy as np\nimport pandas as pd\nimport simlev\nfrom simlev import _por_optimize as O\n"
 JL <- "O = SL.Optimize\n"
 COVS <- c("sample", "ledoit_wolf", "ewma", "denoise", "gerber", "gerber_a1")
 vr <- function(v) sprintf("c(%s)", paste(num(v), collapse = ", "))

@@ -7,7 +7,7 @@
 # Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 # Änderungen:         Übertragung nach Python bzw. Julia (Julia nach der Python-Fassung) im von
 #                     SimLev genutzten Umfang: Ordnung, Rang, partielle Sortierung und Quantile
-#                     rechnet der C-Kern core/slc_rbase_sort.cpp.
+#                     rechnet der C-Kern core/slc_gnu_rbase_sort.cpp.
 """Gemeinsame Hilfen, Sortieren, Ränge, Einteilen und Lagemaße (``order``, ``sort``, ``rank``, ``cut``,
 ``quantile``, ``median``), nachgebildet aus R 4.3.3 (``src/main/sort.c``, ``qsort-body.c``, ``seq.c``;
 ``base/R/sort.R``, ``cut.R``; ``stats/R/quantile.R``, ``median.R``).
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 import warnings
-from .. import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
+from .. import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 
 import datetime as _dt
 
@@ -26,11 +26,11 @@ import pandas as pd
 from .linalg import RError
 from . import rnum as _rn
 from .rnum import NA_REAL
-from .. import _ext   # C-Kerne core/slc_rbase_sort.cpp
+from .. import _ext   # C-Kerne core/slc_gnu_rbase_sort.cpp
 from ._collate import collate_key
 
 __all__ = [
-    "quantile", "median", "rank", "order", "sort", "cut", "seq_len_out", "seq_colon", "seq_out", "seq_by",
+    "quantile", "median", "rank", "order", "sort", "cut", "seq_len_out", "seq_out", "seq_by",
 ]
 
 
@@ -120,7 +120,7 @@ def seq_len_out(frm, to, length_out):
     return out
 
 
-# Texte der Rückgabecodes von sl_r_seq_* und sl_r_cut_n (seit 1.6.7; Texte von R)
+# Texte der Rückgabecodes von sl_r_seq_* und sl_r_cut_n (seit 1.7.0; Texte von R)
 _SEQ_TEXT = {1: "NA/NaN argument", 2: "result would be too long a vector", 3: "invalid '(to - from)/by'",
              4: "wrong sign in 'by' argument", 5: "'by' argument is much too small"}
 _CUT_TEXT = {1: "missing value where TRUE/FALSE needed", 2: "'from' must be a finite number",
@@ -138,20 +138,9 @@ def _seq_ends(frm, to):
     return frm, to
 
 
-def seq_colon(frm, to):
-    """``from:to`` für Doubles (``seq(from, to)``; seit 1.6.7 C-Kern ``sl_r_seq_colon``)."""
-    frm = float(frm)
-    to = float(to)
-    st, n = _ext.slc_r_seq_colon(frm, to)
-    if st:
-        raise RError(_SEQ_TEXT[st])
-    out = np.empty(n)
-    _ext.slc_r_seq_colon(frm, to, out)
-    return out
-
 
 def seq_out(frm, to, length_out):
-    """``seq.default(from, to, length.out = n)`` (seit 1.6.7 C-Kern ``sl_r_seq_out``; gleiche Enden ergeben n-mal
+    """``seq.default(from, to, length.out = n)`` (seit 1.7.0 C-Kern ``sl_r_seq_out``; gleiche Enden ergeben n-mal
     ``from``, bei überlaufender Differenz Viertelung wie R, anders als ``seq.int``)."""
     frm, to = _seq_ends(frm, to)
     lo = math.ceil(float(length_out)) if math.isfinite(float(length_out)) else float(length_out)
@@ -163,7 +152,7 @@ def seq_out(frm, to, length_out):
 
 
 def seq_by(frm, to, by):
-    """``seq.default(from, to, by = by)`` für Doubles (seit 1.6.7 C-Kern ``sl_r_seq_by``)."""
+    """``seq.default(from, to, by = by)`` für Doubles (seit 1.7.0 C-Kern ``sl_r_seq_by``)."""
     frm, to = _seq_ends(frm, to)
     by = float(by)
     st, n = _ext.slc_r_seq_by(frm, to, by)
@@ -420,7 +409,7 @@ def _bincode(x, breaks, right=True, include_lowest=False):
 
 def combn(n, k):
     """``utils::combn(n, k)`` als Matrix C x k (int32, 1-basiert, eine Kombination je Zeile) über den C-Kern
-    ``sl_r_combn`` (seit 1.6.7). Wie R wird die Anzahl als Ganzzahl gebildet: jenseits von ``.Machine$integer.max``
+    ``sl_r_combn`` (seit 1.7.0). Wie R wird die Anzahl als Ganzzahl gebildet: jenseits von ``.Machine$integer.max``
     Warnung und Fehler, ohne die Kombinationen aufzubauen."""
     n, k = int(n), int(k)
     c = _ext.slc_r_combn(n, k)
@@ -445,7 +434,7 @@ def cut(x, breaks, labels=None, include_lowest=False, right=True, dig_lab=3, ord
         if not b0 + 1 < 2147483648.0:   # seit 1.6.5 wie R: as.integer(breaks + 1) ist NA, seq.int bricht ab
             _warn("NAs introduced by coercion to integer range")
             raise RError("'length.out' must be a finite number")
-        # Spannweite, Grenzen und doppelte Grenzen seit 1.6.7 im C-Kern sl_r_cut_n (Warnungen und Texte wie R)
+        # Spannweite, Grenzen und doppelte Grenzen seit 1.7.0 im C-Kern sl_r_cut_n (Warnungen und Texte wie R)
         br = np.empty(int(b0 + 1))
         st, leer = _ext.slc_r_cut_n(np.ascontiguousarray(xv, dtype=np.float64), bool(right), bool(include_lowest), br)
         if leer:   # range(x, na.rm = TRUE) ohne Werte
@@ -709,6 +698,6 @@ def median(x, na_rm=False):
     return r
 
 
-from .base import quiet_fp  # noqa: E402
+from .._ipr_pruefen import quiet_fp  # noqa: E402
 
 quiet_fp(globals(), __all__)

@@ -1,7 +1,7 @@
 # tests/werkzeuge/gleichlauf/tariff_ref.R – R-Fassung des Tarifwegs von SimLev 1.6.6 als Orakel für tariff_fuzz.R
-# (seit 1.6.7 rechnen .tariff_x, .tariff_income_tax, .tariff_soli und .tariff_marginal im Paket über den Tarifkern
-# core/tariff_core_impl.h; .tariff_base, .tariff_full, .tariff_diff und .tariff_close nutzte nur dieser Vergleich).
-# Wortgleich aus r/R/tax_tariff.R und r/R/sim_base.R von 1.6.6; die Funktionen stehen in der Umgebung TARIFF_REF.
+# (seit 1.7.0 rechnen .tariff_x, .tariff_income_tax, .tariff_soli und .tariff_marginal im Paket über den Tarifkern
+# core/slk_sim_tariff.h; .tariff_base, .tariff_full, .tariff_diff und .tariff_close nutzte nur dieser Vergleich).
+# Wortgleich aus r/R/sim_tax_tariff.R und r/R/sim_base.R von 1.6.6; die Funktionen stehen in der Umgebung TARIFF_REF.
 TARIFF_REF <- local({
 `%||%` <- function(a, b) if (is.null(a)) b else a
 

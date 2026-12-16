@@ -10,11 +10,11 @@ ref_bereich("breite_forschung", alle = TRUE)
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul param_search
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für param_search.R (param_space, param_range, param_search,
+# Referenzfälle für ueb_param_search.R (param_space, param_range, param_search,
 # param_plateau, print/summary, .ps_*-Helfer, .run_spec, .as_spec).
 ref_init("param_search")
-P <- paste0("import simlev.param_search as PS\nimport simlev.overfitting as OF\nimport simlev.signals as SG\n",
-            "from simlev.config import create_strategy, asset_config\n")
+P <- paste0("from namensraum import namensraum\nPS = namensraum('_ueb_param_search', '_sim_param_search')\nimport simlev._ueb_overfitting as OF\nimport simlev._ind_signals as SG\n",
+            "from simlev._sim_config import create_strategy, asset_config\n")
 py <- function(code) paste0(P, code)
 J <- "const PS = SL.ParamSearch\n"
 jl <- function(code) paste0(J, code)
@@ -53,11 +53,11 @@ SP3 <- "sp <- param_space(w = param_range(0, 1), n = param_range(10, 1000, log =
 SP3P <- "sp = PS.param_space(w=PS.param_range(0, 1), n=PS.param_range(10, 1000, log=True, integer=True), k=[1.0, 2.0, 3.0])\n"
 SP3J <- 'sp = PS.param_space(w = PS.param_range(0, 1), n = PS.param_range(10, 1000; log = true, integer = true), k = [1.0, 2.0, 3.0])\n'
 ref_case("design_lhs", paste0(SP3, "; simlev_seed(3); list(SimLev:::.ps_design(sp, 'lhs', 20, NULL), SimLev:::.sl_runif(1))"),
-         py(paste0(SP3P, "simlev.simlev_seed(3); result = [PS._ps_design(sp, 'lhs', 20, None), simlev._lib.runif(1)]")), jl = jl(paste0(SP3J, 'SL.simlev_seed(3); result = [PS._ps_design(sp, "lhs", 20, nothing), SL.SLib.runif(1)]')))
+         py(paste0(SP3P, "simlev.simlev_seed(3); result = [PS._ps_design(sp, 'lhs', 20, None), simlev._pz_gzu.runif(1)]")), jl = jl(paste0(SP3J, 'SL.simlev_seed(3); result = [PS._ps_design(sp, "lhs", 20, nothing), SL.SLib.runif(1)]')))
 ref_case("design_rand", paste0(SP3, "; simlev_seed(4); list(SimLev:::.ps_design(sp, 'random', 15, function(p) p$w < 0.5), SimLev:::.sl_runif(1))"),
-         py(paste0(SP3P, "simlev.simlev_seed(4); result = [PS._ps_design(sp, 'random', 15, lambda p: p['w'] < 0.5), simlev._lib.runif(1)]")), jl = jl(paste0(SP3J, 'SL.simlev_seed(4); result = [PS._ps_design(sp, "random", 15, p -> p["w"] < 0.5), SL.SLib.runif(1)]')))
+         py(paste0(SP3P, "simlev.simlev_seed(4); result = [PS._ps_design(sp, 'random', 15, lambda p: p['w'] < 0.5), simlev._pz_gzu.runif(1)]")), jl = jl(paste0(SP3J, 'SL.simlev_seed(4); result = [PS._ps_design(sp, "random", 15, p -> p["w"] < 0.5), SL.SLib.runif(1)]')))
 ref_case("design_disc", "simlev_seed(5); sp <- param_space(a = c(1, 2), b = c('u', 'v', 'w')); list(SimLev:::.ps_design(sp, 'random', 10, NULL), SimLev:::.sl_runif(1))",
-         py("simlev.simlev_seed(5); sp = PS.param_space(a=[1.0, 2.0], b=['u', 'v', 'w']); result = [PS._ps_design(sp, 'random', 10, None), simlev._lib.runif(1)]"), jl = jl('SL.simlev_seed(5); sp = PS.param_space(a = [1.0, 2.0], b = ["u", "v", "w"]); result = [PS._ps_design(sp, "random", 10, nothing), SL.SLib.runif(1)]'))
+         py("simlev.simlev_seed(5); sp = PS.param_space(a=[1.0, 2.0], b=['u', 'v', 'w']); result = [PS._ps_design(sp, 'random', 10, None), simlev._pz_gzu.runif(1)]"), jl = jl('SL.simlev_seed(5); sp = PS.param_space(a = [1.0, 2.0], b = ["u", "v", "w"]); result = [PS._ps_design(sp, "random", 10, nothing), SL.SLib.runif(1)]'))
 ref_case("design_lhs1", "simlev_seed(6); sp <- param_space(a = param_range(0, 1)); list(SimLev:::.ps_design(sp, 'lhs', 1, NULL), SimLev:::.ps_design(sp, 'lhs', 3, NULL))",
          py("simlev.simlev_seed(6); sp = PS.param_space(a=PS.param_range(0, 1)); result = [PS._ps_design(sp, 'lhs', 1, None), PS._ps_design(sp, 'lhs', 3, None)]"), jl = jl('SL.simlev_seed(6); sp = PS.param_space(a = PS.param_range(0, 1)); result = [PS._ps_design(sp, "lhs", 1, nothing), PS._ps_design(sp, "lhs", 3, nothing)]'))
 ref_case("as_spec", "st <- create_strategy(A = asset_config('etf', 'bnh', spread = 0.1)); list(SimLev:::.as_spec(st), SimLev:::.as_spec(list(strategy = st, args = list(a = 1))), SimLev:::.as_spec(list(a = 1)))",
@@ -133,10 +133,10 @@ ps_case("ps_err_obj", "param_search(d, b, param_space(n = 10, band = 0), objecti
 ps_case("ps_err_none", "param_search(d, space = param_space(n = 10))", "result = PS.param_search(d, space=PS.param_space(n=10.0))",
         'result = PS.param_search(d; space = PS.param_space(n = 10.0))')
 ps_case("ps_random", "simlev_seed(9); x <- z(param_search(d, b, param_space(n = param_range(5, 60, integer = TRUE), band = param_range(0, 3)), method = 'random', n = 5, seed = 2, burn_in = 60)); list(x, SimLev:::.sl_runif(1), param_plateau(x), param_plateau(x, k = 2))",
-        "simlev.simlev_seed(9); x = z(PS.param_search(d, b, PS.param_space(n=PS.param_range(5, 60, integer=True), band=PS.param_range(0, 3)), method='random', n=5, seed=2, burn_in=60)); result = [x, simlev._lib.runif(1), PS.param_plateau(x), PS.param_plateau(x, k=2)]",
+        "simlev.simlev_seed(9); x = z(PS.param_search(d, b, PS.param_space(n=PS.param_range(5, 60, integer=True), band=PS.param_range(0, 3)), method='random', n=5, seed=2, burn_in=60)); result = [x, simlev._pz_gzu.runif(1), PS.param_plateau(x), PS.param_plateau(x, k=2)]",
         'SL.simlev_seed(9); x = z(PS.param_search(d, b, PS.param_space(n = PS.param_range(5, 60; integer = true), band = PS.param_range(0, 3)); method = "random", n = 5, seed = 2, burn_in = 60)); result = [x, SL.SLib.runif(1), PS.param_plateau(x), PS.param_plateau(x; k = 2)]')
 ps_case("ps_lhs", "simlev_seed(9); x <- z(param_search(d, b, param_space(n = param_range(5, 60, integer = TRUE, log = TRUE), band = c(0, 1)), method = 'lhs', n = 4, burn_in = 60)); list(x, SimLev:::.sl_runif(1), dropE(summary(x)))",
-        "simlev.simlev_seed(9); x = z(PS.param_search(d, b, PS.param_space(n=PS.param_range(5, 60, integer=True, log=True), band=[0.0, 1.0]), method='lhs', n=4, burn_in=60)); result = [x, simlev._lib.runif(1), dropE(PS.summary(x))]",
+        "simlev.simlev_seed(9); x = z(PS.param_search(d, b, PS.param_space(n=PS.param_range(5, 60, integer=True, log=True), band=[0.0, 1.0]), method='lhs', n=4, burn_in=60)); result = [x, simlev._pz_gzu.runif(1), dropE(PS.summary(x))]",
         'SL.simlev_seed(9); x = z(PS.param_search(d, b, PS.param_space(n = PS.param_range(5, 60; integer = true, log = true), band = [0.0, 1.0]); method = "lhs", n = 4, burn_in = 60)); result = [x, SL.SLib.runif(1), dropE(r_summary(x))]')
 ps_case("ps_noret", "z(param_search(d, b, param_space(n = c(10, 20), band = 0), keep_returns = 'none', burn_in = 30))",
         "result = z(PS.param_search(d, b, PS.param_space(n=[10.0, 20.0], band=0.0), keep_returns='none', burn_in=30))",
@@ -166,7 +166,7 @@ ps_case("ps_minimize", "x <- z(param_search(d, b, param_space(n = c(10, 20, 40),
         'x = z(PS.param_search(d, b, PS.param_space(n = [10.0, 20.0, 40.0], band = [0.0, 2.0]); objective = "max_drawdown", maximize = false, burn_in = 50)); result = [x, PS.param_plateau(x)]')
 ps_case("ps_spec", "bs <- function(p) list(strategy = create_strategy(L = asset_config('etf', 'bnh', spread = 0.1)), data = function(df) { df$L2 <- series_leverage(df, 'A', p$lev); df }, map = c(L = 'L2'), args = list(start_value = p$sv))
   z(param_search(d, bs, param_space(lev = c(1, 2), sv = c(1000, 5000)), sim_args = list(start_value = 1)))",
-        "import simlev.sensitivity as SE\ndef bs(p):\n    def dat(df):\n        df = df.copy(); df['L2'] = SE.series_leverage(df, 'A', leverage=p['lev']); return df\n    return {'strategy': create_strategy(L=asset_config(asset_class='etf', trading='bnh', spread=0.1)), 'data': dat, 'map': {'L': 'L2'}, 'args': {'start_value': p['sv']}}\nresult = z(PS.param_search(d, bs, PS.param_space(lev=[1.0, 2.0], sv=[1000.0, 5000.0]), sim_args={'start_value': 1}))",
+        "from namensraum import namensraum\nSE = namensraum('_kon_sensitivity', '_stu_sensitivity', '_pla_sensitivity')\ndef bs(p):\n    def dat(df):\n        df = df.copy(); df['L2'] = SE.series_leverage(df, 'A', leverage=p['lev']); return df\n    return {'strategy': create_strategy(L=asset_config(asset_class='etf', trading='bnh', spread=0.1)), 'data': dat, 'map': {'L': 'L2'}, 'args': {'start_value': p['sv']}}\nresult = z(PS.param_search(d, bs, PS.param_space(lev=[1.0, 2.0], sv=[1000.0, 5000.0]), sim_args={'start_value': 1}))",
         'bs(p) = RList("strategy" => create_strategy("L" => asset_config("etf", "bnh", spread = 0.1)), "data" => df -> (df["L2"] = SL.Sensitivity.series_leverage(df, "A"; leverage = p["lev"]); df), "map" => named("L" => "L2"), "args" => RList("start_value" => p["sv"]))
 result = z(PS.param_search(d, bs, PS.param_space(lev = [1.0, 2.0], sv = [1000.0, 5000.0]); sim_args = RList("start_value" => 1)))')
 ps_case("ps_plainstrat", "z(param_search(d, function(p) create_strategy(A = asset_config('etf', 'bnh', p$w, spread = 0.1), B = asset_config('etf', 'bnh', 1 - p$w, spread = 0.1)), param_space(w = c(0.3, 0.7))))",
@@ -224,7 +224,7 @@ ps_case("ps_cores2", "z(param_search(d, b, param_space(n = c(10, 20, 40), band =
         "result = z(PS.param_search(d, b, PS.param_space(n=[10.0, 20.0, 40.0], band=[0.0, 2.0]), burn_in=50, cores=2))",
         'result = z(PS.param_search(d, b, PS.param_space(n = [10.0, 20.0, 40.0], band = [0.0, 2.0]); burn_in = 50, cores = 2))')
 ps_case("ps_cores2_random", "simlev_seed(3); x <- z(param_search(d, b, param_space(n = param_range(5, 60, integer = TRUE), band = param_range(0, 2)), method = 'random', n = 5, seed = 11, burn_in = 60, cores = 2)); list(x, SimLev:::.sl_runif(1))",
-        "simlev.simlev_seed(3); x = z(PS.param_search(d, b, PS.param_space(n=PS.param_range(5, 60, integer=True), band=PS.param_range(0, 2)), method='random', n=5, seed=11, burn_in=60, cores=2)); result = [x, simlev._lib.runif(1)]",
+        "simlev.simlev_seed(3); x = z(PS.param_search(d, b, PS.param_space(n=PS.param_range(5, 60, integer=True), band=PS.param_range(0, 2)), method='random', n=5, seed=11, burn_in=60, cores=2)); result = [x, simlev._pz_gzu.runif(1)]",
         'SL.simlev_seed(3); x = z(PS.param_search(d, b, PS.param_space(n = PS.param_range(5, 60; integer = true), band = PS.param_range(0, 2)); method = "random", n = 5, seed = 11, burn_in = 60, cores = 2)); result = [x, SL.SLib.runif(1)]')
 ps_case("ps_cores2_err", "z(param_search(d, function(p) if (p$n > 15) stop('kaputt') else b(p), param_space(n = c(10, 20, 30), band = 0), burn_in = 50, cores = 2))",
         "def bb(p):\n    if p['n'] > 15:\n        raise ValueError('kaputt')\n    return b(p)\nresult = z(PS.param_search(d, bb, PS.param_space(n=[10.0, 20.0, 30.0], band=0.0), burn_in=50, cores=2))",
@@ -236,10 +236,10 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul overfitting
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für overfitting.R (overfit_pbo, sharpe_probabilistic, sharpe_deflated,
+# Referenzfälle für ueb_overfitting.R (overfit_pbo, sharpe_probabilistic, sharpe_deflated,
 # overfit_walk_forward, param_bootstrap, sharpe_haircut, .of_*-Helfer).
 ref_init("overfitting")
-P <- "import simlev.overfitting as OF\nimport simlev.param_search as PS\n"
+P <- "import simlev._ueb_overfitting as OF\nfrom namensraum import namensraum\nPS = namensraum('_ueb_param_search', '_sim_param_search')\n"
 py <- function(code) paste0(P, code)
 J <- "const OF = SL.Overfitting\nconst PS = SL.ParamSearch\n"
 jl <- function(code) paste0(J, code)
@@ -358,7 +358,7 @@ I3 <- list(h = h, db = db)
 BR <- "cfg <- bootstrap_config(c(us = 'us'))
 st <- create_strategy(us = asset_config('etf', 'signal', signal_buy = 'buy', signal_sell = 'sell', spread = 0.1))
 ps <- param_search(db, function(p) list(strategy = st, signal = function(df) signal_sma(df$us, p$n)), param_space(n = c(10, 20, 40)), burn_in = 50)\n"
-BP <- "import simlev.signals as SG\nimport simlev.bootstrap as BS\nfrom simlev.config import create_strategy, asset_config\ncfg = BS.bootstrap_config({'us': 'us'})
+BP <- "import simlev._ind_signals as SG\nimport simlev._boo_bootstrap as BS\nfrom simlev._sim_config import create_strategy, asset_config\ncfg = BS.bootstrap_config({'us': 'us'})
 st = create_strategy(us=asset_config(asset_class='etf', trading='signal', signal_buy='buy', signal_sell='sell', spread=0.1))
 ps = PS.param_search(db, lambda p: {'strategy': st, 'signal': lambda df: SG.signal_sma(df['us'], n=p['n'])}, PS.param_space(n=[10.0, 20.0, 40.0]), burn_in=50)\n"
 BJ <- 'cfg = SL.Bootstrap.bootstrap_config(named("us" => "us"))
@@ -387,10 +387,10 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul sensitivity
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für sensitivity.R (sensitivity_grid, sensitivity_rebalancing,
+# Referenzfälle für stu_sensitivity.R (sensitivity_grid, sensitivity_rebalancing,
 # planning_lumpsum_vs_dca, series_leverage, sensitivity_leverage, print-Methoden).
 ref_init("sensitivity")
-P <- paste0("import simlev.sensitivity as SE\nfrom simlev.config import create_strategy, asset_config\n",
+P <- paste0("from namensraum import namensraum\nSE = namensraum('_kon_sensitivity', '_stu_sensitivity', '_pla_sensitivity')\nfrom simlev._sim_config import create_strategy, asset_config\n",
             "from simlev import dca_plan, rebalance_plan, tax_profile, income_rate\n",
             "st = create_strategy(A=asset_config(asset_class='etf', trading='bnh', share=0.6, spread=0.1), B=asset_config(asset_class='etf', trading='bnh', share=0.4, spread=0.1))\n",
             "st0 = create_strategy(A=asset_config(asset_class='etf', trading='bnh', share=0.6, spread=0), B=asset_config(asset_class='etf', trading='bnh', share=0.4, spread=0))\n",
@@ -567,10 +567,10 @@ case("lvs_nocagr", "x <- sensitivity_leverage(d, 'A', leverages = c(1, 2), metri
      'x = SE.sensitivity_leverage(d, "A"; leverages = [1, 2], metrics = r -> named("max_drawdown" => r.statistics.max_drawdown), strategy = create_strategy("LEV" => asset_config("etf", "bnh", partial_exemption = 30, spread = 0.1))); result = [x, attrs(x)["optimal"]]')
 # ── cores > 1: jede Einheit mit dem Zufallszustand des Aufrufers ─
 case("sg_cores2_rng", "simlev_seed(7); g <- sensitivity_grid(d, st, list(rebalance.unit = c('month', 'quarter', 'year')), sim_args = list(rebalance = rebalance_plan(span = 1)), metrics = function(r) c(cagr = r$cagr), cores = 2); list(g, SimLev:::.sl_runif(1))",
-     "simlev.simlev_seed(7); g = SE.sensitivity_grid(d, st, {'rebalance.unit': ['month', 'quarter', 'year']}, sim_args={'rebalance': rebalance_plan(span=1)}, metrics=lambda r: pd.Series({'cagr': r.cagr}), cores=2); result = [g, simlev._lib.runif(1)]",
+     "simlev.simlev_seed(7); g = SE.sensitivity_grid(d, st, {'rebalance.unit': ['month', 'quarter', 'year']}, sim_args={'rebalance': rebalance_plan(span=1)}, metrics=lambda r: pd.Series({'cagr': r.cagr}), cores=2); result = [g, simlev._pz_gzu.runif(1)]",
      'SL.simlev_seed(7); g = SE.sensitivity_grid(d, st, RList("rebalance.unit" => ["month", "quarter", "year"]); sim_args = RList("rebalance" => SL.rebalance_plan(; span = 1)), metrics = r -> named("cagr" => r.cagr), cores = 2); result = [g, SL.SLib.runif(1)]')
 case("sg_cores1_rng", "simlev_seed(7); g <- sensitivity_grid(d, st, list(rebalance.unit = c('month', 'quarter', 'year')), sim_args = list(rebalance = rebalance_plan(span = 1)), metrics = function(r) c(cagr = r$cagr), cores = 1); list(g, SimLev:::.sl_runif(1))",
-     "simlev.simlev_seed(7); g = SE.sensitivity_grid(d, st, {'rebalance.unit': ['month', 'quarter', 'year']}, sim_args={'rebalance': rebalance_plan(span=1)}, metrics=lambda r: pd.Series({'cagr': r.cagr}), cores=1); result = [g, simlev._lib.runif(1)]",
+     "simlev.simlev_seed(7); g = SE.sensitivity_grid(d, st, {'rebalance.unit': ['month', 'quarter', 'year']}, sim_args={'rebalance': rebalance_plan(span=1)}, metrics=lambda r: pd.Series({'cagr': r.cagr}), cores=1); result = [g, simlev._pz_gzu.runif(1)]",
      'SL.simlev_seed(7); g = SE.sensitivity_grid(d, st, RList("rebalance.unit" => ["month", "quarter", "year"]); sim_args = RList("rebalance" => SL.rebalance_plan(; span = 1)), metrics = r -> named("cagr" => r.cagr), cores = 1); result = [g, SL.SLib.runif(1)]')
 case("sg_cores3_keep", "g <- sensitivity_grid(d, st, list(rebalance.span = c(1, 3, 6, 12)), sim_args = list(rebalance = rebalance_plan()), keep_results = TRUE, cores = 3); r <- attr(g, 'results'); list(g, length(r), r[[4]]$cagr, r[[1]]$worth[100])",
      "g = SE.sensitivity_grid(d, st, {'rebalance.span': [1, 3, 6, 12]}, sim_args={'rebalance': rebalance_plan()}, keep_results=True, cores=3); r = g.attrs['results']; result = [g, len(r), r[3].cagr, r[0].worth[99]]",

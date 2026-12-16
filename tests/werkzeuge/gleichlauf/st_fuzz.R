@@ -1,5 +1,5 @@
-# tests/werkzeuge/gleichlauf/st_fuzz.R – Fuzz der Statistik-Helfer (seit 1.6.7 im gemeinsamen Kern: research_vec
-# ops 11–22 und 39 in core/research_core_impl.h, Formeln in core/slc_num.h; bis 1.6.6 rechneten die Sprachen sie je
+# tests/werkzeuge/gleichlauf/st_fuzz.R – Fuzz der Statistik-Helfer (seit 1.7.0 im gemeinsamen Kern: research_vec
+# ops 11–22 und 39 in core/slk_por_research.h, Formeln in core/slc_gnu_num.h; bis 1.6.6 rechneten die Sprachen sie je
 # für sich). Teil 1; sharpe_test folgt als Teil 2.
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/st_fuzz.R <n> <seed>
@@ -27,7 +27,7 @@ N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] els
 ref_bereich("st_fuzz", alle = TRUE); ref_init("st_fuzz")
 
 num <- function(v) sprintf("%.17g", v)
-PY <- "import numpy as np\nimport simlev\nimport simlev.overfitting as OF\nfrom simlev import analysis_tests as AT\nimport simlev.sensitivity as SE\nNA = simlev._r.fmt.NA_REAL\n"
+PY <- "import numpy as np\nimport simlev\nfrom namensraum import namensraum\nOF = namensraum('_ueb_overfitting', '_pz_ueb')\nfrom namensraum import namensraum\nAT = namensraum('_ind_analysis_tests', '_pz_ind', '_ueb_analysis_tests')\nimport simlev._ent_sensitivity as SE\nNA = simlev._r.fmt.NA_REAL\n"
 JL <- "OF = SL.Overfitting\nAT = SL.AnalysisTests\nSE = SL.Sensitivity\n"
 # Argumente: R "name = wert", Python "name=wert", Julia "name = wert" (Schlüsselwort); NULL entfällt
 arg_r <- function(a) paste0(vapply(names(a), function(k) sprintf(", %s = %s", k, a[[k]]$r), ""), collapse = "")

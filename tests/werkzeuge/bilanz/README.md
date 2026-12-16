@@ -7,14 +7,14 @@ Schritt wird sie neu eingefroren. Gerechnet wird mit dem Python-Paket des Repos,
 
 ```
 cd python && python3 setup.py build_ext --inplace --force && cd ..
-tests/werkzeuge/bilanz/bilanz.py einfrieren NAME            # Abbild nach /home/claude/bilanz_ref/NAME (SIMLEV_BILANZ_REF)
+tests/werkzeuge/bilanz/bilanz.py einfrieren NAME            # Abbild nach $SIMLEV_BILANZ_REF/NAME (Standard ~/bilanz_ref)
 tests/werkzeuge/bilanz/bilanz.py liste                      # Referenzen mit Modus, Quellen, Fällen, Größe
 tests/werkzeuge/bilanz/bilanz.py pruefen NAME --erwartung erwartung.tsv --out ORDNER   # Ende 1 bei VERSTOSS
 ```
 
 - `abbild.py` rechnet die Fallmenge (Modus `quick`): alle Katalogfälle `tests/{gleichlauf,fehler,ausgabe}/faelle`
   (Szenario bzw. Tabellenzeile = ein Fall) und die Eingaben der Zufallsfamilien aus `FUZZ_REF` (abgelegte Referenz
-  `/home/claude/gleichlauf_ref/166/quick`; Modus `voll`: `full`). Nicht enthalten sind die Familien, die der
+  `$SIMLEV_GLEICHLAUF_REF/166/quick`, Standard `~/gleichlauf_ref/166/quick`; Modus `voll`: `full`). Nicht enthalten sind die Familien, die der
   Gleichlauf-Lauf frisch mit R erzeugt (date, rbase, tariff, ind, cop, vine, Engine-Zufallsfälle, Breite).
 - Je Fall Blätter mit Pfad, Typ und Wert: Zahlen bitgenau (NA, NaN, −0, ±Inf), Text, Namen und Abmessungen, Druck,
   Konsolen- und Hinweisausgabe, Warnungen, Fehler; Texte ohne Repo-Pfad und Zeilennummern (auch Werkzeugfehler;

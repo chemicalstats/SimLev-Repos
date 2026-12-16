@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/copula_fuzz.R – Fuzz der t-Copula und von optimize (seit 1.6.0 im Kern: Profil-Likelihood
-# core/slc_tcop.cpp, Brent fmin core/slc_opt_fmin.cpp, qt/pt auf mehreren Threads core/slc_special.cpp).
+# core/slc_abh_tcop.cpp, Brent fmin core/slc_gop_opt_fmin.cpp, qt/pt auf mehreren Threads core/slc_gsp_special.cpp).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/copula_fuzz.R <n> <seed>
 #
@@ -94,7 +94,7 @@ for (kk in seq_len(N)) {
     lw <- coin(0.5)
     fuzz_case(sprintf("q%05d", kk),
       r = sprintf("list(SimLev:::.sl_qt(p, %s, lower.tail = %s), SimLev:::.sl_pt(q, %s, lower.tail = %s))", num(df), lw, num(df), !lw),
-      py = sprintf("L = simlev._lib\nresult = [L.qt(p, %s, lower_tail=%s), L.pt(q, %s, lower_tail=%s)]", pyn(df), if (lw) "True" else "False", pyn(df), if (lw) "False" else "True"),
+      py = sprintf("P = simlev._pz_gzu\nresult = [P.qt(p, %s, lower_tail=%s), P.pt(q, %s, lower_tail=%s)]", pyn(df), if (lw) "True" else "False", pyn(df), if (lw) "False" else "True"),
       jl = sprintf("result = [SL.SLib.qt(p, %s; lower_tail = %s), SL.SLib.pt(q, %s; lower_tail = %s)]", num(df), tolower(lw), num(df), tolower(!lw)),
       inputs = list(p = p, q = q))
   }

@@ -1,4 +1,4 @@
-# tests/werkzeuge/gleichlauf/idx_fuzz.R – Fuzz der Indexreihen (seit 1.6.7 im Kern, core/slc_idx.cpp: index_bond,
+# tests/werkzeuge/gleichlauf/idx_fuzz.R – Fuzz der Indexreihen (seit 1.7.0 im Kern, core/slc_idx_idx.cpp, core/slc_kon_idx.cpp: index_bond,
 # index_money_market, index_currency_hedged, index_total_return, series_leverage; bis 1.6.6 je Sprache eine Fassung).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/idx_fuzz.R <n> <seed>
@@ -23,7 +23,7 @@ args <- commandArgs(TRUE)
 N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] else 20261129)
 ref_bereich("idx_fuzz", alle = TRUE); ref_init("idx_fuzz")
 
-PY <- paste0("from simlev import bonds as BO, data_prep as DP, sensitivity as SE\n",
+PY <- paste0("from simlev import _idx_bonds as BO, _idx_data_prep as DP, _kon_sensitivity as SE\n",
              "vek = lambda x: np.atleast_1d(np.asarray(x, dtype=np.float64))\n")
 JL <- paste0("BO = SL.Bonds; DP = SL.DataPrep; SE = SL.Sensitivity\n",
              "vek(x) = x isa AbstractVector ? collect(Float64, x) : [Float64(x)]\n")

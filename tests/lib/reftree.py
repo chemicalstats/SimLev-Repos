@@ -100,7 +100,7 @@ TOLERANZ_DATEI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "toler
 _TOLERANZ = _lies_toleranz(TOLERANZ_DATEI)
 
 
-# Zusatzregeln (Fall-Muster, Pfad-Muster, Toleranz) für erwartete Abweichungen im Gleichlauf (seit 1.6.7; nur
+# Zusatzregeln (Fall-Muster, Pfad-Muster, Toleranz) für erwartete Abweichungen im Gleichlauf (seit 1.7.0; nur
 # tests/werkzeuge/gleichlauf/vergleich.py setzt sie, Liste tests/werkzeuge/gleichlauf/erwartet.tsv). Toleranz wie oben;
 # FEHLWERT: Texte gleich bis auf NaN/NA und Leerzeichen (ein fehlender Wert), Zahlen bitgleich; inf: Knoten ohne Vergleich.
 ZUSATZ = []
@@ -388,7 +388,7 @@ _BAD = object()
 def _num_bad(rr, pv, tol=None):
     """Stellen i mit ``not _num_eq(rr[i], pv[i])``, über ganze Felder (seit 1.6.3; bis 1.6.2 je Element).
 
-    ``tol`` (Toleranzstufe, seit 1.6.4): endliche Zahlen gleich bei ``|p - r| <= tol * max(1, |r|)`` (Kernvertrag Regel 7; seit 1.6.7, bis 1.6.6 ``tol * |r|``), fehlende Werte
+    ``tol`` (Toleranzstufe, seit 1.6.4): endliche Zahlen gleich bei ``|p - r| <= tol * max(1, |r|)`` (Kernvertrag Regel 7; seit 1.7.0, bis 1.6.6 ``tol * |r|``), fehlende Werte
     gleich (NA = NaN), +0 = -0, ±Inf nur gleich sich selbst."""
     r = np.asarray(rr, dtype=np.float64)
     if isinstance(pv, np.ndarray) and pv.dtype == np.float64:

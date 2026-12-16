@@ -1,0 +1,15 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Datumshelfer. Intern werden Daten wie in R als Tage seit 1970-01-01 geführt.
+# ─────────────────────────────────────────────────────────────────────────────
+
+"Konvertiert Date/DateTime/String/Integer in Tage seit 1970-01-01."
+to_days(d::Date) = Dates.value(d) - _EPOCH
+to_days(d::DateTime) = to_days(Date(d))
+to_days(d::Integer) = Int(d)
+to_days(d::AbstractFloat) = Int(trunc(d))
+function to_days(d::AbstractString)
+    s = strip(d)
+    length(s) >= 10 || throw(ArgumentError(chk_msg("m.to_days", d)))
+    return to_days(Date(s[1:10], dateformat"yyyy-mm-dd"))
+end
+to_days(d) = throw(ArgumentError(chk_msg("m.to_days_2", repr(d))))

@@ -1,0 +1,40 @@
+# b_ent.jl – Bindung ENT der Julia-Hülle: je gerufene C-Funktion ein ccall auf libslc (core/cabi_ent.cpp).
+# Teil des Moduls SLib, eingebunden am Ende von slib.jl. Die Hülle ruft SLib.<symbol>(…) bzw.
+# SimLev.SLib.<symbol>(…) mit den Argumenten wie zuvor ccall; Prüfung und Fehlerbehandlung (CAbi.check,
+# Kontext) bleiben beim Aufrufer.
+# Gegenstücke: r/src/b_ent.cpp (R), python/src/_ext_ent.cpp (Python).
+
+function simlev_c_wd_lots(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14)
+    ccall((:simlev_c_wd_lots, LIBSLC), Cint, (Ptr{Int32}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
+          Float64, Float64, Ptr{UInt8}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Int32}, Ref{Int64}), x1, x2, x3,
+          x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14)
+end
+
+function simlev_c_wd_metrics(x1, x2, x3, x4, x5, x6, x7, x8)
+    ccall((:simlev_c_wd_metrics, LIBSLC), Cint, (Ptr{Float64}, Int64, Int64, Int64, Ptr{Cint}, Float64, Float64,
+          Ptr{Ptr{Float64}}), x1, x2, x3, x4, x5, x6, x7, x8)
+end
+
+function simlev_c_wd_pwr(x1, x2, x3, x4, x5, x6, x7, x8)
+    ccall((:simlev_c_wd_pwr, LIBSLC), Cint, (Ptr{Float64}, Int64, Int64, Float64, Ptr{Cint}, Ptr{Float64}, Ptr{Int32},
+          Ptr{Int64}), x1, x2, x3, x4, x5, x6, x7, x8)
+end
+
+function simlev_c_wd_simulate(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20,
+                              x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, x31, x32, x33, x34, x35, x36)
+    ccall((:simlev_c_wd_simulate, LIBSLC), Cint, (Ptr{Ptr{Float64}}, Ptr{Int64}, Int64, Int64, Ptr{Float64}, Int64,
+          Cint, Float64, Ptr{Float64}, Int64, Cint, Float64, Float64, Float64, Cint, Float64, Float64, Float64, Cint,
+          Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Cint}, Int64, Float64, Cint, Ptr{Float64},
+          Int64, Ptr{Float64}, Int64, Ptr{Ptr{Float64}}, Ptr{Int64}, Ptr{Int64}), x1, x2, x3, x4, x5, x6, x7, x8, x9,
+          x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, x31,
+          x32, x33, x34, x35, x36)
+end
+
+function simlev_c_wd_tariff_compact(x1, x2, x3, x4, x5)
+    ccall((:simlev_c_wd_tariff_compact, LIBSLC), Cint, (Ptr{Float64}, Int64, Int64, Int64, Ptr{Float64}), x1, x2, x3,
+          x4, x5)
+end
+
+function simlev_c_wd_tariff_count(x1, x2)
+    ccall((:simlev_c_wd_tariff_count, LIBSLC), Int64, (Ptr{Float64}, Int64), x1, x2)
+end

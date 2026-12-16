@@ -1,7 +1,7 @@
 """Phase 6 von ``simulation()``: Auswertung und Ergebnisobjekt (nachgebildet aus ``r/R/sim_evaluate.R``; Julia:
 ``sim_evaluate.jl``).
 
-rechnet der C++-Kern ``core/evaluate_core_impl.h`` (``_ext.sim_evaluate``) Wertreihen, Renditen,
+rechnet der C++-Kern ``core/slk_sim_evaluate.h`` (``_ext.sim_evaluate``) Wertreihen, Renditen,
 XIRR, Drawdowns, Kennzahlen und die Ursachen nicht definierter Kennzahlen; Warnungen, Abbrüche und Ursachen kommen
 als Codes mit Werten, die Texte setzt dieses Modul wortgleich zu R. Hier bleiben ``risk_free`` (Spalte von ``data``),
 die Texte und das Ergebnisobjekt.
@@ -14,23 +14,14 @@ import numpy as np
 import pandas as pd
 
 from . import _ext
-from ._dates import fmt_date
+from ._sim_dates import fmt_date
 from ._meldungen import EVAL_DETAIL as _MV, EVAL_WARN as _MW
 from ._r.rexpr import as_numeric
 from ._r.rnum import NA_REAL as NA  # fehlender Wert (nan)
-from ._sim_base import (
-    _FEE,
-    _Frame,
-    _is_num,
-    _is_true,
-    _eng_rv,
-    _isna,
-    _sp,
-    _stop,
-    _warn,
-)
-from ._util import _n_tage
-from ._pruefen import chk_msg   # seit 1.6.6
+from ._sim_base import _FEE, _Frame, _is_true, _eng_rv, _isna, _sp, _stop, _warn
+from ._r.rformat import _is_num
+from ._sim_util import _n_tage
+from ._ipr_pruefen import chk_msg   # seit 1.6.6
 
 
 # Phase 6: Auswertung (sim_evaluate.R)
@@ -57,7 +48,7 @@ def _sim_risk_free(risk_free, fr: _Frame, n_days_sim: int) -> np.ndarray:
     return np.full(n_days_sim, float(risk_free))
 
 
-# Namen der Kennzahlen und Ursachen (enum Stat, Metric, Reason in core/evaluate_core_impl.h)
+# Namen der Kennzahlen und Ursachen (enum Stat, Metric, Reason in core/slk_sim_evaluate.h)
 _EVAL_STATS = ("mean", "sd", "cv", "risk_free", "skewness", "kurtosis", "lpm", "hpm", "sharpe", "sortino", "calmar",
                "omega", "gain_to_pain", "serenity", "martin_ratio", "max_drawdown", "average_drawdown", "ulcer_index",
                "longest_drawdown", "avg_recovery_time")
@@ -71,7 +62,7 @@ _EVAL_FIXED = {k: _MV[str(k)] for k in (6, 7, 9, 11, 13, 14, 15, 16)}
 
 
 def _eval_detail(d: int, v, why_text) -> str:
-    """Klartext einer Ursache (enum Detail in core/evaluate_core_impl.h); Texte aus ``_meldungen.EVAL_DETAIL``."""
+    """Klartext einer Ursache (enum Detail in core/slk_sim_evaluate.h); Texte aus ``_meldungen.EVAL_DETAIL``."""
     m = _MV
     if d == 0:
         return m["0"] % _n_tage(int(v[0]))
@@ -198,7 +189,7 @@ def _sim_eval_finish(out, nm, rf_err) -> dict:
 
 
 def _sim_result(sim: dict, trades: dict, fl: dict, cfg: dict, r: dict, rs: dict, um: dict):
-    from .result import SimLevResult
+    from ._sim_result import SimLevResult
     flag_date, flag_assets = fl["flag_date"], fl["flag_assets"]
     tax_mode, strategy = cfg["tax_mode"], cfg["strategy"]
     tariff_env = cfg["tariff_env"]
@@ -207,7 +198,7 @@ def _sim_result(sim: dict, trades: dict, fl: dict, cfg: dict, r: dict, rs: dict,
     def g0(k):
         v = totals.get(k)
         return 0.0 if v is None else v
-    # Zahlen des Steuerberichts im Kern (seit 1.6.7, research_vec op 64 Art 0): 100 * bonus je Asset (nur tax_mode =
+    # Zahlen des Steuerberichts im Kern (seit 1.7.0, research_vec op 64 Art 0): 100 * bonus je Asset (nur tax_mode =
     # "person"), Ersparnis des Pauschbetrags, im Folgejahr genutzter Pauschbetrag, Saldo der privaten Veräußerungen
     bon = [sim["assets"][nm]["bonus"] for nm in flag_assets] if tax_mode == "person" else []
     nb = len(bon)

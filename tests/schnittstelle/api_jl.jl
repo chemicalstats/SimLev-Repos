@@ -233,7 +233,7 @@ function match_arg_names(def)
             f = e.args[1]
             fname = f isa Symbol ? string(f) : (f isa Expr && f.head === :. ? string(f.args[end] isa QuoteNode ? f.args[end].value : f.args[end]) : "")
             if endswith(fname, "match_arg")
-                # erstes Positionsargument (seit 1.6.7 mit Schlüsselwörtern fn/arg: dann steht :parameters an Stelle 2)
+                # erstes Positionsargument (seit 1.7.0 mit Schlüsselwörtern fn/arg: dann steht :parameters an Stelle 2)
                 pos = [a for a in e.args[2:end] if !(a isa Expr && a.head === :parameters)]
                 isempty(pos) || for s in _syms(pos[1]); push!(found, string(s)); end
             end
@@ -298,6 +298,27 @@ end
 
 insimlev(mod::Module) = (mod === SimLev) || (mod !== parentmodule(mod) && insimlev(parentmodule(mod)))
 
+# Platz einer Julia-Datei in der Ladefolge (Spalte platz in core/dateien.tsv bzw. der Kopie in julia/deps/core); ohne
+# Platz hinten
+const _LADEPLATZ = Ref{Union{Nothing,Dict{String,Int}}}(nothing)
+function ladeplatz(file)
+    if _LADEPLATZ[] === nothing
+        d = Dict{String,Int}(); p = joinpath(ROOT, "core", "dateien.tsv")
+        isfile(p) || (p = joinpath(ROOT, "julia", "deps", "core", "dateien.tsv"))   # Kopie im Julia-Paket
+        isfile(p) || error("Ladefolge fehlt: weder core/dateien.tsv noch julia/deps/core/dateien.tsv")
+        if isfile(p)
+            z = split(read(p, String), '\n'); k = split(z[1], '\t')
+            id, ip = findfirst(==("datei"), k), findfirst(==("platz"), k)
+            for l in z[2:end]
+                f = split(l, '\t')
+                length(f) >= max(id, ip) && !isempty(f[ip]) && (d[String(f[id])] = parse(Int, f[ip]))
+            end
+        end
+        _LADEPLATZ[] = d
+    end
+    return get(_LADEPLATZ[], file, typemax(Int))
+end
+
 function describe_function(f, name)
     ms = [m for m in methods(f) if insimlev(m.module)]
     isempty(ms) && return nothing
@@ -308,7 +329,9 @@ function describe_function(f, name)
         (!haskey(groups, k) || m.nargs > groups[k].nargs) && (groups[k] = m)
     end
     descs = [describe(m; name = name) for m in values(groups)]
-    sort!(descs; by = d -> (-length(d.args), d.file, d.line))
+    # bei gleich vielen Argumenten die zuerst geladene Methode (Ladefolge aus core/dateien.tsv, seit 1.8.0;
+    # vorher nach Dateinamen)
+    sort!(descs; by = d -> (-length(d.args), ladeplatz(d.file), d.file, d.line))
     return descs
 end
 

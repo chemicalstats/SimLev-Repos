@@ -1,5 +1,5 @@
 # tests/gleichlauf/erzeugen/copula.R – Bereich copula (seit 1.6.6): bivariate Copula-Familien im Kern
-# (core/slc_cop.cpp) und copula_fit() mit Joe, Galambos, tawn1, tawn2, criterion und families = "all".
+# (core/slc_abh_cop.cpp) und copula_fit() mit Joe, Galambos, tawn1, tawn2, criterion und families = "all".
 #   Modul cop: je Fall ein Aufruf (Kennungen in erzeugen/auswahl.txt), Fehler und Hinweise als Meldungen.
 #   - Auswertungen je Familie und Parameterstufe (schwach, mittel, stark, Rand) mit allen Rotationen an festen Punkten
 #     (Inneres, Ränder 1e-10 und darüber hinaus, Diagonale, Ecken): Log-Dichte, h1, h2, Umkehrungen, Verteilung;
@@ -38,12 +38,16 @@ set.seed(9); n3 <- 120; I$d3 <- data.frame(date = as.Date("2020-01-03") + 7 * (0
 f3 <- rnorm(n3); for (k in c("a", "b", "c")) I$d3[[k]] <- round(100 * cumprod(1 + 0.01 * (0.6 * f3 + 0.8 * rt(n3, 4) / sqrt(2))), 4)
 
 # ── Code je Sprache ─────────────────────────────────────────────────────────
-PY <- "import io, contextlib\nimport numpy as np\nimport simlev\nfrom simlev import dependence as D\n"
+PY <- "import io, contextlib\nimport numpy as np\nimport simlev\nfrom namensraum import namensraum\nD = namensraum('_pz_abh', '_abh_dependence')\n"
 JL <- "D = SL.Dependence\n"
-fall <- function(id, r, py, jl, ein) {
-  rr <- sprintf("m <- character(0)\nr <- withCallingHandlers(%s, message = function(e) { m <<- c(m, sub('\\n$', '', conditionMessage(e))); invokeRestart('muffleMessage') })\nlist(r, m)", r)
-  rp <- sprintf("%sbuf = io.StringIO()\nwith contextlib.redirect_stderr(buf):\n    r = %s\nresult = [r, buf.getvalue().splitlines()]", PY, py)
-  rj <- sprintf("%sm = mktemp() do path, io\n    global r = redirect_stderr(io) do\n        %s\n    end\n    flush(io)\n    s = read(path, String)\n    isempty(s) ? String[] : String.(split(chomp(s), \"\\n\"))\nend\nresult = Any[r, m]", JL, jl)
+# exp = TRUE (seit 1.7.1): Hinweise "experimentell" vorher wie in einer neuen Sitzung (jeder Fall zeigt den Hinweis)
+fall <- function(id, r, py, jl, ein, exp = FALSE) {
+  rr <- sprintf("%sm <- character(0)\nr <- withCallingHandlers(%s, message = function(e) { m <<- c(m, sub('\\n$', '', conditionMessage(e))); invokeRestart('muffleMessage') })\nlist(r, m)",
+                if (exp) "SimLev:::.sl_experimentell_neu()\n" else "", r)
+  rp <- sprintf("%s%sbuf = io.StringIO()\nwith contextlib.redirect_stderr(buf):\n    r = %s\nresult = [r, buf.getvalue().splitlines()]", PY,
+                if (exp) "simlev._pz_ipr._experimentell_neu()\n" else "", py)
+  rj <- sprintf("%s%sm = mktemp() do path, io\n    global r = redirect_stderr(io) do\n        %s\n    end\n    flush(io)\n    s = read(path, String)\n    isempty(s) ? String[] : String.(split(chomp(s), \"\\n\"))\nend\nresult = Any[r, m]", JL,
+                if (exp) "SL._experimentell_neu()\n" else "", jl)
   ref_case(id, r = rr, py = rp, jl = rj, inputs = I[ein])
 }
 num <- function(v) sprintf("%.17g", v)
@@ -96,10 +100,10 @@ for (cr in c("aic", "bic"))
        c("pu", "pv"))
 
 # ── copula_fit ──────────────────────────────────────────────────────────────
-cf <- function(id, x, y, a_r = "", a_py = "", a_jl = "") {
+cf <- function(id, x, y, a_r = "", a_py = "", a_jl = "", exp = FALSE) {
   fall(id, sprintf("{ o <- copula_fit(%s, %s%s); list(o, attr(o, 'tau'), attr(o, 'n')) }", x, y, a_r),
        sprintf("(lambda o: [o, o.attrs['tau'], o.attrs['n']])(simlev.copula_fit(%s, %s%s))", x, y, a_py),
-       sprintf("(o -> Any[o, SL.attrs(o)[\"tau\"], SL.attrs(o)[\"n\"]])(SL.copula_fit(%s, %s%s))", x, y, a_jl), c(x, y))
+       sprintf("(o -> Any[o, SL.attrs(o)[\"tau\"], SL.attrs(o)[\"n\"]])(SL.copula_fit(%s, %s%s))", x, y, a_jl), c(x, y), exp = exp)
 }
 cf("fit_t500", "xt", "yt")
 cf("fit_t500_bic", "xt", "yt", ", criterion = 'bic'", ", criterion='bic'", "; criterion = \"bic\"")
@@ -112,8 +116,15 @@ cf("fit_tawn50", "x50", "y50")
 cf("fit_joe2500", "xg", "yg")
 cf("fit_galambos90", "xr", "yr")
 nm <- c("tawn1_90", "joe_270", "galambos", "tawn2", "gumbel_90", "joe", "t")
-cf("fit_namen", "xr", "yr", sprintf(", families = %s", q3(nm)$r), sprintf(", families=%s", q3(nm)$py), sprintf("; families = %s", q3(nm)$jl))
-cf("fit_namen_pos", "xt", "yt", ", c('tawn2_180', 'galambos_180')", ", families=['tawn2_180', 'galambos_180']", ", [\"tawn2_180\", \"galambos_180\"]")
+cf("fit_namen", "xr", "yr", sprintf(", families = %s", q3(nm)$r), sprintf(", families=%s", q3(nm)$py), sprintf("; families = %s", q3(nm)$jl),
+   exp = TRUE)
+cf("fit_namen_pos", "xt", "yt", ", c('tawn2_180', 'galambos_180')", ", families=['tawn2_180', 'galambos_180']", ", [\"tawn2_180\", \"galambos_180\"]",
+   exp = TRUE)
+# seit 1.7.1: Standard bic_aic (Unabhängigkeit nach BIC) gegen criterion = "aic", bic_aic mit eigener Liste
+cf("fit_schwach60_std", "xs", "ys")
+cf("fit_schwach60_aic", "xs", "ys", ", criterion = 'aic'", ", criterion='aic'", "; criterion = \"aic\"")
+cf("fit_namen_bicaic", "xr", "yr", sprintf(", families = %s, criterion = 'bic_aic'", q3(nm)$r), sprintf(", families=%s, criterion='bic_aic'", q3(nm)$py),
+   sprintf("; families = %s, criterion = \"bic_aic\"", q3(nm)$jl), exp = TRUE)
 fall("dep_copulas", "dependence_analysis(d3, c('a', 'b', 'c'), copulas = TRUE, dcc = FALSE, B = 0)",
      "simlev.dependence_analysis(d3, ['a', 'b', 'c'], copulas=True, dcc=False, B=0)",
      "SL.dependence_analysis(d3, [\"a\", \"b\", \"c\"]; copulas = true, dcc = false, B = 0)", "d3")
@@ -139,7 +150,22 @@ set.seed(1); ng <- 300; fg <- rnorm(ng); I$dg <- data.frame(date = as.Date("2020
 for (k in c("a", "b", "c")) I$dg[[k]] <- round(100 * cumprod(1 + 0.01 * (0.6 * fg + 0.8 * rnorm(ng))), 4)
 fall("bi_szen_nu_rand", "scenario_copula(dg, c('a', 'b', 'c'), n = 50, seed = 1)",
      "simlev.scenario_copula(dg, ['a', 'b', 'c'], n=50, seed=1)", "SL.scenario_copula(dg, [\"a\", \"b\", \"c\"]; n = 50, seed = 1)", "dg")
-# ── seit 1.6.7: alte Log-Likelihood und Tail-Koeffizienten je Familie und Rotation direkt, copula_fit mit n = 20 und
+# seit 1.7.1: Umkehrung der Frank-h-Funktion bei großem theta (ohne Auslöschung) und Szenarien einer Frank-Copula mit
+# theta um 50 (Daten aus der Umkehrung bei theta 50, n = 400)
+pf <- c(0.3, 0.99, 0.5, 0.01, 0.9, 1e-12, 1 - 1e-12, 0.7); vf <- c(0.6, 0.9, 0.5, 0.95, 0.3, 0.4, 0.2, 1e-9)
+fall("bi_frank_gross",
+     sprintf("lapply(c(-60, -45, 7, 30, 40, 55, 60), function(th) list(as.numeric(SimLev:::.cop_eval('frank', th, %s, %s, 3)), as.numeric(SimLev:::.cop_eval('frank', th, %s, %s, 4))))", vr(pf), vr(vf), vr(vf), vr(pf)),
+     sprintf("[[D._cop_eval('frank', [th], %s, %s, 3), D._cop_eval('frank', [th], %s, %s, 4)] for th in [-60.0, -45.0, 7.0, 30.0, 40.0, 55.0, 60.0]]", vp(pf), vp(vf), vp(vf), vp(pf)),
+     sprintf("Any[Any[D._cop_eval(\"frank\", [th], %s, %s, 3), D._cop_eval(\"frank\", [th], %s, %s, 4)] for th in [-60.0, -45.0, 7.0, 30.0, 40.0, 55.0, 60.0]]", vp(pf), vp(vf), vp(vf), vp(pf)),
+     character(0))
+set.seed(171); nf <- 400; uf <- runif(nf); vf2 <- runif(nf)
+uf <- as.numeric(SimLev:::.cop_eval("frank", 50, uf, vf2, 3))
+I$df <- data.frame(date = as.Date("2020-01-03") + 7 * (0:(nf - 1)), a = round(100 * cumprod(1 + 0.02 * qnorm(uf)), 6),
+                   b = round(100 * cumprod(1 + 0.01 * qnorm(vf2)), 6))
+fall("bi_frank_szen", "scenario_copula(df, c('a', 'b'), n = 200, families = 'frank', seed = 1)",
+     "simlev.scenario_copula(df, ['a', 'b'], n=200, families='frank', seed=1)",
+     "SL.scenario_copula(df, [\"a\", \"b\"]; n = 200, families = \"frank\", seed = 1)", "df")
+# ── seit 1.7.0: alte Log-Likelihood und Tail-Koeffizienten je Familie und Rotation direkt, copula_fit mit n = 20 und
 # Randhinweis je Familie (Erwartung mit dem Stand vor dem Umzug von copula_fit auf den Kern erzeugt) ─────────────
 I$x20 <- I$xs[1:20]; I$y20 <- I$ys[1:20]
 alt <- list(gaussian = 0.6, t = c(-0.4, 6), clayton = 2.2, gumbel = 1.8, frank = -3.5)
@@ -157,7 +183,7 @@ fall("alt_ll_frank_null", "list(SimLev:::.cop_ll('frank', 1e-9, pu, pv), SimLev:
 cf("fit_n20", "x20", "y20")
 for (fam in c("gaussian", "t", "clayton", "gumbel", "frank", "joe", "galambos", "tawn1", "tawn2", "clayton_180"))
   cf(paste0("fit_rand_", fam), "xk", "yk", sprintf(", families = '%s'", fam), sprintf(", families='%s'", fam), sprintf("; families = \"%s\"", fam))
-# ── seit 1.6.7: view_vol auf einer weiteren Zahlenspalte der Szenario-Tabelle (Abweichung im Quadrat im Kern) und auf
+# ── seit 1.7.0: view_vol auf einer weiteren Zahlenspalte der Szenario-Tabelle (Abweichung im Quadrat im Kern) und auf
 # einer Textspalte (in allen Sprachen die Meldung c.m_sd_of) ─────────────
 set.seed(12)
 I$xe <- data.frame(a = round(rnorm(80, 0.2, 2), 3), b = round(rnorm(80, 0.1, 1), 3), c = round(rnorm(80, 0, 3), 3),

@@ -5,12 +5,12 @@
 # Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 # Änderungen:         Übertragung nach Python bzw. Julia (Julia nach der Python-Fassung) im von
 #                     SimLev genutzten Umfang: Summen und Kumulationen rechnen die C-Kerne
-#                     core/slc_rbase*.
+#                     core/slc_g*_rbase*.
 # ─────────────────────────────────────────────────────────────────────────────
 # R-kompatible Numerik
 #
 # Summen, Mittel, Varianz, Kumulationen und Potenz rechnen die C-Kerne
-# core/slc_rbase*.cpp (r/rbase_c.jl), auch %% und R_strtod (slc_rbase_num.cpp). Fehlende Werte sind ein Zustand
+# core/slc_g*_rbase*.cpp (r/rbase_c.jl), auch %% und R_strtod (slc_gnu_rbase_num.cpp). Fehlende Werte sind ein Zustand
 # (Kernvertrag Regel 6): `NA` ist ein Name für `NaN`, NA und NaN werden nicht unterschieden (bis 1.6.6 eine eigene
 # Konstante mit dem Bitmuster 0x7FF00000000007A2 von R).
 # ─────────────────────────────────────────────────────────────────────────────
@@ -30,13 +30,13 @@ isna_strict(x::Real) = false
 isna_strict(x::AbstractArray{<:Real}) = Bool[isna_strict(Float64(v)) for v in x]
 isna_strict(x) = chk_stop("zahlen", "isna_strict", "x")
 
-"R's `is.na()` für einen Eintrag (`missing`, `nothing`, NA und NaN); seit 1.6.3 eine Fassung für data, data_prep,
+"R's `is.na()` für einen Eintrag (`missing`, `nothing`, NA und NaN); seit 1.6.3 eine Fassung für die damaligen Dateien data, data_prep,
 dependence, optimize, overfitting, tactical, RFmt und RStats (bis 1.6.2 acht gleiche Kopien; RExpr bleibt eigen)."
 _isna(v) = v === missing || v === nothing || (v isa AbstractFloat && isnan(v))
 "Eintrag als Float64 (`missing`/`nothing` → NA); seit 1.6.4 eine Fassung für trigger, Overfitting und RLinalg."
 _f64(v) = v === missing || v === nothing ? NA : Float64(v)
 
-# ── Summen, Mittel, Varianz, Kumulationen (C-Kerne core/slc_rbase.cpp) ─────
+# ── Summen, Mittel, Varianz, Kumulationen (C-Kerne core/slc_gnu_rbase.cpp) ─────
 # R akkumuliert in long double; die C-Kerne tun dasselbe (x87 auf x86-64, gegen R bitgleich geprüft)
 # und sind dieselbe Implementierung wie in Python. Die frühere Nachbildung über F80/F80Soft mit der
 # x87-Regel für zwei NaN-Operanden entfällt hier.
@@ -94,9 +94,6 @@ end
 "`sd(x)` wie in R: `sqrt(var(x))`."
 r_sd(x; na_rm::Bool = false) = r_sqrt(r_var(x; na_rm = na_rm))
 
-"`sqrt` mit R-Semantik (negativ → NaN statt Fehler)."
-r_sqrt(x::Float64) = x < 0 ? NaN : sqrt(x)
-
 "`rowSums(m, na.rm)` für eine Liste gleich langer Spalten (long double je Zeile)."
 function r_rowsums(cols::AbstractVector; na_rm::Bool = false)
     nr = isempty(cols) ? 0 : length(cols[1])
@@ -114,7 +111,7 @@ end
 # libm: Linux glibc `libm.so.6` (bitgleich zu R nur hier zugesagt), macOS
 # libSystem, Windows die UCRT (`ucrtbase`, hat die C99-Funktionen log1p, expm1,
 # lgamma, …; Rückfall `msvcrt`), sonst `libm`. snprintf ruft seit 1.6.0 der C-Kern
-# (core/slc_rbase_fmt.cpp). Fehlt ein Symbol, scheitert erst der Aufruf, nie das Laden.
+# (core/slc_gfm_rbase_fmt.cpp). Fehlt ein Symbol, scheitert erst der Aufruf, nie das Laden.
 function _pick_lib(cands...)
     for c in cands
         h = Base.Libc.Libdl.dlopen(c, Base.Libc.Libdl.RTLD_LAZY; throw_error = false)
@@ -125,11 +122,9 @@ end
 const _LIBM = Sys.islinux() ? "libm.so.6" :
               Sys.isapple() ? "/usr/lib/libSystem.B.dylib" :
               Sys.iswindows() ? _pick_lib("ucrtbase", "msvcrt") : _pick_lib("libm.so", "libm")
-# C-snprintf (bis 1.5.2 _c_sprintf hier): seit 1.6.0 im C-Kern core/slc_rbase_fmt.cpp
+# C-snprintf (bis 1.5.2 _c_sprintf hier): seit 1.6.0 im C-Kern core/slc_gfm_rbase_fmt.cpp
 
 # ── Potenz wie R (R_POW / R_pow) ────────────────────────────────────────────
-
-@inline _libm_pow(x::Float64, y::Float64) = ccall((:pow, _LIBM), Float64, (Float64, Float64), x, y)
 
 "Skalares `x ^ y` wie in R (`x^2` als `x*x`, sonst `pow()` der C-Bibliothek; C-Kern `sl_r_pow1_libm`)."
 r_pow(x::Real, y::Real) = _rb_pow1(Float64(x), Float64(y))
@@ -140,8 +135,6 @@ r_pow(x::Real, y::Real) = _rb_pow1(Float64(x), Float64(y))
     isnan(b) && return b
     return a
 end
-"R's `min(a, b)` für zwei Skalare (NA/NaN-Regeln wie R's `rmin`)."
-@inline r_min2(a::Float64, b::Float64) = (isnan(a) || isnan(b)) ? _r_nan2(a, b) : (b < a ? b : a)
 "R's `max(a, b)` für zwei Skalare."
 @inline r_max2(a::Float64, b::Float64) = (isnan(a) || isnan(b)) ? _r_nan2(a, b) : (b > a ? b : a)
 
@@ -184,7 +177,7 @@ function r_as_numeric(s::AbstractString)
     if startswith(strip(String(SubString(str, 1))), "NA") && strip(str) == "NA"
         return NA
     end
-    # Zahlteil (dezimal, hexadezimal) in long double über den C-Kern (core/slc_rbase_num.cpp)
+    # Zahlteil (dezimal, hexadezimal) in long double über den C-Kern (core/slc_gnu_rbase_num.cpp)
     v, used, gt = _rb_strtod_num(str, p)
     (used < 0 || !rest(p + used)) && return NA
     gt && return sign * Inf

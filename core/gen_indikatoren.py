@@ -5,7 +5,7 @@ Liest ``core/indikatoren.tsv`` (Funktionen, Methoden, Argumente, Standards je Me
 Grenzfallregeln, Quellen; Format im Kopf der Tabelle) und schreibt
 
     core/indicator_ids.h               Kennzahlen (Familie, Methode), Parameterplätze, n_par, n_out, Standards, Bereiche
-                                       und Geltung je Methode für den Kern (core/indicator_core_impl.h)
+                                       und Geltung je Methode für den Kern (core/slk_ind_core.h)
     r/R/indicators_spec.R              .IND_SPEC (Prüfung der Argumente in .ind_call, feste Reihenfolge)
     python/simlev/_indicators_spec.py  IND_SPEC (dasselbe für Python)
     julia/src/indicators_spec.jl       IND_SPEC (dasselbe für Julia)
@@ -13,17 +13,19 @@ Grenzfallregeln, Quellen; Format im Kopf der Tabelle) und schreibt
 und die Standardtabellen der Hilfe (nur Funktionen mit umgesetzten Methoden) zwischen den Marken
 ``indikatoren.tsv: Beginn <funktion>`` und ``indikatoren.tsv: Ende <funktion>`` (Rd-Kommentar ``% ``, in Python als
 reST-Kommentar ``.. ``, in Julia als HTML-Kommentar ``<!-- … -->``) in ``r/man/<funktion>.Rd``, im Docstring der
-Funktion in ``python/simlev/indicators.py`` und ``julia/src/indicators.jl`` (seit 1.6.6 auch in den Hüllen eigener
-Pakete ``python/simlev/indicators_<teil>.py``, ``julia/src/indicators_<teil>.jl``, ``r/R/indicators_<teil>.R``; je
-Funktion die Datei mit ihren Marken bzw. ihrer Definition).
+Funktion in ``python/simlev/_ind_indicators.py`` und ``julia/src/ind_indicators.jl`` (auch in den Hüllen der Teile nach
+dem Muster ``[<ber>_]indicators[_<teil>]``, etwa ``python/simlev/_ind_indicators_persistence.py``,
+``julia/src/ind_indicators_persistence.jl``, ``r/R/ind_indicators_persistence.R``; je Funktion die Datei mit ihren Marken
+bzw. ihrer Definition).
 
-Seit 1.6.7 schreibt er außerdem die Argumentlisten der Python- und Julia-Hilfe (Abschnitt ``Args:`` bzw.
+Seit 1.7.0 schreibt er außerdem die Argumentlisten der Python- und Julia-Hilfe (Abschnitt ``Args:`` bzw.
 ``# Argumente``) zwischen den Marken ``indikatoren.tsv: Beginn Argumente <funktion>`` und ``… Ende Argumente
 <funktion>`` aus dem Abschnitt ``\\arguments`` der Rd-Seite (eine Quelle; Rd-Auszeichnung in die Schreibweise der
 Sprache übertragen: ``\\code{}``, ``\\link{}``, ``\\eqn{}``, ``NULL``/``TRUE``/``FALSE``, ``c(...)``).
 
-Außerdem prüft er die Signaturen der umgesetzten Funktionen in ``r/R/indicators*.R``, ``python/simlev/indicators*.py`` und
-``julia/src/indicators*.jl`` (ohne die erzeugten Spezifikationen) gegen die Tabelle (Argumente und Reihenfolge: ``x``, erstes Argument, Auswahlargument,
+Außerdem prüft er die Signaturen der umgesetzten Funktionen in den Hüllen ``r/R/[<ber>_]indicators[_<teil>].R``,
+``python/simlev/_[<ber>_]indicators[_<teil>].py`` und ``julia/src/[<ber>_]indicators[_<teil>].jl`` (ohne die erzeugten
+Spezifikationen ``indicators_spec``) gegen die Tabelle (Argumente und Reihenfolge: ``x``, erstes Argument, Auswahlargument,
 übrige umgesetzte Argumente, ``trading``, ``data``, ``columns``, ``trading_days``; Standards ``NULL``/``None``/``nothing``,
 beim Auswahlargument die umgesetzten Methoden, Review A17); eine Abweichung ist ein Fehler.
 
@@ -50,16 +52,17 @@ OUT_R = os.path.join(ROOT, "r", "R", "indicators_spec.R")
 OUT_PY = os.path.join(ROOT, "python", "simlev", "_indicators_spec.py")
 OUT_JL = os.path.join(ROOT, "julia", "src", "indicators_spec.jl")
 HELP_R = os.path.join(ROOT, "r", "man", "%s.Rd")
-HELP_PY = os.path.join(ROOT, "python", "simlev", "indicators.py")
-HELP_JL = os.path.join(ROOT, "julia", "src", "indicators.jl")
+HELP_PY = os.path.join(ROOT, "python", "simlev", "_ind_indicators.py")
+HELP_JL = os.path.join(ROOT, "julia", "src", "ind_indicators.jl")
 
 
 def huellen(sprache):
-    """Hüllen einer Sprache: indicators.<ext> und seit 1.6.6 indicators_<teil>.<ext> (ohne die Spezifikation)."""
+    """Hüllen einer Sprache: [<ber>_]indicators[_<teil>].<ext> (ohne die Spezifikation), die Datei ohne Teil zuerst."""
     ordner, ext = {"r": (("r", "R"), "R"), "py": (("python", "simlev"), "py"), "jl": (("julia", "src"), "jl")}[sprache]
     d = os.path.join(ROOT, *ordner)
-    return [os.path.join(d, "indicators." + ext)] + sorted(
-        g for g in glob.glob(os.path.join(d, "indicators_*." + ext)) if os.path.basename(g) != "indicators_spec." + ext)
+    muster = re.compile(r"^_?(?:[a-z]{3}_)?indicators(_\w+)?\." + ext + "$")
+    g = [x for x in sorted(os.listdir(d)) if muster.match(x) and not x.endswith("indicators_spec." + ext)]
+    return [os.path.join(d, x) for x in sorted(g, key=lambda x: (muster.match(x).group(1) is not None, x))]
 KOPF = "erzeugt von core/gen_indikatoren.py aus core/indikatoren.tsv – nicht von Hand ändern"
 SPALTEN = ["art", "funktion", "name", "nr", "stand", "typ", "bereich", "methoden", "standard", "herkunft",
            "ausgaben", "grenzfall", "quelle"]
@@ -211,7 +214,7 @@ def kopfdatei(funs):
     L = ["/* core/indicator_ids.h -- %s.", " *",
          " * Kennzahlen der Indikatorbibliothek (Familie = Funktionsnummer, Methode = Kennzahl in der Funktion),",
          " * Parameterplätze (IND_<FUNKTION>_P_<ARGUMENT>, 0-basiert), n_par und n_out je Methode, Standards, Bereiche",
-         " * und Geltung je Argument und Methode. Gelesen nur von core/indicator_core_impl.h (Prüfung des Aufrufs und",
+         " * und Geltung je Argument und Methode. Gelesen nur von core/slk_ind_core.h (Prüfung des Aufrufs und",
          " * Standards für nicht gesetzte Plätze, Schritt 1). Werte im Parameterfeld: Zahl; Wahrheitswert",
          " * 0/1; Auswahl 1-basiert in der Reihenfolge der Tabelle; NaN = nicht gesetzt. */",
          "#ifndef SIMLEV_INDICATOR_IDS_H", "#define SIMLEV_INDICATOR_IDS_H", "", "#include <math.h>", "",
@@ -327,7 +330,7 @@ def r_spec(funs):
     def txt(v):
         return "NA_character_" if v is None else r_str(v)
     L = ["# r/R/indicators_spec.R -- %s." % KOPF,
-         "# Spezifikation der Indikatorfunktionen fuer .ind_call (r/R/indicators.R): je Funktion Familie, Auswahlargument,",
+         "# Spezifikation der Indikatorfunktionen fuer .ind_call (r/R/ind_indicators.R): je Funktion Familie, Auswahlargument,",
          "# Methoden (Kennzahl, umgesetzt, laufend, Ausgaben) und je Argument Platz im Parameterfeld, Typ, Werte und je Methode",
          "# gilt/Pflicht/Standard/Bereich.", ".IND_SPEC <- list("]
     fl = []
@@ -379,7 +382,7 @@ def py_spec(funs):
         return "[" + ", ".join(f(x) for x in xs) + "]"
     L = ['"""Spezifikation der Indikatorfunktionen (%s).' % KOPF, "",
          "Je Funktion Familie, Auswahlargument, Methoden (Kennzahl, umgesetzt, laufend, Ausgaben) und je Argument Platz im",
-         "Parameterfeld, Typ, Werte und je Methode gilt/Pflicht/Standard/Bereich; genutzt von ``indicators._ind_call``.",
+         "Parameterfeld, Typ, Werte und je Methode gilt/Pflicht/Standard/Bereich; genutzt von ``_ind_indicators._ind_call``.",
          '"""', "import math", "", "IND_SPEC = {"]
     for f in funs:
         ms = f["methoden"]
@@ -420,7 +423,7 @@ def jl_spec(funs):
         return typ + "[" + ", ".join(f(x) for x in xs) + "]"
     b = lambda x: "true" if x else "false"   # noqa: E731
     L = ["# julia/src/indicators_spec.jl -- %s." % KOPF,
-         "# Spezifikation der Indikatorfunktionen für _ind_call (julia/src/indicators.jl): je Funktion Familie, Auswahlargument,",
+         "# Spezifikation der Indikatorfunktionen für _ind_call (julia/src/ind_indicators.jl): je Funktion Familie, Auswahlargument,",
          "# Methoden (Kennzahl, umgesetzt, laufend, Ausgaben) und je Argument Platz im Parameterfeld, Typ, Werte und je Methode",
          "# gilt/Pflicht/Standard/Bereich.",
          "const IND_SPEC = Dict{String,Any}("]
@@ -558,7 +561,7 @@ def ersetze_marken(text, name, neu, praefix, pfad):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Argumentlisten der Python- und Julia-Hilfe aus der Rd-Seite (seit 1.6.7)
+# Argumentlisten der Python- und Julia-Hilfe aus der Rd-Seite (seit 1.7.0)
 
 _EQN = [("\\ge", "≥"), ("\\le", "≤"), ("\\lambda", "λ"), ("\\sigma", "σ"), ("\\varepsilon", "ε"),
         ("\\eta", "η"), ("\\gamma", "γ"), ("\\delta", "δ"), ("\\dots", "…"), ("\\log", "log"),
@@ -688,7 +691,7 @@ def marken_einfuegen(text, name, praefix, vor):
     return text[:k] + einzug + a + ende + "\n" + einzug + e + ende + "\n\n" + text[k:]
 
 
-# Beispiele der Python- und Julia-Hilfe aus dem Abschnitt \\examples der Rd-Seite (seit 1.6.7): einfache Zuweisungen
+# Beispiele der Python- und Julia-Hilfe aus dem Abschnitt \\examples der Rd-Seite (seit 1.7.0): einfache Zuweisungen
 # (Zahlenvektoren, Zufallspfade, data.frame mit Datum) und Aufrufe der Indikatoren werden übertragen; Zeilen, die
 # sich nicht übertragen lassen (z. B. identical()), entfallen. Zufallszahlen kommen aus dem Generator der Sprache,
 # die Werte sind daher nicht gleich, das Beispiel läuft aber in jeder Sprache.
@@ -883,7 +886,7 @@ def dateien(funs):
             marke = "%s%s %s" % (praefix, MARKE_A, f["name"])
             pfad = next((pf for pf in pfade if pf in texte and marke in texte[pf]), pfade[0])
             texte[pfad] = ersetze_marken(texte[pfad], f["name"], help_txt(f, sprache), praefix, pfad)
-            # seit 1.6.7: Argumentliste aus der Rd-Seite, Marken vor dem Absatz der Standardtabelle
+            # seit 1.7.0: Argumentliste aus der Rd-Seite, Marken vor dem Absatz der Standardtabelle
             vor = "    Standards" if sprache == "py" else "Standards"
             texte[pfad] = marken_einfuegen(texte[pfad], f["name"], praefix, vor)
             texte[pfad] = ersetze_marken(texte[pfad], "Argumente " + f["name"], help_args(f, sprache), praefix, pfad)

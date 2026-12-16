@@ -1,0 +1,60 @@
+# MsGarch – Gegenstück zu r/R/boo_ms_garch.R und python/simlev/_boo_ms_garch.py
+#
+# Eigene ML-Schätzung des MS-GARCH-Modells nach Haas, Mittnik und Paolella
+# (2004): K Regime, je Regime ein GARCH(1,1)- ("sGARCH") oder GJR-GARCH(1,1)-
+# Varianzpfad ("gjrGARCH"); die Varianzpfade aller Regime laufen parallel;
+# Normalverteilung mit Mittelwert 0; Regimewechsel als Markov-Kette.
+# Likelihood über den Hamilton-Filter, Maximierung mit BFGS auf eigener
+# Parametrisierung auf R^p, deterministische Startwerte (kein Zufall): volles HMM-EM
+# und Rangeinteilung der Volatilität, je mit kleinem Raster; seit 1.0.0 ganz in
+# der C-Bibliothek slc (SLib.ms_garch_fit). Seit 1.0.0 entfallen der frühere Filter-Port
+# (BootstrapCore) und die Umrechnung der Parameter (_ms_garch_unpack/_pack). Genutzt von
+# Bootstrap._prepare_ms_info für "ms_garch", "ms_ar_garch_m" und "tvtp_ms_garch".
+#
+# Wie in R sind Summen weniger Werte fortlaufende double-Additionen (nicht
+# r_sum, das wie R's sum in long double summiert). Nur interne Funktionen.
+module MsGarch
+
+import ..SimLev
+
+
+"Varianzmodell und Regimezahl der MS-GARCH-Schätzung prüfen (`.ms_garch_check`)."
+function _ms_garch_check(K, model)
+    mv = model isa AbstractVector || model isa Tuple ? collect(model) : [model]
+    ok_m = length(mv) == 1 && mv[1] isa AbstractString && mv[1] in ("sGARCH", "gjrGARCH")
+    ok_m || SimLev.chk_stop("b1.m_ms_garch_check")   # seit 1.6.4 ohne Wert
+    kv = K isa AbstractVector || K isa Tuple ? collect(K) : [K]
+    ok_k = length(kv) == 1 && kv[1] isa Real && !(kv[1] isa Bool)
+    if ok_k
+        k0 = Float64(kv[1])
+        ok_k = isfinite(k0) && k0 == Float64(SimLev.RFmt.r_round(k0)) && 2 <= k0 <= 64   # seit 1.6.4 bis 64
+    end
+    ok_k || SimLev.chk_stop("b1.m_ms_garch_check_2")   # seit 1.6.4 ohne Wert
+    return true
+end
+
+
+"""
+    _ms_garch_fit(y, K, model; cores = 1)
+
+MS-GARCH-Modell per Maximum Likelihood schätzen (`.ms_garch_fit`, eigene
+Fassung). `y`: Tagesrenditen als Anteil (Mittelwert 0 angenommen); `K`: Anzahl
+Regime (ganze Zahl ≥ 2); `model`: "sGARCH" oder "gjrGARCH". Liefert
+`RList(omega, alpha, beta, gamma, P, regimes, s2, loglik, convergence)`:
+Parameter je Regime (aufsteigend nach unbedingter Varianz ω/(1 - α - γ/2 - β)
+sortiert; γ = 0 bei "sGARCH"), Übergangsmatrix P (Zeile = von), Viterbi-Pfad
+(1 bis K), vorhergesagte Mischungsvarianz s2[t] = Σ_k P(s_t = k | F_{t-1}) h[t, k],
+Log-Likelihood und Konvergenzcode des besten BFGS-Laufs. Seit 1.0.0 wie R ganz in der
+C-Bibliothek slc (`SLib.ms_garch_fit`): Starts aus HMM-EM und Rangeinteilung, BFGS von allen
+Rasterpunkten beider Familien (sGARCH 12, gjrGARCH 20), mit analytischem
+Gradienten; GJR je Regime mit α + γ ≥ 0, also auch γ < 0. `cores` Threads für die Starts
+(Ergebnis unabhängig davon; Standard 1).
+"""
+function _ms_garch_fit(y, K, model; cores = 1)
+    _ms_garch_check(K, model)
+    K = Int(Float64(K isa AbstractVector || K isa Tuple ? first(K) : K))
+    model = String(model isa AbstractVector || model isa Tuple ? first(model) : model)
+    SimLev.SLib.ms_garch_fit(Float64.(vec(collect(y))), K, model; cores = cores)   # ganz in C (slc; seit 1.0.0)
+end
+
+end # module

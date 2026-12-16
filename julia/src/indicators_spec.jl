@@ -1,5 +1,5 @@
 # julia/src/indicators_spec.jl -- erzeugt von core/gen_indikatoren.py aus core/indikatoren.tsv – nicht von Hand ändern.
-# Spezifikation der Indikatorfunktionen für _ind_call (julia/src/indicators.jl): je Funktion Familie, Auswahlargument,
+# Spezifikation der Indikatorfunktionen für _ind_call (julia/src/ind_indicators.jl): je Funktion Familie, Auswahlargument,
 # Methoden (Kennzahl, umgesetzt, laufend, Ausgaben) und je Argument Platz im Parameterfeld, Typ, Werte und je Methode
 # gilt/Pflicht/Standard/Bereich.
 const IND_SPEC = Dict{String,Any}(
@@ -320,7 +320,7 @@ const IND_SPEC = Dict{String,Any}(
         umgesetzt = Bool[true, true, true, true],
         laufend = Bool[false, false, false, false],
         ausgaben = Vector{String}[String["value"], String["value"], String["value"], String["value"]],
-        argnamen = String["n", "skip", "unit"],
+        argnamen = String["n", "skip", "unit", "accel", "smooth", "ma"],
         args = Dict{String,Any}(
             "n" => (platz = 1, typ = "ganz", werte = nothing,
                 gilt = Bool[true, true, true, true], pflicht = Bool[false, false, false, false],
@@ -335,6 +335,21 @@ const IND_SPEC = Dict{String,Any}(
             "unit" => (platz = 3, typ = "auswahl", werte = String["rows", "days", "months"],
                 gilt = Bool[true, true, true, true], pflicht = Bool[false, false, false, false],
                 std = Union{Nothing,String}["rows", "rows", "rows", "rows"],
+                lo = Union{Nothing,Float64}[nothing, nothing, nothing, nothing], hi = Union{Nothing,Float64}[nothing, nothing, nothing, nothing],
+                lo_offen = Bool[false, false, false, false], hi_offen = Bool[false, false, false, false]),
+            "accel" => (platz = 4, typ = "ganz", werte = nothing,
+                gilt = Bool[true, true, true, true], pflicht = Bool[false, false, false, false],
+                std = Union{Nothing,String}[nothing, nothing, nothing, nothing],
+                lo = Union{Nothing,Float64}[1.0, 1.0, 1.0, 1.0], hi = Union{Nothing,Float64}[Inf, Inf, Inf, Inf],
+                lo_offen = Bool[false, false, false, false], hi_offen = Bool[true, true, true, true]),
+            "smooth" => (platz = 5, typ = "ganz", werte = nothing,
+                gilt = Bool[true, true, true, true], pflicht = Bool[false, false, false, false],
+                std = Union{Nothing,String}[nothing, nothing, nothing, nothing],
+                lo = Union{Nothing,Float64}[1.0, 1.0, 1.0, 1.0], hi = Union{Nothing,Float64}[Inf, Inf, Inf, Inf],
+                lo_offen = Bool[false, false, false, false], hi_offen = Bool[true, true, true, true]),
+            "ma" => (platz = 6, typ = "auswahl", werte = String["sma", "ema", "wilder"],
+                gilt = Bool[true, true, true, true], pflicht = Bool[false, false, false, false],
+                std = Union{Nothing,String}["sma", "sma", "sma", "sma"],
                 lo = Union{Nothing,Float64}[nothing, nothing, nothing, nothing], hi = Union{Nothing,Float64}[nothing, nothing, nothing, nothing],
                 lo_offen = Bool[false, false, false, false], hi_offen = Bool[false, false, false, false]))),
     "indicator_rsi" => (fam = 14, auswahl = "method", auswahl_std = "wilder", eingabe = "x",

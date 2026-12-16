@@ -91,7 +91,7 @@ def _pbo_daten(rng, S, kspalten, i):
     "O-01", gesetz="overfit_pbo: PBO liegt in [0, 1] und ist der Anteil der Aufteilungen mit λ ≤ 0; die Zahl der "
                    "Aufteilungen ist binom(S, S/2) (so viele Werte λ).",
     quelle="Hilfe overfit_pbo (CSCV); Bailey u. a. 2017",
-    felder={"pbo": gleich(), "aufteilungen": gleich()}, bausteine=["overfit_pbo", "research_core_impl.h:pbo_cscv"])
+    felder={"pbo": gleich(), "aufteilungen": gleich()}, bausteine=["overfit_pbo", "slk_ueb_research.h:pbo_cscv"])
 def _(k):
     for i, s in enumerate(k.startwerte(3, 12)):
         rng = k.rng(s)
@@ -225,7 +225,7 @@ def _(k):
                    "bleibt.",
     quelle="Strategie 5.2 (Vertauschung); Hilfe sharpe_test",
     felder={"differenz": toleranz(c=KAPPA_C, bezug="eins"), "p": toleranz(c=KAPPA_C, bezug="eins")},
-    bausteine=["sharpe_test", "research_core_impl.h:sharpe_delta"])
+    bausteine=["sharpe_test", "slk_ueb_research.h:sharpe_delta"])
 def _(k):
     # Schranke c·κ·eps mit κ = Zahl der Perioden (Kette von Summen über die Perioden)
     for i, s in enumerate(k.startwerte(3, 12)):
@@ -320,7 +320,7 @@ def _zufallsplan(ps):
     "O-11", gesetz="param_search mit Zufallssuche (random und lhs): derselbe Startwert gibt dieselben Punkte und "
                    "Kennzahlen, unabhängig von cores und bei Wiederholung.",
     quelle="Kernvertrag (Zufall: Ergebnisse unabhängig von cores und Aufteilung)",
-    felder={"ergebnisse": gleich(), "renditen": gleich()}, bausteine=["param_search", "slc_rng.cpp"])
+    felder={"ergebnisse": gleich(), "renditen": gleich()}, bausteine=["param_search", "slc_gzu_rng.cpp"])
 def _(k):
     st = _strategie()
     for s in k.startwerte(2, 6):
@@ -346,7 +346,7 @@ def _tabellenzeile_plateau(ps):
     "O-12", gesetz="Die Rangordnung der Plateaus (bestes Plateau in summary, param_plateau-Reihenfolge) ordnet bei "
                    "Gleichstand des Plateauwerts nach dem eigenen Wert des Punkts, auch wenn Werte unendlich sind.",
     quelle="Bündelplan B6, Abnahme (E-PARAM)",
-    felder={"eigener_wert": gleich()}, bausteine=["param_plateau", "param_search", "slc_ps.cpp"])
+    felder={"eigener_wert": gleich()}, bausteine=["param_plateau", "param_search", "slc_ueb_ps.cpp"])
 def _(k):
     st = _strategie()
     for s in k.startwerte(3, 12):
@@ -419,7 +419,7 @@ def _(k):
     "O-14", gesetz="param_plateau mit radius 0 gibt für jeden Punkt den Wert des Punkts selbst (Mittel und ungünstigster "
                    "Wert der Nachbarschaft gleich dem eigenen Wert).",
     quelle="Hilfe param_plateau (Nachbarn im Radius)", felder={"plateau": gleich()},
-    bausteine=["param_plateau", "slc_ps.cpp:sl_ps_neighbours_grid"])
+    bausteine=["param_plateau", "slc_ueb_ps.cpp:sl_ps_neighbours_grid"])
 def _(k):
     st = _strategie()
     for s in k.startwerte(2, 6):
@@ -505,29 +505,33 @@ def _welch(x, y):
     return (np.mean(x) - np.mean(y)) / math.sqrt(vx + vy)
 
 
-def _hansen_hodrick_t(x, lagx, y, lagy, laenge):
-    """t der Differenz der Mittel zweier Bereiche mit Hansen-Hodrick-Varianz der Differenz: z = (x - mean(x)) / n_x auf
-    den Stichtagen von x, -(y - mean(y)) / n_y auf denen von y; Varianz = Summe aller Kreuzprodukte z_a z_b von
-    Stichtagen, deren Abstand (in Stichtagen) kleiner als ``laenge`` ist, Gewicht 1 (Varianzen beider Bereiche und
-    ihre Kreuzkovarianz, die bei überlappenden Renditen benachbarter Stichtage verschiedener Bereiche entsteht)."""
-    pos = np.concatenate([lagx, lagy])
-    z = np.concatenate([(x - x.mean()) / len(x), -(y - y.mean()) / len(y)])
-    s = 0.0
-    for a in range(len(z)):
-        near = np.abs(pos - pos[a]) < laenge
-        s += z[a] * z[near].sum()
-    return (x.mean() - y.mean()) / math.sqrt(s)
+def _tagesrenditen_t(x, zx, y, zy, alle, P, h):
+    """t der Differenz der Mittel zweier Bereiche mit der Varianz der Differenz aus den Tagesrenditen (seit 1.7.1):
+    Differenz = Summe der Tagesrenditen r_j mal W_j (einfache Renditen bis auf den Zinseszins), W_j = Summe der
+    Gewichte 1 / n_x (Stichtage von x) und -1 / n_y (Stichtage von y), deren Horizont (Tage z + 1 ... z + h, z
+    0-basierte Zeile des Stichtags; alle: Zeilen aller Stichtage) den Tag j enthält; Varianz = Summe W_j^2 (r_j - rq)^2 über die Tage in einem
+    Horizont, rq deren mittlere Tagesrendite (Standardfehler 1B nach Hodrick 1992, auf die Differenz übertragen)."""
+    r = np.r_[np.nan, P[1:] / P[:-1] - 1]
+    W = np.zeros(len(P))
+    drin = np.zeros(len(P), dtype=bool)
+    for z0, g in [(a, 1.0 / len(x)) for a in zx] + [(a, -1.0 / len(y)) for a in zy]:
+        W[z0 + 1:z0 + h + 1] += g
+    for z0 in alle:
+        drin[z0 + 1:z0 + h + 1] = True
+    rq = r[drin].mean()
+    return (x.mean() - y.mean()) / math.sqrt(float(np.sum(W[drin] ** 2 * (r[drin] - rq) ** 2)))
+
 
 
 @eigenschaft(
     "O-17", gesetz="signal_analysis: der t-Wert des Spreads (oberster gegen unterster Bereich) ist bei nicht "
                    "überlappenden Vorwärtsrenditen (step ≥ horizon) der Welch-t-Wert und bei überlappenden "
-                   "(step < horizon) der t-Wert mit Hansen-Hodrick-Varianz der Differenz: Summe aller Kreuzprodukte "
-                   "der durch n geteilten Abweichungen (unterster Bereich mit Minus) von Stichtagen im Abstand von "
-                   "weniger als ⌈horizon/step⌉ Stichtagen mit Gewicht 1, also beide Varianzen und die "
-                   "Kreuzkovarianz der Bereiche.",
+                   "(step < horizon) seit 1.7.1 der t-Wert mit der Varianz der Differenz aus den Tagesrenditen: "
+                   "Summe W_j^2 (r_j - Mittel)^2 über die Tage in einem Horizont, W_j = Summe der Gewichte 1/n "
+                   "(oberster Bereich) bzw. -1/n (unterster) der Stichtage, deren Horizont den Tag j enthält "
+                   "(Hodrick 1992, Form 1B, auf die Differenz übertragen).",
     quelle="Bündelplan B6, Abnahme (Sollwert E-SIGAN)",
-    felder={"t": toleranz(1e-10, bezug="eins")}, bausteine=["signal_analysis", "slc_ana.cpp"])
+    felder={"t": toleranz(1e-10, bezug="eins")}, bausteine=["signal_analysis", "slc_ind_ana.cpp"])
 def _(k):
     for s in k.startwerte(3, 12):
         rng = k.rng(s)
@@ -545,10 +549,10 @@ def _(k):
             f = dat["forward"].to_numpy(dtype=float)
             lo, hi = b.min(), b.max()
             x, y = f[b == hi], f[b == lo]
-            pos = np.arange(len(f), dtype=float)
+            zeile = pd.Index(d["date"]).get_indexer(dat["date"])          # 0-basierte Zeile des Stichtags
             fall = f"Startwert {s}, n = {n}, horizon {h}, step {step}"
             if step >= h:
                 soll = _welch(x, y)
             else:
-                soll = _hansen_hodrick_t(x, pos[b == hi], y, pos[b == lo], math.ceil(h / step))
+                soll = _tagesrenditen_t(x, zeile[b == hi], y, zeile[b == lo], zeile, P, h)
             k.vergleiche("t", float(a["spread"]["t"]), float(soll), fall=fall)

@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/approx_fuzz.R – Fuzz von approx (seit 1.5.0: Interpolation je Punkt in Python und Julia
-# im C-Kern sl_r_approx, core/slc_rbase.cpp)
+# im C-Kern sl_r_approx, core/slc_gla_rbase.cpp)
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/approx_fuzz.R <n> <seed>
 #
@@ -14,7 +14,7 @@
 #     Ziel 0 bis über dem Startwert, Beiträgen (auch negativ), Renditen mit Totalverlust; Eingabefehler.
 #   - f-Fälle (seit 1.6.0, zusätzlich gut 30 % von <n>): stats::filter (Faltung mit sides 1/2 und zyklisch, rekursiv
 #     mit init, Vektor und Matrix) mit NA, NaN, ±Inf und Fehlern (Filter länger als die Reihe, sides, init), Kern
-#     sl_r_filter_conv/sl_r_filter_rec (core/slc_rbase_smooth.cpp).
+#     sl_r_filter_conv/sl_r_filter_rec (core/slc_gnu_rbase_smooth.cpp).
 #   - r-Fälle (seit 1.6.0, zusätzlich gut 10 % von <n>): regularize.values über approx mit ties = list("ordered", mean)
 #     bzw. "mean" und unsortierten Bindungen mit NA (na.rm = FALSE), Kern sl_r_regularize.
 # Warnungen und Fehler mit ihren Aufrufen (r_calls) wie sim_fuzz.R.
@@ -113,7 +113,7 @@ for (k in seq_len(N - na)) {   # p-Fälle: planning_goal
   ngr <- if (is.na(ng)) "NA" else num(ng)
   r <- sprintf("planning_goal(R, start_value = %s, goal = %s, horizon = %s, contributions = %s, n_grid = %s, n_sim = %s, seed = %d)",
                num(sv), num(goal), num(h), cfr, ngr, num(ns), k)
-  py <- sprintf("import simlev._r.fmt\nfrom simlev import planning as PL\nresult = PL.planning_goal(R, start_value=%s, goal=%s, horizon=%s, contributions=%s, n_grid=%s, n_sim=%s, seed=%d)",
+  py <- sprintf("import simlev._r.fmt\nfrom simlev import _pla_planning as PL\nresult = PL.planning_goal(R, start_value=%s, goal=%s, horizon=%s, contributions=%s, n_grid=%s, n_sim=%s, seed=%d)",
                 num(sv), num(goal), num(h), cfp, if (is.na(ng)) "simlev._r.fmt.NA_REAL" else num(ng), num(ns), k)
   jl <- sprintf("PL = SL.Planning\nresult = PL.planning_goal(R, %s, %s, %s; contributions = %s, n_grid = %s, n_sim = %s, seed = %d)",
                 num(sv), num(goal), num(h), cfp, if (is.na(ng)) "SL.NA" else num(ng), num(ns), k)

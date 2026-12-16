@@ -2,8 +2,9 @@
 # Schnittstellen-Abgleich in einem Befehl (bis 1.5.1 run.sh): drei Auszüge erzeugen, vergleichen,
 # api.json und STRUKTUR.md (Repo-Wurzel) schreiben.
 #   tests/schnittstelle/run.py            Bericht, Rückgabewert 0
-#   tests/schnittstelle/run.py --check    Rückgabewert 1 bei nicht erklärten Abweichungen
-#                                        oder bei Abweichung vom eingefrorenen Stand (frozen/)
+#   tests/schnittstelle/run.py --check    Rückgabewert 1 bei nicht erklärten Abweichungen, bei Abweichung vom
+#                                        eingefrorenen Stand (frozen/) oder wenn api.json bzw. STRUKTUR.md nicht
+#                                        zum Stand passen (Datum ausgenommen); schreibt nur nach out/
 #   tests/schnittstelle/run.py --freeze   frozen/ neu schreiben; nur mit neuem Eintrag in CHANGES.md
 #   tests/schnittstelle/run.py -v --md x.md   weitere Optionen gehen an compare_api.py
 # Aus einem beliebigen Ordner; setzt LC_ALL=C.UTF-8. Python 3.10 oder neuer, nur Standardbibliothek.
@@ -25,6 +26,15 @@ OUT = os.path.join(HERE, "out")
 FROZEN = os.path.join(HERE, "frozen")
 CHANGES = os.path.join(HERE, "CHANGES.md")
 SPR = ("r", "py", "jl")
+# Python-Kindprozesse: Werkzeuge isoliert (-I -B); Auszug api_py.py braucht das Paket über PYTHONPATH (-B -s)
+PY = [sys.executable, "-I", "-B"]
+PYP = [sys.executable, "-B", "-s"]
+DATUM = re.compile(r'^(\s*"generated": ")\d{4}-\d{2}-\d{2}(",?)$|^(- \*\*Stand:\*\* )\d{4}-\d{2}-\d{2}(\.)$', re.M)
+
+
+def ohne_datum(text):
+    """Text ohne das Erzeugungsdatum (api.json: generated, STRUKTUR.md: Stand)."""
+    return DATUM.sub(lambda m: (m.group(1) or m.group(3)) + "DATUM" + (m.group(2) or m.group(4)), text)
 
 
 class Abbruch(Exception):
@@ -196,7 +206,7 @@ def weiter(check, freeze, pass_, opt, tmp, stand):
             os.remove(os.path.join(OUT, f))
     fstatus = 1 if any(rufe_alle([
         ["Rscript", os.path.join(HERE, "api_r.R"), os.path.join(OUT, "api_r.json"), *opt["r"]],
-        ["python3", os.path.join(HERE, "api_py.py"), os.path.join(OUT, "api_py.json"), *opt["py"]],
+        PYP + [os.path.join(HERE, "api_py.py"), os.path.join(OUT, "api_py.json"), *opt["py"]],
         ["julia", "--project=julia", os.path.join(HERE, "api_jl.jl"), os.path.join(OUT, "api_jl.json"), *opt["jl"]]])) else 0
 
     if freeze:
@@ -225,10 +235,18 @@ def weiter(check, freeze, pass_, opt, tmp, stand):
         print("Eingefrorene Schnittstelle: ABWEICHUNG (siehe oben)" if fstatus else
               "Eingefrorene Schnittstelle: R, Python und Julia unverändert")
 
-    status = rufe(["python3", os.path.join(HERE, "compare_api.py"), "--dir", OUT, *pass_])
-    rc = rufe(["python3", os.path.join(HERE, "make_struktur.py")])
+    # --check schreibt api.json und STRUKTUR.md nur nach out/ und vergleicht sie mit den eingecheckten Fassungen
+    api = os.path.join(OUT, "api.json") if check else os.path.join(HERE, "api.json")
+    struktur = os.path.join(OUT, "STRUKTUR.md") if check else os.path.join(ROOT, "STRUKTUR.md")
+    status = rufe(PY + [os.path.join(HERE, "compare_api.py"), "--dir", OUT, "--out", api, *pass_])
+    rc = rufe(PY + [os.path.join(HERE, "make_struktur.py"), "--api", api, "--out", struktur])
     if rc:   # wie set -e in der Shell-Fassung
         return rc if rc > 0 else 128 - rc
+    if check:
+        for neu, alt in ((api, os.path.join(HERE, "api.json")), (struktur, os.path.join(ROOT, "STRUKTUR.md"))):
+            if ohne_datum(lies(neu)) != ohne_datum(lies(alt)):
+                print("%s passt nicht zum Stand (ohne --check neu schreiben)" % os.path.relpath(alt, ROOT))
+                fstatus = 1
     if status < 0:
         status = 128 - status
     return status if status else fstatus

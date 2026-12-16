@@ -8,7 +8,7 @@
 # zweiten Aufruf mit derselben Strategie und Argumentliste einen vollständigen Lauf als Vorlage (_prep_capture:
 # Eingabe der Tagesengine, Zustand vor der Engine, Kalender, Bausteine, Teile der Auswertung ohne den Lauf). Spätere
 # Aufrufe tauschen nur die Kurs- und Signalspalten (aufgefüllt wie in _sim_prepare_data) und rechnen Engine und
-# Auswertung in einem Kernaufruf (simlev_c_run_prepared, core/evaluate_core_impl.h simlev_run::run_prepared);
+# Auswertung in einem Kernaufruf (simlev_c_run_prepared, core/slk_sim_evaluate.h simlev_run::run_prepared);
 # Meldungen der Engine und der Auswertung, Ergebnis und Fehler entstehen mit denselben Funktionen wie in simulation().
 #
 # Bitgleich zu simulation(): dieselben Kernaufrufe in derselben Reihenfolge. Eine Vorlage entsteht nur, wenn die
@@ -165,7 +165,7 @@ function _prep_run(P, data)
         (isfinite(lo) && isfinite(hi) && lo >= 1e-100 && hi <= 1e100) || return nothing
         cols[a] = (k, v)
     end
-    # seit 1.6.7: Signale mit NA (Hinweis in simulation()) rechnet simulation(), 0/1 als true/false wie dort
+    # seit 1.7.0: Signale mit NA (Hinweis in simulation()) rechnet simulation(), 0/1 als true/false wie dort
     for (c, kind) in P.sig
         k, v = _prep_col(shp, c)
         if k == :numeric
@@ -177,7 +177,7 @@ function _prep_run(P, data)
         k == kind || return nothing
         cols[c] = (k, v)
     end
-    # seit 1.6.7: Zeilen ohne Handel nach der Regel auto (Hinweis in simulation()) rechnet simulation()
+    # seit 1.7.0: Zeilen ohne Handel nach der Regel auto (Hinweis in simulation()) rechnet simulation()
     if length(dd) > 1 && !all(_sim_handel_auto([cols[a][2] for a in P.price], dd))
         return nothing
     end
@@ -202,11 +202,11 @@ function _prep_run(P, data)
     cfg.tariff_env = _prep_env_copy(P.env0)
     R = Run(cfg, _prep_shallow(P.fl), false, (P.io::Base.RefValue{IO})[], 0.0, 0.0)
     E = P.E
-    h = ccall((:simlev_c_engine_new, LIBSLC), Ptr{Cvoid}, ())
+    h = SLib.simlev_c_engine_new()
     h == C_NULL && throw(OutOfMemoryError())
-    he = ccall((:simlev_c_eval_new, LIBSLC), Ptr{Cvoid}, ())
+    he = SLib.simlev_c_eval_new()
     if he == C_NULL
-        ccall((:simlev_c_engine_free, LIBSLC), Cvoid, (Ptr{Cvoid},), h)
+        SLib.simlev_c_engine_free(h)
         throw(OutOfMemoryError())
     end
     local res
@@ -218,8 +218,8 @@ function _prep_run(P, data)
         ret, statistics, um, buys, sells = _sim_eval_output(he, E.n, E.na, ev.cnt, nothing, sim.names)
         res = _sim_result(R, sim, ret, statistics, um, buys, sells)
     finally
-        ccall((:simlev_c_eval_free, LIBSLC), Cvoid, (Ptr{Cvoid},), he)
-        ccall((:simlev_c_engine_free, LIBSLC), Cvoid, (Ptr{Cvoid},), h)
+        SLib.simlev_c_eval_free(he)
+        SLib.simlev_c_engine_free(h)
     end
     return res
 end

@@ -12,8 +12,8 @@ import pytest
 
 import simlev as sl
 from simlev import _ext
-from simlev import _lib_models as L
-from simlev._signals_core import research_vec as rv
+from simlev import _gmo_lib_models as L_gmo, _boo_lib_models as L_boo
+from simlev._dsh_signals_core import research_vec as rv
 
 
 def _still(f, *a, **k):
@@ -32,7 +32,8 @@ def _ms_unc(om, al, be, ga, P):
     mu, phi, lam, unc, stat = (np.empty(K) for _ in range(5))
     delta, z, pn = np.empty(K * K), np.empty(n), np.empty(K, dtype=np.int64)
     _ext.slc_bst_ms_info(f(0.01 * np.sin(np.arange(1, n + 1))), reg, f(np.full(n, 1e-4)), f(om), f(al), f(be), f(ga),
-                         np.asarray(P, dtype=np.float64).ravel(order="F"), 0, 0, 1, mu, phi, lam, unc, delta, z, stat, pn)
+                         np.asarray(P, dtype=np.float64).ravel(order="F"), 0, 0, 1, mu, phi, lam, unc, delta, z, stat, pn,
+                         np.empty(K * K), np.empty(3))
     return unc
 
 
@@ -67,7 +68,7 @@ def _frac2(n):
 
 def test_garch_rueckfall(capsys):
     e = _frac2(300)
-    f = L.fit_garch11(e, quiet=True)
+    f = L_gmo.fit_garch11(e, quiet=True)
     assert "konstante Schwankung" in capsys.readouterr().err
     assert f["method"] == "konstant"
     np.testing.assert_allclose([f["mu"], f["omega"], f["persistence"], f["s2_init"]],
@@ -76,20 +77,73 @@ def test_garch_rueckfall(capsys):
                method="garch", n=1, seed=1, cores=1, progress=False)
     np.testing.assert_allclose(np.asarray(b["paths"][0])[:, 0], 100 * np.cumprod(np.r_[1, np.full(120, 1.0003)]),
                                rtol=1e-13)
+    assert f["warn"] == 0 and f["lv_ratio"] == 1.0
+
+
+def test_garch_warnung_text():
+    """Gemeinsame Warnung aus den Merkern des Kerns (seit 1.7.1; Sollwerte und Herleitung in test-bootstrap-modelle.R)."""
+    import simlev._boo_bootstrap as B
+    from simlev._ipr_pruefen import chk_msg
+    assert B._garch_warnung({"warn": 5, "persistence": 0.995, "lv_ratio": 2.5}) == chk_msg(
+        "m.prepare_method_info", chk_msg("m.garch_w_pers", 0.995) + "; " + chk_msg("m.garch_w_lang", 2.5))
+    assert B._garch_warnung({"warn": 3, "persistence": 1.2, "lv_ratio": math.nan}) == chk_msg(
+        "m.prepare_method_info", chk_msg("m.garch_w_instat", 1.2))
+    assert B._garch_warnung({"warn": 4, "persistence": 0.9, "lv_ratio": 0.3}) == chk_msg(
+        "m.prepare_method_info", chk_msg("m.garch_w_lang", 0.3))
+    assert "0.9950 (Warnschwelle 0.99)" in chk_msg("m.garch_w_pers", 0.995) and " 2.5-fach" in chk_msg("m.garch_w_lang", 2.5)
 
 
 def test_reset_spiegelung():
-    d = pd.DataFrame({"a": [1.01, 0.99, 1.02, 1.00, 1.03, 0.98, 1.01, 0.97]})
+    # Jeder Pfadtag ist v_t oder 2 mu - v_t (mu = 1,00125); mit p_break = 1 beginnt jeden Tag ein Segment mit eigenem
+    # Münzwurf: in 400 Pfaden kommen je Zeile genau diese beiden Werte vor.
+    v = [1.01, 0.99, 1.02, 1.00, 1.03, 0.98, 1.01, 0.97]
+    d = pd.DataFrame({"a": v})
     cfg = sl.bootstrap_config({"a": "a"})
-    b = _still(sl.bootstrap, d, cfg, method="reset", n=1, params={"p_break": 1}, seed=1, cores=1, progress=False)
-    soll = 100 * np.cumprod([1, 0.9925, 0.99, 0.9825, 1.00, 0.9725, 0.98, 0.9925, 0.97])
-    np.testing.assert_allclose(np.asarray(b["paths"][0])[:, 0], soll, rtol=1e-13)
+    b = _still(sl.bootstrap, d, cfg, method="reset", n=400, params={"p_break": 1}, seed=1, cores=1, progress=False)
+    R = np.column_stack([np.asarray(P, dtype=float)[1:, 0] / np.asarray(P, dtype=float)[:-1, 0] for P in b["paths"]])
+    for t in range(8):
+        assert sorted(set(np.round(R[t], 12))) == sorted([v[t], round(2.0025 - v[t], 12)])
     d2 = d.copy(); d2.loc[2, "a"] = 2.5
     with pytest.raises(ValueError, match="Zeile 3 der Spalte 'a' ist >= 2"):
         _still(sl.bootstrap, d2, cfg, method="reset", n=1, progress=False)
     with pytest.raises(ValueError, match="Zeile 4 der Spalte 'a' liegt nicht unter dem doppelten Spaltenmittel"):
         _still(sl.bootstrap, pd.DataFrame({"a": [0.3, 0.3, 0.3, 1.5, 0.3, 0.3]}), cfg, method="reset", n=1,
                progress=False)
+
+
+def test_reset_sollwerte():
+    # Sollwerte der Spiegelung (wie R tests/methodik/test-bootstrap-modelle.R: 60 Tage, 4000 Pfade, Schranken 5 ZF):
+    # jeder Tag mit 1/2 gespiegelt, sichtbarer Wechsel je Tag p/2 unabhängig vom Zustand, Mittel s_t s_t+1 = 1 - p;
+    # p_break = 0: Pfad = Daten oder volles Spiegelbild, Pfadmittel = mu.
+    n, m = 60, 4000
+    v = 1 + 3e-4 + 0.01 * np.sin(1.3 * np.arange(1, n + 1))
+    mu = float(np.mean(v))
+
+    def zeichen(p):
+        bb = _still(sl.bootstrap, pd.DataFrame({"a": v}), sl.bootstrap_config({"a": "a"}), method="reset", n=m,
+                    params={"p_break": p}, seed=7, cores=1, progress=False)
+        R = np.column_stack([np.asarray(P, dtype=float)[1:, 0] / np.asarray(P, dtype=float)[:-1, 0] for P in bb["paths"]])
+        S = np.where(np.abs(R - v[:, None]) <= 1e-9, 1.0, np.where(np.abs(R - (2 * mu - v[:, None])) <= 1e-9, -1.0, np.nan))
+        return R, S
+
+    fenster = [slice(0, 1), slice(1, 10), slice(10, 30), slice(30, 60)]
+    for p in (0.05, 0.2):
+        _, S = zeichen(p)
+        assert not np.isnan(S).any()
+        a, z = S[:-1], S[1:]
+
+        def wz(sel):
+            w = float(np.mean(a[sel] != z[sel]))
+            return abs(w - p / 2) / math.sqrt(p / 2 * (1 - p / 2) / int(np.sum(sel)))
+
+        assert all(abs(float(np.mean(S[f] < 0)) - 0.5) <= 0.04 for f in fenster)
+        assert float(np.max(np.abs(S.mean(axis=1)))) <= 0.08
+        assert wz(a == a) <= 5 and wz(a > 0) <= 5 and wz(a < 0) <= 5
+        assert abs(float(np.mean(a * z)) - (1 - p)) <= 10 * math.sqrt(p / 2 * (1 - p / 2) / a.size)
+    R0, S0 = zeichen(0.0)
+    assert all((s == s[0]).all() for s in S0.T)
+    assert abs(float(np.mean(S0[0] < 0)) - 0.5) <= 0.04
+    np.testing.assert_allclose(R0.mean(axis=0), mu, rtol=1e-13)
 
 
 def test_evt_kopplung_und_abbruch():
@@ -122,3 +176,30 @@ def test_standard_auswahl_studie():
     np.testing.assert_allclose(w0[6:8], [0, 3.841458820694124 / 1003.841458820694], rtol=1e-12, atol=0)
     w5 = rv(33, np.r_[1, 1, 0, 0, np.ones(4)], [0, 4, 4, 0, 1], 8)
     np.testing.assert_allclose(w5[6:8], [0.5 - 0.3499610108478506, 0.5 + 0.3499610108478506], rtol=1e-12)
+
+
+def test_ms_start_mittel_hoch():
+    # seit 1.7.1 (Sollwerte und Herleitung in tests/methodik/test-bootstrap-modelle.R): sum pi_k mu_k = Stichprobenmittel,
+    # Kennzahlen, Merker hoch des Pfads genau über dem 4-Fachen von vref
+    n = 300
+    t = np.arange(1, n + 1)
+    y = 0.01 * np.sin(t * 0.7) * (1 + (t > 150)) + 2e-4
+    reg = np.ascontiguousarray((1 + (t > 150)).astype(np.int32))
+    f = lambda v: np.ascontiguousarray(np.asarray(v, dtype=np.float64))   # noqa: E731
+    K = 2
+    mu, phi, lam, unc, stat = (np.empty(K) for _ in range(5))
+    delta, z, pn, h0, kenn = np.empty(K * K), np.empty(n), np.empty(K, dtype=np.int64), np.empty(K * K), np.empty(3)
+    P = np.array([[0.97, 0.03], [0.05, 0.95]])
+    _ext.slc_bst_ms_info(f(y), reg, f(np.full(n, 1e-4)), f([2e-6, 1e-5]), f([0.05, 0.1]), f([0.9, 0.8]), f([0.04, 0.08]),
+                         P.ravel(order="F"), 0, 0, 1, mu, phi, lam, unc, delta, z, stat, pn, h0, kenn)
+    assert abs(float(stat @ mu) - float(np.mean(y))) <= 1e-14 * abs(float(np.mean(y)))
+    d = h0[[0, 3]]
+    np.testing.assert_allclose(kenn[:2], [np.var(y, ddof=1), np.sqrt(d.max() / d.min())], rtol=1e-12)
+
+    def gen(vref):
+        s = sl._abh_lib.main_stream(3)
+        return L_boo.boot_ms_garch(20, 0, 1, 2, [0, 0], [0, 0], [0, 0], [1, 1], [0, 0], [0, 0], [0, 0], np.eye(2),
+                               np.zeros((2, 2)), [1, 1], [1, 0], [np.arange(1, 3), np.arange(1, 3)], [-1.0, 1.0], [], [], [],
+                               [], [], [], [], np.zeros((0, 0)), h_start=np.full((2, 2), 4e-4), vref=vref, stream=s)
+    assert gen(1e-4 * (1 - 1e-9))["hoch"] is True
+    assert gen(1e-4 * (1 + 1e-9))["hoch"] is False

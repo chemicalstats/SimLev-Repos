@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/copalt_fuzz.R – Fuzz der fünf alten Copula-Familien (Gauß, t, Clayton, Gumbel, Frank mit
-# Rotationen): seit 1.6.7 rechnet copula_fit sie ganz im Kern (core/slc_cop.cpp, sl_cop_fit), .cop_ll und .cop_lambda
+# Rotationen): seit 1.7.0 rechnet copula_fit sie ganz im Kern (core/slc_abh_cop.cpp, sl_cop_fit), .cop_ll und .cop_lambda
 # sind Hüllen auf sl_cop_loglik und sl_cop_tail; bis 1.6.6 rechneten die Sprachen sie je für sich.
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/copalt_fuzz.R <n> <seed>
@@ -25,7 +25,7 @@ ref_bereich("copalt_fuzz", alle = TRUE); ref_init("copalt_fuzz")
 num <- function(v) sprintf("%.17g", v)
 vr <- function(p) sprintf("c(%s)", paste(num(p), collapse = ", "))
 vp <- function(p) sprintf("[%s]", paste(num(p), collapse = ", "))
-PY <- "import simlev\nfrom simlev import dependence as D\n"
+PY <- "import simlev\nfrom simlev import _pz_abh as D\n"
 JL <- "D = SL.Dependence\n"
 ALT <- c("gaussian", "t", "frank", "clayton", "clayton_90", "clayton_180", "clayton_270",
          "gumbel", "gumbel_90", "gumbel_180", "gumbel_270")

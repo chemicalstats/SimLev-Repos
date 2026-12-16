@@ -1,0 +1,9 @@
+fall	verfahren	sd_%	mdd_%	schlechteste_20T_%	Kurtosis
+Rest_unabhaengig	Wahrheit	1.1531	40.0048	-25.6923	12.4745
+Rest_unabhaengig	iid	1.1576	40.8753	-25.3878	12.4987
+Rest_unabhaengig	Block20	1.1593	41.2223	-25.5882	12.4399
+Rest_unabhaengig	Block20_skaliert	1.2244	43.6263	-28.1891	13.1901
+Rest_Vola_mit_Index	Wahrheit	1.1453	39.7215	-24.8408	12.2658
+Rest_Vola_mit_Index	iid	1.1562	40.3775	-23.8025	11.9263
+Rest_Vola_mit_Index	Block20	1.1543	40.4541	-23.9178	11.9016
+Rest_Vola_mit_Index	Block20_skaliert	1.1582	40.154	-24.8845	11.7217

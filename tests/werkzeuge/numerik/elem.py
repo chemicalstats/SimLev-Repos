@@ -3,18 +3,18 @@
 
     python3 tests/werkzeuge/numerik/elem.py [--repo R] [--check] [--liste]
 
-Die Elementarfunktionen des Kerns stehen an einer Stelle, ``core/slc_elem.h`` (mit ``core/slc_elem.cpp``):
+Die Elementarfunktionen des Kerns stehen an einer Stelle, ``core/slc_gel_elem.h`` (mit ``core/slc_gel_elem.cpp``):
 ``sl_exp``, ``sl_log``, ``sl_log1p``, ``sl_expm1``, ``sl_pow``, ``sl_sin``, ``sl_cos``, ``sl_tan``, ``sl_atan``,
 ``sl_asin``, ``sl_tanh``, ``sl_log10``, ``sl_log2``, ``sl_hypot`` für die Rechnungen des Kerns und ``sl_libm_*``
 (System-libm mit Absicht) nur für die Nachbauten von R-Grundfunktionen, deren Ergebnis R selbst mit der libm rechnet
 (Ausgabe und Lesen von Zahlen, R-Ausdrücke in Python). ``lgamma`` hat eine eigene Umsetzung (``slc_lgamma_pos``,
-``core/slc_special.cpp``).
+``core/slc_gsp_special.cpp``).
 
 Durchsucht (auf dem Quelltext ohne Kommentare und Zeichenketten) ``core/*.h``, ``core/*.cpp`` und die Hüllen ohne
 Kernkopie (``r/src/*.cpp``/``*.h``, ``python/src/_ext*``, ``julia/deps/*.cpp``) nach
 
   aufruf   direkter Aufruf einer libm-Funktion (``exp(``, ``std::exp(``, ``::exp(`` …, auch die Formen mit ``f``
-           und ``l``) außerhalb von ``core/slc_elem.h``/``core/slc_elem.cpp``,
+           und ``l``) außerhalb von ``core/slc_gel_elem.h``/``core/slc_gel_elem.cpp``,
   verweis  derselbe Name ohne Aufruf (Funktionszeiger; nur die Grundnamen, ``sinf`` kann eine Variable sein),
   libm     Aufruf von ``sl_libm_*`` außerhalb der Dateien in LIBM_ERLAUBT.
 
@@ -37,10 +37,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import numerik as N  # noqa: E402
 
-STELLE = ("core/slc_elem.h", "core/slc_elem.cpp")
+STELLE = ("core/slc_gel_elem.h", "core/slc_gel_elem.cpp")
 # Dateien, die die System-libm mit Absicht rufen dürfen: Nachbauten von R-Grundfunktionen nur für Python und Julia
 # (R rechnet dort selbst mit der libm)
-LIBM_ERLAUBT = ("core/slc_rbase.cpp", "core/slc_rbase_fmt.cpp", "core/slc_rbase_num.cpp")
+LIBM_ERLAUBT = ("core/slc_gnu_rbase.cpp", "core/slc_gel_rbase.cpp", "core/slc_gka_rbase.cpp", "core/slc_gla_rbase.cpp",
+                "core/slc_gop_rbase.cpp", "core/slc_gfm_rbase_fmt.cpp", "core/slc_gnu_rbase_num.cpp")
 EIGENE = ("exp log log1p expm1 pow sin cos tan atan asin tanh log10 log2 hypot").split()
 LIBM_BASIS = ("exp exp2 exp10 expm1 log log2 log10 log1p logb pow sin cos tan asin acos atan atan2 sinh cosh tanh "
               "asinh acosh atanh hypot cbrt erf erfc tgamma lgamma").split()

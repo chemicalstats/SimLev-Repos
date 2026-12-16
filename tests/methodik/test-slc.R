@@ -111,6 +111,15 @@ tabelle("slc: lineare Algebra, kleinste Quadrate, Logit, Stineman, Glättungsspl
       quelle = "Handrechnung (Herleitung im Test)"),
   bed(all(e$vectors[1, ] > 0 | e$vectors[2, ] > 0),
       quelle = "Handrechnung (Herleitung im Test)"))
+# seit 1.7.1: subnormale Einträge. B = s (2 1; 1 2) hat die Eigenwerte 3 s und s, Vektoren (1, 1) / sqrt(2) und
+# (1, -1) / sqrt(2); für s = 2^-1060 und 2^-1072 sind 3 s und s exakt darstellbar (bis 1.7.0 Skalierungsfaktor 2^1059
+# bzw. 2^1071 nicht darstellbar, Ergebnis NaN)
+es <- lapply(c(-1060, -1072), function(k) sl$.sl_eigen_sym(matrix(c(2, 1, 1, 2), 2) * 2^k))
+tabelle("slc: Eigenzerlegung subnormaler Matrizen (Handrechnung)",
+  ident(es[[1]]$values, c(3, 1) * 2^-1060, quelle = "Handrechnung (Herleitung im Test)"),
+  ident(es[[2]]$values, c(3, 1) * 2^-1072, quelle = "Handrechnung (Herleitung im Test)"),
+  wert(es[[1]]$vectors, matrix(c(1, 1, 1, -1), 2) / sqrt(2), tol = 1e-15, quelle = "Handrechnung (Herleitung im Test)"),
+  wert(es[[2]]$vectors, matrix(c(1, 1, 1, -1), 2) / sqrt(2), tol = 1e-15, quelle = "Handrechnung (Herleitung im Test)"))
 X <- matrix(as.double(1:6), 2)
 tabelle("slc: lineare Algebra, kleinste Quadrate, Logit, Stineman, Glättungsspline, Kerndichte gegen R bzw. analytische Werte (Rauchprobe lineare Algebra)",
   bed(identical(sl$.sl_matmul(X, t(X)), X %*% t(X)),

@@ -8,7 +8,7 @@ tests/schnittstelle/run.py            # aus beliebigem Ordner; Bericht auf der K
 tests/schnittstelle/run.py --check    # Rückgabewert 1, wenn nicht erklärte Abweichungen bleiben
                                      # oder eine Sprache vom eingefrorenen Stand (frozen/) abweicht
 tests/schnittstelle/run.py --freeze   # frozen/ neu festschreiben; nur mit neuem Eintrag in CHANGES.md
-tests/schnittstelle/run.py -v --md /tmp/abweichungen.md   # auch bewusste zeigen, Liste als Markdown
+tests/schnittstelle/run.py -v --md <abweichungen.md>   # auch bewusste zeigen, Liste als Markdown
 ```
 
 Braucht `Rscript` (mit jsonlite), `python3` und `julia` (Projekt `julia/`); sonst nur die
@@ -60,7 +60,7 @@ gleich. `stand` nennt den Eintrag in `CHANGES.md`.
 `Methode neu/weg`, `Argument neu/weg`, `Argumente umsortiert`, `Art von x
 geändert`, `Standardwert von x geändert`, `Klasse neu/weg`) und den Weg zum
 Neu-Festschreiben. Von Hand: `Rscript tests/schnittstelle/api_r.R
-/tmp/a.json --frozen-check tests/schnittstelle/frozen/r.json` (entsprechend
+<api.json> --frozen-check tests/schnittstelle/frozen/r.json` (entsprechend
 `api_py.py`, `julia --project=julia tests/schnittstelle/api_jl.jl`).
 
 **Neu festschreiben** (eine gewollte Änderung, z. B. ein neues Argument):

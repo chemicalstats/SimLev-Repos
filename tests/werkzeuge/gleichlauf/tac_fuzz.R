@@ -1,4 +1,4 @@
-# tests/werkzeuge/gleichlauf/tac_fuzz.R – Fuzz der Taktik (seit 1.6.7 im gemeinsamen Kern core/slc_tac.cpp: Gewichte,
+# tests/werkzeuge/gleichlauf/tac_fuzz.R – Fuzz der Taktik (seit 1.7.0 im gemeinsamen Kern core/slc_tak_tac.cpp: Gewichte,
 # Regelauswahl, Rotation, Risiko des Portfolios, Exposure der Ziel- und der bedingten Volatilität, Mischung, Glidepath,
 # Gewichte und Termine von tactical_simulation; bis 1.6.6 je Sprache eine Fassung).
 #
@@ -26,7 +26,7 @@ args <- commandArgs(TRUE)
 N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] else 20261148)
 ref_bereich("tac_fuzz", alle = TRUE); ref_init("tac_fuzz")
 
-PY <- "import simlev\nfrom simlev import tactical as T\n"
+PY <- "import simlev\nfrom namensraum import namensraum\nT = namensraum('_tak_tactical', '_pz_tak')\n"
 JL <- "T = SL.Tactical\n"
 num <- function(x) format(x, digits = 17)
 `%||%` <- function(a, b) if (is.null(a)) b else a

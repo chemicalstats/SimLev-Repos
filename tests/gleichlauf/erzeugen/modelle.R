@@ -15,7 +15,7 @@ EIN <- list()   # Eingaben je bisherigem Fall (Momentaufnahme an der Stelle, an 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul ms_garch
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-P <- "from simlev import ms_garch as M\n"
+P <- "from simlev import _boo_ms_garch as M\n"
 J <- function(code) paste0("const M = SimLev.MsGarch\n", code)
 # ── Daten (je n = 500 Tagesrenditen, Mittelwert ungefähr 0) ─────────────────
 # Simulation eines MS-GJR-GARCH(1,1) mit parallelen Varianzpfaden je Regime
@@ -58,7 +58,7 @@ for (k in names(errs)) {
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
-            py = r"(from simlev import ms_garch as M)",
+            py = r"(from simlev import _boo_ms_garch as M)",
             jl = r"(const M = SimLev.MsGarch)")
 
 ref_init("ms_garch", gruppe = "fehler")
@@ -76,7 +76,7 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul regimes
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-P <- "from simlev import _dependence_core as C\nfrom simlev import regimes as RG\n"
+P <- "from simlev import _abh_dependence_core as C\nfrom namensraum import namensraum\nRG = namensraum('_reg_regimes', '_pz_reg')\n"
 J <- 'C = SL.DependenceCore\nRG = SL.Regimes\n'
 # ── Kerne und Hilfen ─────────────────────────────────────────────────────
 set.seed(6); Tn <- 200; K <- 3
@@ -117,8 +117,8 @@ EIN[["regimes/states_err"]] <- list(d = d, dq = dq)
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
-            py = r"(from simlev import _dependence_core as C
-from simlev import regimes as RG)",
+            py = r"(from simlev import _abh_dependence_core as C
+from namensraum import namensraum; RG = namensraum('_reg_regimes', '_pz_reg'))",
             jl = r"(C = SL.DependenceCore
 RG = SL.Regimes)")
 
@@ -178,7 +178,7 @@ ref_done()
 # Modul dependence
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 `%||%` <- function(a, b) if (is.null(a)) b else a
-P <- "from simlev import _dependence_core as C\nfrom simlev import dependence as D\n"
+P <- "from simlev import _abh_dependence_core as C\nfrom namensraum import namensraum\nD = namensraum('_abh_dependence', '_pz_abh', '_reg_dependence', '_sze_dependence', '_gnu_dependence')\n"
 J <- 'D = SL.Dependence\nC = SL.DependenceCore\nsub(m, r, c) = SL.NamedMat(m.data[r, c]; colnames = m.colnames[c])\n'
 qcase <- function(id, specs) {
     inp <- list()
@@ -227,7 +227,7 @@ Mn <- M; Mn[5, 3] <- NA
 EIN[["dependence/kendall_na"]] <- list(Mn = Mn)
 # DCC-Filter. Seit 1.0.0 neu gefasst: der frühere Kern .dcc_filter (dependence_core.cpp) und seine Ports
 # (Python _dependence_core, Julia DependenceCore) sind entfallen; dieselben Aufrufe über den
-# slc-Filter (R .sl_dcc_filter, Python simlev._lib.dcc_filter, Julia SLib.dcc_filter).
+# slc-Filter (R .sl_dcc_filter, Python simlev._pz_abh.dcc_filter, Julia SLib.dcc_filter).
 set.seed(11); Z <- matrix(rnorm(600), 200); Z[, 2] <- 0.5 * Z[, 1] + Z[, 2]; Z[, 3] <- Z[, 3] - 0.3 * Z[, 1]
 Qb <- cor(Z)
 Qs <- matrix(c(1, 1, 1, 1), 2)
@@ -386,7 +386,7 @@ set.seed(4); n <- 600   # bis 1.4.1 n <- 1200 (kürzer, Abdeckung gleich)
 e <- matrix(rnorm(2 * n), ncol = 2) %*% chol(matrix(c(1, .5, .5, 1), 2))
 h <- data.frame(us = exp(0.01 * e[, 1]), eu = exp(0.01 * e[, 2]), jp = exp(0.012 * rnorm(n)), infl = rep(c(1, 5, 1), c(400, 400, 400)))
 cfg <- bootstrap_config(c(us = "us", eu = "eu"))
-PB <- paste0(P, "from simlev import bootstrap as BS\n")
+PB <- paste0(P, "from simlev import _boo_bootstrap as BS\n")
 JB <- paste0(J, "BS = SL.Bootstrap\n")
 EIN[["dependence/valdep"]] <- list(h = h)
 EIN[["dependence/valdep_err1"]] <- list(h = h[1:5, ])
@@ -411,8 +411,8 @@ for (k in seq_along(RSE <- c("infl >", "zz > 1", "infl[1] > 0", "infl > 2 &&& us
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
-            py = r"(from simlev import _dependence_core as C
-from simlev import dependence as D)",
+            py = r"(from simlev import _abh_dependence_core as C
+from namensraum import namensraum; D = namensraum('_abh_dependence', '_pz_abh', '_reg_dependence', '_sze_dependence', '_gnu_dependence'))",
             jl = r"(D = SL.Dependence
 C = SL.DependenceCore
 sub(m, r, c) = SL.NamedMat(m.data[r, c]; colnames = m.colnames[c]))")
@@ -503,7 +503,7 @@ SZ("quantils_und_tail_regression", "quantile_regression (mit und ohne Regressor)
 SZ("teilmengen_nach_bedingung", "Bootstrap mit Abhängigkeit (valdep), regime_subset nach Datum und mit Bedingungen in R-Syntax", vor = VOR, teile = list(
   valdep = teil(
     r"(b <- bootstrap(h, cfg, 'stationary', n = 6, params = list(L = 20), seed = 1, progress = FALSE); dependence_validate(b, h, agg = 5, max_paths = 4))",
-    r"(from simlev import bootstrap as BS
+    r"(from simlev import _boo_bootstrap as BS
 cfg = BS.bootstrap_config({'us': 'us', 'eu': 'eu'})
 b = BS.bootstrap(h, cfg, method='stationary', n=6, params={'L': 20}, seed=1, progress=False)
 result = D.dependence_validate(b, h, agg=5, max_paths=4))",
@@ -683,12 +683,12 @@ TB("regime_subset", "Meldungen und Warnungen von regime_subset je Zeile (Eingabe
 ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Grenzfälle von Abhängigkeit, Regression im Rand und Regimen (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der
+# Grenzfälle von Abhängigkeit, Regression im Rand und Regimen (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug der
 # Rechnungen in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed), die Fälle davor bleiben unverändert.
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(from simlev import _dependence_core as C
-from simlev import dependence as D)",
+            py = r"(from simlev import _abh_dependence_core as C
+from namensraum import namensraum; D = namensraum('_abh_dependence', '_pz_abh', '_reg_dependence', '_sze_dependence', '_gnu_dependence'))",
             jl = r"(D = SL.Dependence
 C = SL.DependenceCore)")
 dm7 <- mkdata(167, n = 500)
@@ -721,7 +721,7 @@ SZ("abhaengigkeit_raender", "dependence_analysis mit Tageskalender und filled sa
     r"(result = D.dependence_analysis(dm7, ["stocks", "bonds"]; conditions = ["inflation", "st"], n_regimes = 2, B = 9, seed = 4, copulas = false, dcc = false))"),
   da_seed_null = teil(
     r"(simlev_seed(11); x <- dependence_analysis(dm7, c('stocks', 'gold'), conditions = 'inflation', B = 5, copulas = FALSE, dcc = FALSE); list(x, SimLev:::.sl_runif(1)))",
-    r"(simlev.simlev_seed(11); x = D.dependence_analysis(dm7, ['stocks', 'gold'], conditions='inflation', B=5, copulas=False, dcc=False); result = [x, simlev._lib.runif(1)])",
+    r"(simlev.simlev_seed(11); x = D.dependence_analysis(dm7, ['stocks', 'gold'], conditions='inflation', B=5, copulas=False, dcc=False); result = [x, simlev._pz_gzu.runif(1)])",
     r"(SL.simlev_seed(11); x = D.dependence_analysis(dm7, ["stocks", "gold"]; conditions = "inflation", B = 5, copulas = false, dcc = false); result = Any[x, SL.SLib.runif(1)])"),
   dr_raender = teil(
     paste0(FILL$r, "list(SimLev:::.dep_returns(dd, c('stocks', 'bonds'), 'lead', 'day'), SimLev:::.dep_returns(dw7, c('stocks', 'gold'), 'lead', 'day'), SimLev:::.dep_returns(dw7, c('stocks', 'gold'), 'lead', 'week'), SimLev:::.dep_returns(dm7[1:8, ], c('stocks', 'bonds'), NULL, 'week'))"),
@@ -748,7 +748,7 @@ SZ("randregression_und_validierung_raender", "tail_regression mit B = 0, konstan
     r"(result = D.tail_regression(dm7, "gold", "st"; quantiles = [0.25, 0.75], frequency = "day", B = 7, block = 2, seed = 8))"),
   valdep_drei = teil(
     r"(b <- bootstrap(h9, bootstrap_config(c(a = 'a', b = 'b', c = 'c')), 'stationary', n = 4, params = list(L = 15), seed = 2, progress = FALSE); list(dependence_validate(b, h9, agg = 1, max_paths = Inf), dependence_validate(b, h9, agg = 3, q = 0.2, max_paths = 2)))",
-    r"(from simlev import bootstrap as BS
+    r"(from simlev import _boo_bootstrap as BS
 b = BS.bootstrap(h9, BS.bootstrap_config({'a': 'a', 'b': 'b', 'c': 'c'}), method='stationary', n=4, params={'L': 15}, seed=2, progress=False)
 result = [D.dependence_validate(b, h9, agg=1, max_paths=np.inf), D.dependence_validate(b, h9, agg=3, q=0.2, max_paths=2)])",
     r"(BS = SL.Bootstrap
@@ -765,8 +765,8 @@ TB("tail_regression_konstant", "tail_regression mit einem überall konstanten Tr
 ref_done()
 
 VOR <- list(r = r"()",
-            py = r"(from simlev import _dependence_core as C
-from simlev import regimes as RG)",
+            py = r"(from simlev import _abh_dependence_core as C
+from namensraum import namensraum; RG = namensraum('_reg_regimes', '_pz_reg'))",
             jl = r"(C = SL.DependenceCore
 RG = SL.Regimes)")
 ref_init("regimes", gruppe = "gleichlauf")
@@ -781,11 +781,11 @@ result = vcat([Any[RG.regime_states(hmm, dq; type = ty, output = o, lag = 0), RG
 ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Startwert .hmm_init_rank mit cut(rank(vol), k) bei konstanter Schwankung (Spannweite 0) und ohne (seit 1.6.7;
+# Startwert .hmm_init_rank mit cut(rank(vol), k) bei konstanter Schwankung (Spannweite 0) und ohne (seit 1.7.0;
 # Erwartung mit dem Stand vor dem Umzug von cut in den Kern erzeugt). Eigene Zufallsfolge (set.seed).
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(from simlev import regimes as RG)",
+            py = r"(from namensraum import namensraum; RG = namensraum('_reg_regimes', '_pz_reg'))",
             jl = r"(RG = SL.Regimes)")
 set.seed(185)
 K10 <- list(Xk = cbind(rep(c(0.01, -0.01), 60)), Xz = cbind(rnorm(150, 0, 0.01), rnorm(150, 0, 0.02)))
@@ -804,11 +804,11 @@ ref_done()
 
 
 # ══════════════════════════════════════════════════════════════════════════════════
-# Skalierung der Quantilsregression direkt (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug von .qr_scale/.qr_unscale
+# Skalierung der Quantilsregression direkt (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug von .qr_scale/.qr_unscale
 # und der Bootstrap-Schleife von tail_regression in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed).
 # ══════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(from simlev import dependence as D)",
+            py = r"(from namensraum import namensraum; D = namensraum('_abh_dependence', '_pz_abh', '_reg_dependence', '_sze_dependence', '_gnu_dependence'))",
             jl = r"(D = SL.Dependence)")
 set.seed(171); n11 <- 60
 X11 <- cbind(1, rnorm(n11, 2, 3), runif(n11, -1e3, 1e3)); X11c <- cbind(rnorm(n11), -4, 7 * (1:n11))
@@ -831,13 +831,13 @@ SZ("qr_skalierung_raender", ".qr_scale mit und ohne Konstante, Spalte ohne Streu
   inp = K11)
 ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Regimemodell an den Rändern (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Startwerte, der Kennzahlen und
+# Regimemodell an den Rändern (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug der Startwerte, der Kennzahlen und
 # von regime_states in den gemeinsamen Kern erzeugt): Kurse mit abwechselnd 0,1 % und 0,3 % Tagesrendite (gleiche
 # Kursbits in allen Sprachen), .hmm_init_cl mit leerer Klasse und Klasse aus einer Zeile, regime_states mit Datum als
 # Text, Tabelle, fehlendem Datum und nur Tagen vor dem ersten Periodenende. Eigene Zufallsfolge (set.seed).
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(from simlev import regimes as RG)",
+            py = r"(from namensraum import namensraum; RG = namensraum('_reg_regimes', '_pz_reg'))",
             jl = r"(RG = SL.Regimes)")
 set.seed(193)
 r15 <- rep(c(0.001, 0.003), length.out = 299)
@@ -869,11 +869,11 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Kennzahlen von Abhängigkeit an den Rändern: Regimekorrelation direkt, rollende Korrelation mit Fenstern ohne
 # Schwankung, Regime ausserhalb der Grenzen, Bootstrap mit drei Regimen und seltenem Regime, Tail-Abhängigkeit mit
-# Bindungen, Validierung mit konstanter Spalte; Fehler von tail_covar und dependence_dcc (seit 1.6.7; Erwartung mit
+# Bindungen, Validierung mit konstanter Spalte; Fehler von tail_covar und dependence_dcc (seit 1.7.0; Erwartung mit
 # dem Stand vor dem Umzug der Rechnungen in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed).
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(from simlev import dependence as D)",
+            py = r"(from namensraum import namensraum; D = namensraum('_abh_dependence', '_pz_abh', '_reg_dependence', '_sze_dependence', '_gnu_dependence'))",
             jl = r"(D = SL.Dependence)")
 set.seed(195)
 X18 <- matrix(rnorm(300), 100); X18[, 3] <- X18[, 3] + 0.5 * X18[, 1]
@@ -908,7 +908,7 @@ result = [D._dep_reg_cor(X18, r, 3, pr), D._dep_reg_cor(X18, r, 3, pr; rank = tr
     r"(result = [D.tail_dependence(tx18, ty18, [0.01, 0.1, 0.5]), D.tail_dependence(ty18, tz18, [0.001, 0.3]), D.tail_dependence(ty18, ty18, 0.2)])"),
   valdep_konstant = teil(
     r"(b <- bootstrap(h18, bootstrap_config(c(a = 'a', b = 'b', c = 'c')), 'stationary', n = 3, params = list(L = 10), seed = 4, progress = FALSE); list(dependence_validate(b, h18, agg = 20), dependence_validate(b, h18, agg = 2, q = 0.05, max_paths = 1)))",
-    r"(from simlev import bootstrap as BS
+    r"(from simlev import _boo_bootstrap as BS
 b = BS.bootstrap(h18, BS.bootstrap_config({'a': 'a', 'b': 'b', 'c': 'c'}), method='stationary', n=3, params={'L': 10}, seed=4, progress=False)
 result = [D.dependence_validate(b, h18, agg=20), D.dependence_validate(b, h18, agg=2, q=0.05, max_paths=1)])",
     r"(BS = SL.Bootstrap
@@ -940,7 +940,7 @@ TB("abhaengigkeit_kennzahlen_meldungen", "tail_covar mit Anlage ohne Schwankung 
     r"(result = D.dependence_dcc(R18))"),
   zeile("valdep_bloecke",
     r"(b <- bootstrap(h18, bootstrap_config(c(a = 'a', b = 'b')), 'stationary', n = 2, params = list(L = 10), seed = 4, progress = FALSE); dependence_validate(b, h18, agg = 21))",
-    r"(from simlev import bootstrap as BS
+    r"(from simlev import _boo_bootstrap as BS
 b = BS.bootstrap(h18, BS.bootstrap_config({'a': 'a', 'b': 'b'}), method='stationary', n=2, params={'L': 10}, seed=4, progress=False)
 result = D.dependence_validate(b, h18, agg=21))",
     r"(BS = SL.Bootstrap
@@ -952,7 +952,7 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════
 # Periodenrenditen und unbedingter Teil von dependence_analysis: Monatsdaten mit Kurslücken, drei Quantile mit window,
 # fünf Anlagen; .dep_returns mit leerer Tabelle (day), Zustand nur NA, drop_flat = FALSE; Anlage ganz ohne Schwankung
-# (Warnungen von cor) (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den gemeinsamen Kern
+# (Warnungen von cor) (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den gemeinsamen Kern
 # erzeugt). Eigene Zufallsfolge (set.seed).
 # ════════════════════════════════════════════════════════════════════════
 d19 <- mkdata(172, n = 1200); d19$bonds[c(40:52, 300, 700:705)] <- NA
@@ -988,7 +988,7 @@ ref_done()
 # Restrechnungen von dependence und regimes im Kern: automatische Blocklänge von tail_regression, Standardfamilien von
 # copula_fit bei negativer Abhängigkeit, bedingte Analyse mit Copulas (Vorzeichen je Regime), Läufe von
 # regime_subset mit min_run, Pseudo-Beobachtungen mit Bindungen, Startwert .hmm_init_rank ohne endliche Schwankung
-# (Fenster länger als die Reihe) (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug in den Kern erzeugt). Eigene
+# (Fenster länger als die Reihe) (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug in den Kern erzeugt). Eigene
 # Zufallsfolge (set.seed).
 # ══════════════════════════════════════════════════════════════════
 d20 <- mkdata(203, n = 900)
@@ -1020,7 +1020,7 @@ SZ("dependence_restrechnungen", "tail_regression mit automatischer Blocklänge, 
   inp = K20)
 ref_done()
 VOR <- list(r = r"()",
-            py = r"(from simlev import regimes as RG)",
+            py = r"(from namensraum import namensraum; RG = namensraum('_reg_regimes', '_pz_reg'))",
             jl = r"(RG = SL.Regimes)")
 ref_init("regimes", gruppe = "gleichlauf")
 SZ("hmm_start_ohne_schwankung", ".hmm_init_rank mit einem Fenster länger als die Reihe (keine endliche Schwankung, Klassen cut(seq_len(T), k)), k = 2 und 3", vor = VOR, teile = list(

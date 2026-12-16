@@ -1,6 +1,6 @@
 # tests/werkzeuge/gleichlauf/ep_fuzz.R – Fuzz von scenario_entropy_pooling, dessen Rechenteil (Prior, Mittel, Zeilen der
-# Annahmen, duale Aufgabe mit dem Optimierer, Erfüllung, Zusammenfassung, Korrelation, effektive Anzahl) seit 1.6.7 im
-# Kern liegt (core/slc_scen.cpp; bis 1.6.6 rechneten die Sprachen ihn je für sich).
+# Annahmen, duale Aufgabe mit dem Optimierer, Erfüllung, Zusammenfassung, Korrelation, effektive Anzahl) seit 1.7.0 im
+# Kern liegt (core/slc_por_scen.cpp; bis 1.6.6 rechneten die Sprachen ihn je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/ep_fuzz.R <n> <seed>
 #
@@ -30,7 +30,7 @@ numf <- function(v) {
 sr <- function(v) sprintf("c(%s)", paste0("'", v, "'", collapse = ", "))
 sp <- function(v) sprintf("[%s]", paste0("'", v, "'", collapse = ", "))
 sj <- function(v) sprintf("[%s]", paste0("\"", v, "\"", collapse = ", "))
-PY <- "import simlev\nfrom simlev import scenarios as SC\n"
+PY <- "import simlev\nfrom simlev import _por_scenarios as SC\n"
 JL <- ""
 
 # eine Annahme je Sprache (r, py, jl)

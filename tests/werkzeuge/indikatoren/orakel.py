@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-# tests/werkzeuge/indikatoren/orakel.py – Orakelvergleich der Indikatorbibliothek (seit 1.6.6; Skizze
-# p166/vor/ind §6 Nr. 9, Katalog p165 IND §7.4). Nur Entwicklung: TTR 0.24.4.1 (GPL) und TA-Lib 0.8.3 (BSD) werden nur
+# tests/werkzeuge/indikatoren/orakel.py – Orakelvergleich der Indikatorbibliothek (seit 1.6.6). Nur Entwicklung: TTR 0.24.4.1 (GPL) und TA-Lib 0.8.3 (BSD) werden nur
 # aufgerufen, nichts übernommen; SimLev hängt von keinem ab.
 #
 #   R_LIBS=<R-Bibliothek mit SimLev> tests/werkzeuge/indikatoren/orakel.py --ttr <bibliothek mit TTR> \

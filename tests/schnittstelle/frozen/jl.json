@@ -1,6 +1,6 @@
 {
  "language": "Julia",
- "stand": "2026-11-22 – 1.6.7: Fenster der rollierenden Renditen im Dashboard",
+ "stand": "2026-12-01 – 1.8.0: Julia-Vertretermethode nach Ladefolge (attrs; Schnittstelle unverändert)",
  "hinweis": "Erzeugt von tests/schnittstelle/run.py --freeze (mit Eintrag in CHANGES.md); nicht von Hand ändern.",
  "functions": {
   "asset_config": [
@@ -17,7 +17,7 @@
    {"name": "wrapper", "kind": "positional", "default": "nothing"}
   ],
   "attrs": [
-   {"name": "F", "kind": "positional", "default": null}
+   {"name": "x", "kind": "positional", "default": null}
   ],
   "backcast": [
    {"name": "fit_pos", "kind": "positional", "default": "nothing"},
@@ -158,7 +158,7 @@
    {"name": "y", "kind": "positional", "default": null},
    {"name": "families_pos", "kind": "positional", "default": "nothing"},
    {"name": "families", "kind": "keyword", "default": "families_pos"},
-   {"name": "criterion", "kind": "keyword", "default": "(\"aic\", \"bic\")"}
+   {"name": "criterion", "kind": "keyword", "default": "(\"bic_aic\", \"aic\", \"bic\")"}
   ],
   "copula_vine_fit": [
    {"name": "x", "kind": "positional", "default": null},
@@ -166,7 +166,7 @@
    {"name": "families", "kind": "keyword", "default": "nothing"},
    {"name": "structure", "kind": "keyword", "default": "(\"rvine\", \"cvine\", \"dvine\")"},
    {"name": "truncation", "kind": "keyword", "default": "nothing"},
-   {"name": "criterion", "kind": "keyword", "default": "(\"aic\", \"bic\")"},
+   {"name": "criterion", "kind": "keyword", "default": "(\"bic_aic\", \"aic\", \"bic\")"},
    {"name": "independence", "kind": "keyword", "default": "nothing"},
    {"name": "order", "kind": "keyword", "default": "nothing"},
    {"name": "frequency", "kind": "keyword", "default": "(\"week\", \"day\", \"month\")", "match_arg": true}
@@ -501,6 +501,9 @@
    {"name": "type", "kind": "keyword", "default": "(\"return\", \"log\", \"diff\", \"sign\")"},
    {"name": "skip", "kind": "keyword", "default": "nothing"},
    {"name": "unit", "kind": "keyword", "default": "nothing"},
+   {"name": "accel", "kind": "keyword", "default": "nothing"},
+   {"name": "smooth", "kind": "keyword", "default": "nothing"},
+   {"name": "ma", "kind": "keyword", "default": "nothing"},
    {"name": "trading", "kind": "keyword", "default": "nothing"},
    {"name": "data", "kind": "keyword", "default": "nothing"},
    {"name": "columns", "kind": "keyword", "default": "nothing"},
@@ -897,7 +900,7 @@
    {"name": "k", "kind": "keyword", "default": "2"},
    {"name": "frequency", "kind": "keyword", "default": "(\"week\", \"day\", \"month\")", "match_arg": true},
    {"name": "n_start", "kind": "keyword", "default": "5"},
-   {"name": "max_iter", "kind": "keyword", "default": "300"},
+   {"name": "max_iter", "kind": "keyword", "default": "5000"},
    {"name": "tol", "kind": "keyword", "default": "1.0e-7"},
    {"name": "seed", "kind": "keyword", "default": "1"}
   ],
@@ -948,7 +951,7 @@
    {"name": "families", "kind": "keyword", "default": "nothing"},
    {"name": "structure", "kind": "keyword", "default": "nothing"},
    {"name": "truncation", "kind": "keyword", "default": "nothing"},
-   {"name": "criterion", "kind": "keyword", "default": "(\"aic\", \"bic\")"},
+   {"name": "criterion", "kind": "keyword", "default": "(\"bic_aic\", \"aic\", \"bic\")"},
    {"name": "independence", "kind": "keyword", "default": "nothing"},
    {"name": "copula", "kind": "keyword", "default": "nothing"}
   ],
@@ -1083,7 +1086,7 @@
    {"name": "x", "kind": "positional", "default": null},
    {"name": "id", "kind": "keyword", "default": "nothing"},
    {"name": "n_trials", "kind": "keyword", "default": "nothing"},
-   {"name": "effective", "kind": "keyword", "default": "true"},
+   {"name": "effective", "kind": "keyword", "default": "false"},
    {"name": "frequency", "kind": "keyword", "default": "nothing", "match_arg": true},
    {"name": "dates", "kind": "keyword", "default": "nothing"},
    {"name": "risk_free", "kind": "keyword", "default": "0"},

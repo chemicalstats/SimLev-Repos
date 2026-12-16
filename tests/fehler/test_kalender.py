@@ -263,8 +263,8 @@ def test_laender_bootstrap_ziel(capsys):
 
 
 def test_episoden_nahtstellen(capsys):
-    from simlev.bootstrap import _extract_returns
-    from simlev.dependence import _dep_returns
+    from simlev._gnu_bootstrap import _extract_returns
+    from simlev._abh_dependence import _dep_returns
     d = pd.DataFrame({"date": pd.date_range("2024-01-01", periods=10), "A": 100.0 + np.arange(10),
                       "k": [1, 1, 1, 0, 0, 0, 1, 1, 1, 0]})
     s = sl.regime_subset(d, "k == 1")

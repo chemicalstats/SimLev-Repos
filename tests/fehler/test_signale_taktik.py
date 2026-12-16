@@ -34,6 +34,21 @@ def test_sharpe_test_proportional():
     assert r["p_value"] < 1 and r["se"] > 0 and m == ""
 
 
+def test_sharpe_test_einheitenfrei():
+    # wie tests/methodik/test-signale-taktik.R: Ergebnis unabhängig von der Maßeinheit, auch mit kernel="qs" und prewhiten
+    e = np.random.default_rng(77).standard_normal((250, 2))
+    a = 0.1 + e[:, 0]
+    b = 0.1 + 0.5 * e[:, 0] + np.sqrt(0.75) * e[:, 1]
+    ver = ({}, {"prewhiten": True}, {"kernel": "qs"}, {"kernel": "qs", "prewhiten": True},
+           {"method": "bootstrap", "B": 99, "seed": 1})
+    f = ["sharpe_x", "sharpe_y", "difference", "se", "z", "p_value", "ci_low", "ci_high"]
+    for v in ver:
+        r1 = sl.sharpe_test(a, b, ppy=52, **v)[f].to_numpy(dtype=float)
+        for x, y in [(c * a, c * b) for c in (2.0 ** -30, 2.0 ** -6, 2.0 ** 6, 2.0 ** 20)] + [(2.0 ** -6 * a, b), (a, 0.01 * b)]:
+            r = sl.sharpe_test(x, y, ppy=52, **v)[f].to_numpy(dtype=float)
+            assert r == pytest.approx(r1, rel=1e-9, abs=1e-12), v
+
+
 def test_sharpe_deflated_eine_spalte():
     R = _X.reshape(-1, 1)
     d, _, w = _mit(sl.sharpe_deflated, R, frequency="day", n_trials=100)
@@ -45,6 +60,30 @@ def test_sharpe_deflated_eine_spalte():
     assert d["sr0"] == pytest.approx(0.2 * 1.53875, rel=2e-6) and w == ""
     with pytest.raises(ValueError, match="var_sr"):
         sl.sharpe_deflated(R, frequency="day", var_sr=-1)
+
+
+
+def test_sharpe_deflated_standard_und_experimentell(monkeypatch):
+    from simlev import _pz_ipr
+    rng = np.random.default_rng(77)
+    f = rng.normal(0, 0.01, 300)
+    R = np.column_stack([f + rng.normal(1e-4 * k, 0.01, 300) for k in range(1, 7)])
+    monkeypatch.delenv("SIMLEV_EXPERIMENTAL", raising=False)
+    _pz_ipr._experimentell_neu()
+    try:
+        a, err, _ = _mit(sl.sharpe_deflated, R, frequency="day")
+        assert a["n_trials"] == 6 and err == ""
+        b, err, _ = _mit(sl.sharpe_deflated, R, frequency="day", effective=True)
+        assert b["n_trials"] == pytest.approx(b["rho"] + (1 - b["rho"]) * 6, rel=1e-14)
+        assert b["n_trials"] < 6 and b["sr0"] < a["sr0"]
+        assert "sharpe_deflated(effective) ist experimentell" in err
+        assert _mit(sl.sharpe_deflated, R, frequency="day", effective=True)[1] == ""
+        _pz_ipr._experimentell_neu()
+        assert _mit(sl.sharpe_deflated, R, frequency="day", effective=True, n_trials=4)[1] == ""
+        monkeypatch.setenv("SIMLEV_EXPERIMENTAL", "0")
+        assert _mit(sl.sharpe_deflated, R, frequency="day", effective=True)[1] == ""
+    finally:
+        _pz_ipr._experimentell_neu()
 
 
 def test_max_sharpe_ohne_ueberrendite():

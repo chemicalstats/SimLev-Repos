@@ -27,6 +27,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+# Python-Kindprozesse: Werkzeuge isoliert (-I -B); Bau und pytest brauchen das Paket über PYTHONPATH (-B -s)
+PYI = [sys.executable, "-I", "-B"]
+PYP = [sys.executable, "-B", "-s"]
 SPRACHEN = ("r", "python", "julia")
 GRUPPEN = ("methodik", "gleichlauf", "fehler", "ausgabe", "schnittstelle")
 status = 0
@@ -132,7 +135,7 @@ def main(argv):
             return 2
         os.makedirs(lib, exist_ok=True)
         lauf("R CMD INSTALL", ["R", "CMD", "INSTALL", "--preclean", "-l", lib, "r"])
-        lauf("Python build_ext", ["python3", "setup.py", "build_ext", "--inplace", "--force"], cwd="python")
+        lauf("Python build_ext", PYP + ["setup.py", "build_ext", "--inplace", "--force"], cwd="python")
         lauf("Julia Pkg.build", ["julia", "--project=julia", "-e", "using Pkg; Pkg.build()"])
     teile = []   # (Name, Befehl, zuerst)
     for s in spr:
@@ -144,16 +147,16 @@ def main(argv):
             g = nur("gleichlauf", "fehler", "ausgabe", "schnittstelle")
             if g:
                 teile.append(("Python (%s)" % " ".join(g),
-                              ["python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", *("tests/" + x for x in g)], False))
+                              PYP + ["-m", "pytest", "-q", "-p", "no:cacheprovider", *("tests/" + x for x in g)], False))
         else:
             g = nur("gleichlauf", "fehler", "ausgabe", "schnittstelle")
             if g:
                 teile.append(("Julia (%s)" % " ".join(g), ["julia", "--project=julia", "tests/run.jl", *g], True))
     gleichzeitig(teile, jobs)
     if api:
-        lauf("Schnittstelle (tests/schnittstelle/run.py --check)", ["python3", "tests/schnittstelle/run.py", "--check"])
+        lauf("Schnittstelle (tests/schnittstelle/run.py --check)", PYI + ["tests/schnittstelle/run.py", "--check"])
     if lauf_gl:
-        lauf("Gleichlauf-Lauf (tests/werkzeuge/gleichlauf)", ["python3", "tests/werkzeuge/gleichlauf/run.py", "--quick", "--no-build"])
+        lauf("Gleichlauf-Lauf (tests/werkzeuge/gleichlauf)", PYI + ["tests/werkzeuge/gleichlauf/run.py", "--quick", "--no-build"])
     return status
 
 

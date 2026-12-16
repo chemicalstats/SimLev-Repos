@@ -15,7 +15,7 @@ EIN <- list()   # Eingaben je bisherigem Fall (Momentaufnahme an der Stelle, an 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul optimize
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-P <- "from simlev import optimize as O\nfrom simlev import _optimize_core as C\n"
+P <- "from namensraum import namensraum\nO = namensraum('_pz_por', '_por_optimize')\nfrom simlev import _por_optimize_core as C\n"
 J <- "O = SL.Optimize; C = SL.OptimizeCore\n"   # Kopf des Julia-Codes (jl)
 # ── Daten ────────────────────────────────────────────────────────────────────
 set.seed(1)
@@ -93,8 +93,8 @@ EIN[["optimize/ro_periods"]] <- list(d2 = d2, d3 = d3, fa3 = fa3, o3 = o3)
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
-            py = r"(from simlev import optimize as O
-from simlev import _optimize_core as C)",
+            py = r"(from namensraum import namensraum; O = namensraum('_pz_por', '_por_optimize')
+from simlev import _por_optimize_core as C)",
             jl = r"(O = SL.Optimize; C = SL.OptimizeCore)")
 
 ref_init("optimize", gruppe = "gleichlauf")
@@ -148,7 +148,7 @@ result = O.portfolio_optimize(R4, method='risk_parity', budget=pd.Series({'A': 1
 SZ("sonderfaelle_optimierung", "Risikoparität mit Resampling, eine Anlage (hrp), Tabelle mit Tagesrenditen (min_cvar)", vor = VOR, teile = list(
   po_resample_null = teil(
     r"(simlev_seed(3); x <- portfolio_optimize(R, method = 'risk_parity', resample = 4); list(x, SimLev:::.sl_runif(2)))",
-    r"(simlev.simlev_seed(3); x = O.portfolio_optimize(R, method='risk_parity', resample=4); result = [x, simlev._lib.runif(2)])",
+    r"(simlev.simlev_seed(3); x = O.portfolio_optimize(R, method='risk_parity', resample=4); result = [x, simlev._pz_gzu.runif(2)])",
     r"(SL.simlev_seed(3); x = O.portfolio_optimize(R; method = "risk_parity", resample = 4); result = [x, SL.SLib.runif(2)])", inp = ein("optimize/po_resample_null", c("R"))),
   po_n1 = teil(
     r"(portfolio_optimize(R1, method = 'hrp'))",
@@ -196,7 +196,7 @@ result = O.portfolio_rolling(d2, ['a', 'b', 'c'], method='max_sharpe', window=2,
     r"(portfolio_cpcv(d, methods = 'min_variance', frequency = 'day', n_groups = 4, test_groups = 1, purge = 5, embargo = 0))",
     r"(result = O.portfolio_cpcv(d, methods='min_variance', frequency='day', n_groups=4, test_groups=1, purge=5, embargo=0))",
     r"(result = O.portfolio_cpcv(d; methods = "min_variance", frequency = "day", n_groups = 4, test_groups = 1, purge = 5, embargo = 0))", druck = TRUE, inp = ein("optimize/cp_df_day", c("d")))))
-# seit 1.6.7 im Kern (research_vec op 60, frontier; Erwartung mit dem Stand vor dem Umzug der Rechnungen erzeugt):
+# seit 1.7.0 im Kern (research_vec op 60, frontier; Erwartung mit dem Stand vor dem Umzug der Rechnungen erzeugt):
 # Mittel des Resamplings mit block, Effizienzgrenze mit Ledoit-Wolf, Grenzen und risk_free, rollierend jährlich mit
 # min_cvar und Umschlag
 SZ("resampling_und_fenster", "portfolio_optimize max_sharpe mit Resampling und block, portfolio_frontier mit Ledoit-Wolf, Grenzen und risk_free, portfolio_rolling jährlich (min_cvar) mit Umschlag", vor = VOR, teile = list(
@@ -412,12 +412,12 @@ TB("portfolio_cpcv", "Meldungen und Warnungen von portfolio_cpcv je Zeile (Einga
 ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Grenzfälle der Portfolio-Schätzer, der Effizienzgrenze und der Periodenrenditen (seit 1.6.7; Erwartung mit dem Stand
+# Grenzfälle der Portfolio-Schätzer, der Effizienzgrenze und der Periodenrenditen (seit 1.7.0; Erwartung mit dem Stand
 # vor dem Umzug der Rechnungen in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge, die Fälle davor bleiben unverändert.
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(from simlev import optimize as O
-from simlev import _optimize_core as C)",
+            py = r"(from namensraum import namensraum; O = namensraum('_pz_por', '_por_optimize')
+from simlev import _por_optimize_core as C)",
             jl = r"(O = SL.Optimize; C = SL.OptimizeCore)")
 set.seed(176)
 R14 <- matrix(rnorm(60 * 4, c(0.002, 0.001, 5e-4, 1e-4), c(0.03, 0.02, 0.01, 0.005)), 60, byrow = TRUE)
@@ -522,7 +522,7 @@ TB(".opt_cov_eine_spalte", ".opt_cov ledoit_wolf mit einer Spalte, Schätzer mit
 ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Kennzahlen und Randfälle der Portfolio-Schätzer (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug von .opt_cov,
+# Kennzahlen und Randfälle der Portfolio-Schätzer (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug von .opt_cov,
 # .risk_parity, .hrp, .opt_summary, portfolio_risk_contributions und portfolio_cpcv in den gemeinsamen Kern erzeugt).
 # Eigene Zufallsfolge, die Fälle davor bleiben unverändert.
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -530,7 +530,7 @@ VOR15 <- list(r = r"()",
               py = r"(import numpy as np
 import pandas as pd
 import simlev
-from simlev import optimize as O)",
+from namensraum import namensraum; O = namensraum('_pz_por', '_por_optimize'))",
               jl = r"(O = SL.Optimize)")
 set.seed(178)
 R15 <- matrix(rnorm(80 * 3, c(0.002, 0.001, 5e-4), c(0.03, 0.02, 0.01)), 80, byrow = TRUE)
@@ -587,7 +587,7 @@ TB("kennzahlen_meldungen", "portfolio_cpcv mit n_groups >= Zahl der Perioden; po
 ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Gewichte und Effizienzgrenze (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug von .opt_core, portfolio_frontier,
+# Gewichte und Effizienzgrenze (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug von .opt_core, portfolio_frontier,
 # .front_best, .front_flat und .opt_flat in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge, die Fälle davor bleiben
 # unverändert.
 # ════════════════════════════════════════════════════════════════════════════════════════════════════

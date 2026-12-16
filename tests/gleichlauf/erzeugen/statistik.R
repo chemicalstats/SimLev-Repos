@@ -15,7 +15,7 @@ EIN <- list()   # Eingaben je bisherigem Fall (Momentaufnahme an der Stelle, an 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul analysis_tests
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-P <- "from simlev import analysis_tests as AT\n"
+P <- "from namensraum import namensraum\nAT = namensraum('_ind_analysis_tests', '_pz_ind', '_ueb_analysis_tests', '_aus_analysis_tests')\n"
 JH <- "AT = SL.AnalysisTests\n"   # Kopf des Julia-Codes (jl)
 # seit 1.0.0: fit$model ist kein lm-Objekt mehr, sondern list(coefficients, fitted, degree, basis)
 # table2d$n: Klasse table und benannte (leere) dimnames-Namen entfernen (reftree vergleicht dimnames als Liste)
@@ -102,7 +102,7 @@ EIN[["analysis_tests/hm_sim"]] <- I
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
-            py = r"(from simlev import analysis_tests as AT)",
+            py = r"(from namensraum import namensraum; AT = namensraum('_ind_analysis_tests', '_pz_ind', '_ueb_analysis_tests', '_aus_analysis_tests'))",
             jl = r"(AT = SL.AnalysisTests)")
 
 ref_init("analysis_tests", gruppe = "gleichlauf")
@@ -130,7 +130,7 @@ SZ("signalanalyse", "signal_analysis mit Klassen (Grafikdaten), Grenzen, binäre
 SZ("sharpe_tests", "sharpe_test Bootstrap ohne Startwert, identische Reihen, aus Simulationen; sharpe_min_track_record unendlich; .ret_from", vor = VOR, teile = list(
   st_vec_boot_noseed = teil(
     r"(simlev_seed(9); x <- sharpe_test(ra[1:200], rb[1:200], method = 'bootstrap', B = 100); c(x, SimLev:::.sl_runif(1)))",
-    r"(simlev.simlev_seed(9); x = AT.sharpe_test(ra[:200], rb[:200], method='bootstrap', B=100); result = np.append(x.to_numpy(), simlev._lib.runif(1)))",
+    r"(simlev.simlev_seed(9); x = AT.sharpe_test(ra[:200], rb[:200], method='bootstrap', B=100); result = np.append(x.to_numpy(), simlev._pz_gzu.runif(1)))",
     r"(SL.simlev_seed(9); x = AT.sharpe_test(ra[1:200], rb[1:200]; method = "bootstrap", B = 100); result = vcat(x.values, SL.SLib.runif(1)))", inp = ein("analysis_tests/st_vec_boot_noseed", c("ra", "rb"))),
   st_identical = teil(
     r"(sharpe_test(ra, ra, ppy = 365))",
@@ -174,7 +174,7 @@ SZ("heatmap", "result_heatmap auf Wochen und aus einer Simulation (Grafikdaten)"
 result = AT.result_heatmap(rr, inflation=1.5))",
     r"(rr = SL.simulation(SL.RFrame("date" => tdd.date, "A" => tdd.value), SL.create_strategy("A" => SL.asset_config("etf", "bnh", spread = 0.1)); dca = SL.dca_plan(; value = 50, span = 1))
 result = AT.result_heatmap(rr; inflation = 1.5))", druck = TRUE, inp = ein("analysis_tests/hm_sim", c("tdd")))))
-# seit 1.6.7 im Kern (research_vec op 60; Erwartung mit dem Stand vor dem Umzug der Rechnungen erzeugt): Jahresenden
+# seit 1.7.0 im Kern (research_vec op 60; Erwartung mit dem Stand vor dem Umzug der Rechnungen erzeugt): Jahresenden
 # und Matrix von result_heatmap mit Monatsdaten (grob, Dezemberwert), Monatsdaten mit Lücke über ein Jahresende und
 # Inflation, Jahresdaten zum 1.1. (max_years unter der Zahl der Jahre) und zum 31.12.; Bereiche von signal_analysis
 # mit unendlichen Signalwerten (Quantile mit Inf und NaN) und als zweites Signal. Daten ohne Zufallszahlen.
@@ -213,7 +213,7 @@ SZ("heatmap_jahresenden", "result_heatmap mit Monatsdaten, Monatsdaten mit Lück
     r"(result = AT.signal_analysis(d60, 'z', 'aktien', horizon=5, bins=2, signal2='zi', bins2=4, degree=0))",
     r"(result = AT.signal_analysis(d60, "z", "aktien"; horizon = 5, bins = 2, signal2 = "zi", bins2 = 4, degree = 0))", druck = TRUE)),
   inp = K60)
-# seit 1.6.7: result_heatmap mit einer Haltedauer ohne Wert (Monatsdaten ohne Dezember 2002): Warnungen von min und max
+# seit 1.7.0: result_heatmap mit einer Haltedauer ohne Wert (Monatsdaten ohne Dezember 2002): Warnungen von min und max
 # und Inf, NA, -Inf, NaN in der Zusammenfassung in allen Sprachen (bis 1.6.6 brach Python ab). Daten ohne Zufallszahlen.
 hle <- data.frame(date = seq.Date(as.Date("2001-01-01"), by = "month", length.out = 36))
 hle$value <- 100 * cumprod(1 + 0.005 + 0.04 * sin(1.3 * seq_len(36)))
@@ -317,7 +317,7 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul deep_analysis
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-P <- "from simlev import deep_analysis as DA\n"
+P <- "from simlev import _aus_deep_analysis as DA\n"
 JH <- "DA = SL.DeepAnalysis\n"   # Kopf des Julia-Codes (jl)
 SIM_J <- 'a = SL.simulation(d, SL.create_strategy("A" => SL.asset_config("etf", "bnh"; spread = 0)))
 b = SL.simulation(d, SL.create_strategy("A" => SL.asset_config("etf", "bnh", 0.6, spread = 0.1), "B" => SL.asset_config("etf", "bnh", 0.4, spread = 0.1)); dca = SL.dca_plan(; value = 300, span = 1), rebalance = SL.rebalance_plan(; span = 1, unit = "year"))
@@ -383,7 +383,7 @@ EIN[["deep_analysis/da_err_plot_metric"]] <- list(x1 = x1)
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
-            py = r"(from simlev import deep_analysis as DA)",
+            py = r"(from simlev import _aus_deep_analysis as DA)",
             jl = r"(DA = SL.DeepAnalysis)")
 
 ref_init("deep_analysis", gruppe = "gleichlauf")
@@ -423,7 +423,7 @@ SZ("tiefenanalyse_tabellen", "result_analysis mit CPI-Vektor, unsauberen Daten, 
     r"(result = DA.result_analysis(SL.rows(x1, 1:400); benchmark = "Strategie", var_levels = 0.05))", druck = TRUE, inp = ein("deep_analysis/da_bench_self_only", c("x1"))),
   da_df_aligned = teil(
     r"(al <- series_align(value = tdv); result_analysis(list(al = al, raw = tdv), benchmark = 'raw', risk_free = 4, rolling_years = 1))",
-    r"(from simlev.data_prep import series_align
+    r"(from simlev._kon_data_prep import series_align
 al = series_align(value=tdv)
 result = DA.result_analysis({'al': al, 'raw': tdv}, benchmark='raw', risk_free=4, rolling_years=1))",
     r"(al = SL.DataPrep.series_align(value = tdv)
@@ -436,7 +436,7 @@ SZ("tiefenanalyse_luecken", "result_analysis mit NaN und später NA in der Reihe
     r"(result_analysis(dn, rolling_years = 1))",
     r"(result = DA.result_analysis(dn, rolling_years=1))",
     r"(result = DA.result_analysis(dn; rolling_years = 1))", druck = TRUE, inp = list(dn = dn))))
-# Deflation mit Preisindex als Tabelle für Ergebnisse mit Zahlungen, MWRR mit Zahlungen, Inflation 0 (seit 1.6.7 im
+# Deflation mit Preisindex als Tabelle für Ergebnisse mit Zahlungen, MWRR mit Zahlungen, Inflation 0 (seit 1.7.0 im
 # Kern, research_vec op 59 Art 0 bis 3)
 SZ("tiefenanalyse_restrechnungen", "result_analysis mit Preisindex als Tabelle für Simulationen mit Sparplan (Wert, Depotwert und Zahlungen real, MWRR mit Zahlungen, Saisonalität) und mit Inflation 0", vor = VOR, gemein = teil(
     r"(a <- simulation(d, create_strategy(A = asset_config('etf', 'bnh', spread = 0)))
@@ -552,11 +552,11 @@ TB("result_analysis", "Druckausgabe von result_analysis je Zeile", vor = VOR, ze
 ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Grenzfälle der Tests und ihrer Hilfen (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den
+# Grenzfälle der Tests und ihrer Hilfen (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den
 # gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed), die Fälle davor bleiben unverändert.
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(from simlev import analysis_tests as AT)",
+            py = r"(from namensraum import namensraum; AT = namensraum('_ind_analysis_tests', '_pz_ind', '_ueb_analysis_tests', '_aus_analysis_tests'))",
             jl = r"(AT = SL.AnalysisTests)")
 set.seed(167); n7 <- 400
 p7 <- data.frame(date = seq.Date(as.Date("2016-01-01"), by = "day", length.out = n7))
@@ -639,7 +639,7 @@ SZ("signal_analysis_raender", "signal_analysis mit step < horizon, degree 0 und 
 ref_done()
 
 VOR <- list(r = r"()",
-            py = r"(from simlev import deep_analysis as DA)",
+            py = r"(from simlev import _aus_deep_analysis as DA)",
             jl = r"(DA = SL.DeepAnalysis)")
 set.seed(182); nd20 <- 800
 x20 <- data.frame(date = seq.Date(as.Date("2016-01-01"), by = "day", length.out = nd20), value = 100 * cumprod(1 + rnorm(nd20, 4e-4, 0.01)))
@@ -668,7 +668,8 @@ SZ("auswertung_raender", "result_analysis mit Benchmark aus anderem Kalender (We
   momente = teil(
     r"(xs <- list(c(1, 2), c(1, 2, 4), c(1, 2, 4, 8), c(3, 3, 3, 3), c(1, Inf, 2, 3), c(1, NA, 2, 5, 3)); list(vapply(xs, SimLev:::calculate_skewness, 0), vapply(xs, SimLev:::calculate_kurtosis, 0), vapply(xs, SimLev:::calculate_kurtosis, 0, excess = FALSE)))",
     r"(NA = simlev._r.fmt.NA_REAL
-from simlev import _sim_base as _sb
+from namensraum import namensraum
+_sb = namensraum('_sim_base', '_pz_sim')
 xs = [np.array(v, dtype=float) for v in ([1, 2], [1, 2, 4], [1, 2, 4, 8], [3, 3, 3, 3], [1, np.inf, 2, 3], [1, NA, 2, 5, 3])]
 result = [np.array([_sb.calculate_skewness(v) for v in xs]), np.array([_sb.calculate_kurtosis(v) for v in xs]), np.array([_sb.calculate_kurtosis(v, excess=False) for v in xs])])",
     r"(xs = [[1.0, 2], [1.0, 2, 4], [1.0, 2, 4, 8], [3.0, 3, 3, 3], [1.0, Inf, 2, 3], [1.0, SL.NA, 2, 5, 3]]
@@ -678,11 +679,11 @@ ref_done()
 
 
 # ══════════════════════════════════════════════════════════════════
-# Bootstrap von sharpe_test mit gebrochenem block und HAC mit ppy (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der
+# Bootstrap von sharpe_test mit gebrochenem block und HAC mit ppy (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug der
 # Bootstrap-Schleifen in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed).
 # ══════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(from simlev import analysis_tests as AT)",
+            py = r"(from namensraum import namensraum; AT = namensraum('_ind_analysis_tests', '_pz_ind', '_ueb_analysis_tests', '_aus_analysis_tests'))",
             jl = r"(AT = SL.AnalysisTests)")
 set.seed(172); n12 <- 240
 r12a <- rnorm(n12, 5e-4, 0.01); r12b <- 0.6 * r12a + rnorm(n12, 1e-4, 0.008)
@@ -702,11 +703,11 @@ ref_done()
 
 # ══════════════════════════════════════════════════════════════════
 # signal_analysis mit Bereich aus einem Wert (Welch-Rückfall), leerem obersten Bereich,
-# ausfallendem Polynomkoeffizienten und Doppeltagen (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Rechnung in
+# ausfallendem Polynomkoeffizienten und Doppeltagen (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug der Rechnung in
 # den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed).
 # ══════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(from simlev import analysis_tests as AT)",
+            py = r"(from namensraum import namensraum; AT = namensraum('_ind_analysis_tests', '_pz_ind', '_ueb_analysis_tests', '_aus_analysis_tests'))",
             jl = r"(AT = SL.AnalysisTests)")
 set.seed(190); n30 <- 300
 d30 <- data.frame(date = seq.Date(as.Date("2018-03-01"), by = "day", length.out = n30))
@@ -742,7 +743,7 @@ SZ("signal_analysis_bereiche", "signal_analysis mit einem Bereich aus genau eine
 ref_done()
 
 # ══════════════════════════════════════════════════════════════════
-# signal_analysis an Stellen, an denen Python bis 1.6.6 von R und Julia abwich (seit 1.6.7 eine Rechnung im gemeinsamen
+# signal_analysis an Stellen, an denen Python bis 1.6.6 von R und Julia abwich (seit 1.7.0 eine Rechnung im gemeinsamen
 # Kern): Signal aus -0 und 0 (Vorzeichen von from/to), Bereich aus einem Wert mit step < horizon und Bereiche ohne
 # Schwankung (Python: Abbruch durch Division durch 0), Kurs 0 (Python: zusätzliche Warnung "divide by zero").
 # Erwartung aus R, das sich dabei nicht geändert hat. Eigene Zufallsfolge (set.seed).
@@ -779,12 +780,12 @@ TB("signal_analysis_kurs_null", "signal_analysis mit Kurs 0 (Vorwärtsrendite un
     r"(result = AT.signal_analysis(d32, 'eins', 'null', horizon=2))",
     r"(result = AT.signal_analysis(d32, "eins", "null"; horizon = 2))", inp = K32)))
 ref_done()
-# Auswertung im gemeinsamen Kern (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den Kern
+# Auswertung im gemeinsamen Kern (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den Kern
 # erzeugt): Rauschreihe (Schiefe/Kurtosis), Drawdowns direkt (keiner, offen, gleich tief), Kennzahlen mit konstanter
 # Reihe, aufgefüllten Tagen und einer echten Rendite, rollierend mit früh endendem und konstantem Benchmark,
 # Zins mit Deflator auf Zeilen mit Lücken, Periodenwerte über einen Jahreswechsel. Eigene Zufallsfolge.
 VOR <- list(r = r"()",
-            py = r"(from simlev import deep_analysis as DA)",
+            py = r"(from simlev import _aus_deep_analysis as DA)",
             jl = r"(DA = SL.DeepAnalysis)")
 set.seed(1212); nd40 <- 500
 d40 <- seq.Date(as.Date("2018-12-20"), by = "day", length.out = nd40)
@@ -834,14 +835,14 @@ z = DA._da_rf(s.date, collect(Float64, rr40), kk, c ./ c[1]); p = DA._da_period_
 result = Any[z["r"], z["ann"], z["cum"], p.date, p.value, DA._da_monthly_table(s)])")),
   inp = K40)
 ref_done()
-# Benchmark-Kennzahlen, Korrelationen und Aufbereitung der Reihen im gemeinsamen Kern (seit 1.6.7; Erwartung mit dem
+# Benchmark-Kennzahlen, Korrelationen und Aufbereitung der Reihen im gemeinsamen Kern (seit 1.7.0; Erwartung mit dem
 # Stand vor dem Umzug der Rechnungen in den Kern erzeugt): Reihe und Benchmark mit aufgefüllten Tagen (innere NA und
 # Attribut filled aus series_align), Benchmark nur steigend bzw. nur fallend, drei Reihen mit verschiedenen Kalendern,
 # gemeinsame Tage in einem, drei und zu wenigen Monaten, .da_benchmark direkt (Zins als Reihe, Deflator), .da_series
 # mit unsortierten und doppelten Zeilen und NA am Rand; als Fehler zu wenige gemeinsame Renditen und genau zwei Monate.
 # Eigene Zufallsfolge.
 VOR <- list(r = r"()",
-            py = r"(from simlev import deep_analysis as DA)",
+            py = r"(from simlev import _aus_deep_analysis as DA)",
             jl = r"(DA = SL.DeepAnalysis)")
 set.seed(1213); nd50 <- 400
 d50 <- seq.Date(as.Date("2019-01-01"), by = "day", length.out = nd50)
@@ -869,7 +870,7 @@ ref_init("deep_analysis", gruppe = "gleichlauf")
 SZ("auswertung_benchmark", "Benchmark-Kennzahlen und Korrelationen: aufgefüllte Tage, Benchmark nur steigend oder fallend, drei Kalender, gemeinsame Tage in einem und drei Monaten oder zu wenige, .da_benchmark direkt mit Zins als Reihe und Deflator, .da_series mit unsortierten und doppelten Zeilen", vor = VOR, teile = list(
   ab_gefuellt = teil(
     r"(result_analysis(list(A = a50, B = series_align(value = w50)), benchmark = 'B', risk_free = 1, rolling_years = 0.5))",
-    r"(from simlev.data_prep import series_align
+    r"(from simlev._kon_data_prep import series_align
 result = DA.result_analysis({'A': a50, 'B': series_align(value=w50)}, benchmark='B', risk_free=1, rolling_years=0.5))",
     r"(result = DA.result_analysis(SL.RList("A" => a50, "B" => SL.DataPrep.series_align(value = w50)); benchmark = "B", risk_free = 1, rolling_years = 0.5))"),
   ab_richtung = teil(
@@ -894,7 +895,7 @@ result = [DA._da_benchmark(s, b, r, 250.0, 0.05, 0.03), DA._da_benchmark(sd, b, 
   ab_reihe = teil(
     r"(s <- SimLev:::.da_series(us50, 'U'); g <- SimLev:::.da_series(series_align(value = w50), 'G'); list(as.numeric(s$date), s$value, s$filled, as.numeric(g$date), g$value, g$filled))",
     r"(import numpy as np
-from simlev.data_prep import series_align
+from simlev._kon_data_prep import series_align
 s = DA._da_series(us50, 'U'); g = DA._da_series(series_align(value=w50), 'G')
 result = [np.asarray(s['date'], dtype=np.float64), s['value'], s['filled'], np.asarray(g['date'], dtype=np.float64), g['value'], g['filled']])",
     r"(s = DA._da_series(us50, "U"); g = DA._da_series(SL.DataPrep.series_align(value = w50), "G")
@@ -912,7 +913,7 @@ TB("auswertung_benchmark_fehler", "result_analysis mit zu wenigen gemeinsamen Re
     r"(result = DA.result_analysis({'A': m2a, 'B': m2b}))",
     r"(result = DA.result_analysis(SL.RList("A" => m2a, "B" => m2b)))", inp = K50)))
 ref_done()
-# Reihen ohne Schwankung (seit 1.6.7: eine Prüfung im Kern, Abbruch mit Spaltennamen bzw. NA mit Hinweis; Sharpe-
+# Reihen ohne Schwankung (seit 1.7.0: eine Prüfung im Kern, Abbruch mit Spaltennamen bzw. NA mit Hinweis; Sharpe-
 # Funktionen mit der Schwelle 1e-10 je Periode; RSI ohne Kursänderung mit dem Vortageswert; Signale bei Gleichstand ohne
 # Kauf und Verkauf). Daten: zwei Irrfahrten a, b, konstanter Kurs k, Geldmarkt mit festem Zins g (Streuung der
 # Renditen im Rundungsrauschen), Irrfahrt f mit flachem Abschnitt (Zeilen 101 bis 260). Eigene Zufallsfolge.
@@ -926,8 +927,10 @@ rgk <- diff(dk$g) / dk$g[-nk]; rak <- diff(dk$a) / dk$a[-nk]
 KK <- list(dk = dk, rgk = rgk, rak = rak)
 VOR <- list(r = r"()",
             py = r"(import pandas as pd
-from simlev import analysis_tests as AT, overfitting as OF, optimize as O, dependence as D, scenarios as SC
-from simlev import regimes as RG, tactical as T, indicators as IND, signals as SG, engine as EN)",
+from simlev import _ueb_overfitting as OF, _por_optimize as O, _abh_dependence as D, _abh_scenarios as SC
+from namensraum import namensraum
+AT = namensraum('_ind_analysis_tests', '_pz_ind', '_ueb_analysis_tests', '_aus_analysis_tests')
+from simlev import _reg_regimes as RG, _tak_tactical as T, _ind_indicators as IND, _ind_signals as SG, _sim_simulation as EN, _pz_sim as PZS)",
             jl = r"(AT = SL.AnalysisTests; OF = SL.Overfitting; O = SL.Optimize; D = SL.Dependence; SC = SL.Scenarios
 RG = SL.Regimes; T = SL.Tactical; IND = SL.Indicators; SG = SL.Signals)")
 ref_init("konstant", gruppe = "gleichlauf")
@@ -954,7 +957,7 @@ SZ("konstante_verlaeufe_werte", "Reihen ohne Schwankung mit Ergebnis: RSI, Stoch
     r"(result = O.portfolio_optimize(dk; assets = ["a", "b", "g"], method = "min_variance")["weights"])"),
   kv_momente = teil(
     r"(list(SimLev:::calculate_skewness(rgk), SimLev:::calculate_kurtosis(rgk), SimLev:::calculate_skewness(rak)))",
-    r"(result = [EN.calculate_skewness(rgk), EN.calculate_kurtosis(rgk), EN.calculate_skewness(rak)])",
+    r"(result = [PZS.calculate_skewness(rgk), PZS.calculate_kurtosis(rgk), PZS.calculate_skewness(rak)])",
     r"(result = Any[SL.calculate_skewness(rgk), SL.calculate_kurtosis(rgk), SL.calculate_skewness(rak)])")),
   inp = KK)
 ref_done()

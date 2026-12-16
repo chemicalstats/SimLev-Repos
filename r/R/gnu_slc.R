@@ -1,0 +1,27 @@
+# Huellen der C-Bibliothek slc (SimLev core) fuer Zufallszustand, Stroeme, Threads und Speicher (Teil).
+#
+# Die Rechnung steht in src/slc*.cpp (Kopien von core/, core/sync.py), die .Call-Huellen in
+# src/b_gzu.cpp (Registrierung in src/init.cpp, in R als C_sl_*). Kein Code hier ruft R's
+# Zufallszahlen auf; set.seed() und .Random.seed wirken auf diese Funktionen nicht.
+#
+# Zufallszustand:
+#   - globaler Zustand G: .sl_state$rng (raw(32), Host-Bytereihenfolge von uint64_t[4]);
+#     beim Laden des Pakets und mit simlev_seed(NULL) aus Uhrzeit, Prozessnummer und Zaehler;
+#   - Kindprozess (seit 1.7.0): G merkt sich die Prozessnummer, unter der er gesetzt wurde (.sl_state$pid), und ob er aus
+#     einem festen Startwert stammt (.sl_state$fest, simlev_seed(s)). Wird G in einem anderen Prozess benutzt (Fork,
+#     z. B. parallel::mclapply) und stammt er nicht aus einem festen Startwert, setzt .sl_global_check dort zuerst einen
+#     neuen Zustand wie simlev_seed(NULL); nach simlev_seed(s) bleiben alle Kinder gleich und wiederholbar;
+#
+# Diese Datei enthaelt:
+#   .sl_next_seed()
+
+
+.sl_state <- new.env(parent = emptyenv())
+
+# naechster Startwert aus G (0 ... 2^31 - 1, integer); G rueckt um eine Ausgabe vor
+.sl_next_seed <- function() {
+  .sl_global_check()
+  res <- .Call(C_sl_rng_seed31, .sl_state$rng)
+  .sl_state$rng <- res[[2L]]
+  res[[1L]]
+}

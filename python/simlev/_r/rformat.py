@@ -8,7 +8,7 @@
 # Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 # Änderungen:         Übertragung nach Python bzw. Julia (Julia nach der Python-Fassung) im von
 #                     SimLev genutzten Umfang: Datumsformat und -lesen rechnet der C-Kern
-#                     core/slc_rbase_date.cpp.
+#                     core/slc_gka_rbase_date.cpp.
 """R-kompatible Textausgabe und Rundung (Engine).
 
 Gegenstück zu ``julia/src/r/rformat.jl``. Nachbildungen von R-Funktionen,
@@ -37,7 +37,7 @@ import numpy as np
 import pandas as pd
 
 from . import fmt as _fmt
-from .. import _ext   # C-Kern sl_r_sprintf (core/slc_rbase_fmt.cpp, seit 1.6.0)
+from .. import _ext   # C-Kern sl_r_sprintf (core/slc_gfm_rbase_fmt.cpp, seit 1.6.0)
 from .rnum import NA_REAL, r_isna, r_isna_arr
 
 __all__ = ["r_round", "r_signif", "r_format", "r_format1", "r_as_character", "r_deparse", "r_sprintf"]
@@ -182,7 +182,7 @@ def _r_date_text(z: int) -> str:
     """Datumstext wie R as.character/format für Tage seit 1970-01-01: ``"%d-%02d-%02d"`` mit dem Jahr ohne Auffüllen
     (``"53-06-19"``, ``"-1-01-01"``, ``"12345-01-01"``). Seit 1.6.4; bis 1.6.3 ISO-Text mit
     vierstelligem Jahr bzw. Fehler außerhalb 1–9999."""
-    from .. import _ext   # seit 1.6.7 C-Kern sl_r_civil_from_days
+    from .. import _ext   # seit 1.7.0 C-Kern sl_r_civil_from_days
     return "%d-%02d-%02d" % _ext.slc_r_civil1(int(z))
 
 

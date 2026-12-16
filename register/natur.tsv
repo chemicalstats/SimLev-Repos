@@ -1,0 +1,91 @@
+art	muster	bereich	grund	datei_muster
+funktion	^(sl_mem_avail|sl_mem_self|par_thread)$	GPA	Planer: Speicherbudget und Thread-Start der Parallelplanung	core/slc_gpa_prep.cpp
+name	^(RExpr\.)?r_strtod$	GRX	Zahlumwandlung nach R-Regeln (Regelinterpreter; Formatierung ruft sie nach innen)	*/r*
+name	^simlev_prepare::dates_flags$	SIM	Tagesflags der Engine-Vorbereitung (beide Überladungen, ruft die SIM-Fassung)	core/slk_sim_prepare.h
+name	^(sl_kal_macro|sl_kal_splice|luecke_|sl_kal_align_col|align_datum_)$	KON	Datenaufbereitung der Reihen (series_align, series_align_macro, series_splice)	core/slc_*kal.cpp
+name	^slc_nrm2$	GLA	Euklidische Norm (Lineare Algebra)	core/slk_gla_norm.h
+name	^slc_na_real$	GKX	Fehlwert	core/slk_gkx_na.h
+name	^sl_r_zeroin2$	GOP	Nullstellensuche (Brent), Gegenstück zu fmin	core/slc_*rbase.cpp
+name	^(r_pow1|sl_r_pow1|r_pow_|sl_r_pow|r_math1_|sl_r_math1|sl_r_log1)$	GEL	Elementarfunktionen mit R-Randfällen	core/slc_*rbase.*
+name	^(approx1|sl_r_approx)$	GLA	Interpolation	core/slc_*rbase.cpp
+name	^(sl_r_civil_from_days|sl_r_days_from_civil)$	GKA	Datumsrechnung (Tage <-> Kalenderdatum)	core/slc_*rbase.cpp
+funktion	^sl_na$	GKX	Fehlwert	
+funktion	^roll_\w+_(core|p)$	GFE	Fensterkern: Rechnung und Wirtshülle der rollierenden Kennzahlen	
+funktion	^sl_kal_umrechnen$	KON	Umrechnen von Reihen (Währung, Deflator) gehört zur Datenaufbereitung	
+name	^cabi::	IHO	Wirtsrahmen Julia: Container und Hilfen der C-ABI-Hülle, von den Kopfkernen über Wirtsmakros gerufen	
+datei	core/slk_iho_core.h	IHO	Wirtsrahmen: Makros der Kopfkerne	
+datei	r/src/simlev_capi.h	IHO	Wirtsrahmen: Vorlagen der R-Bindungen	
+datei	r/src/huelle_r.h	IHO	Wirtsrahmen R	
+datei	python/src/_ext_common.h	IHO	Wirtsrahmen: Vorlagen der Python-Bindungen	
+datei	python/src/_ext_slc_hull.h	IHO	Wirtsrahmen Python	
+datei	core/slc_gkx_ctx.cpp	GKX	Kontext, Meldungspuffer, Fehlwert	
+datei	core/slc_gkx_internal.h	GKX	Kontext, interne Makros	
+datei	python/simlev/_r/libm.py	GEL	Elementarfunktionen der Hülle	
+datei	julia/src/r/libm.jl	GEL	Elementarfunktionen der Hülle	
+funktion	^sl_par_	GPA	Threads	
+funktion	^(sl_nprocs|procs_affinity|par_start|sl_child_guard|sl_load_running|sl_par_threads)$	GPA	Planer, Prozessoren, Kindschutz	
+datei	core/slk_gnu_la.h	GNU	Summen, Mittel, Varianz	
+datei	core/slc_gnu_num.h	GNU	reine Kennzahlformeln	
+funktion	^(sl_roll_mean|sl_rolling_vol|sl_rolling_vol_days)$	GFE	Fensterkern	
+datei	core/slc_prn_opt_test.cpp	PRN	Prüffunktionen der Optimierer (Prüfnetz)	
+funktion	^(sl_cal_\w+|ppy_\w+|trading_mask\w*)$	GKA	Kalender, Handelstagsmaske, ppy	
+datei	python/simlev/_r/_wctype.py	GFM	Zeichenklassen	
+datei	julia/src/r/_collate.jl	GFM	Textvergleich	
+datei	python/simlev/_r/rexpr.py	GRX	Regelinterpreter	
+datei	julia/src/r/rexpr.jl	GRX	Regelinterpreter	
+datei	python/simlev/_r/parallel.py	ILS	Laufsteuerung der Hülle	
+datei	julia/src/r/parallel.jl	ILS	Laufsteuerung der Hülle	
+datei	r/R/ipr_pruefen.R	IPR	Eingabeprüfung der Hülle	
+datei	python/simlev/_ipr_pruefen.py	IPR	Eingabeprüfung der Hülle	
+datei	julia/src/ipr_pruefen.jl	IPR	Eingabeprüfung der Hülle	
+datei	r/R/meldungen.R	IPR	Meldungen (erzeugt)	
+datei	python/simlev/_meldungen.py	IPR	Meldungen (erzeugt)	
+datei	julia/src/meldungen.jl	IPR	Meldungen (erzeugt)	
+datei	r/src/init.cpp	IBA	Registrierung (Sammeldatei)	
+datei	python/src/_ext.cpp	IBA	Registrierung (Sammeldatei)	
+datei	julia/src/SimLev.jl	IBA	Ladefolge (Sammeldatei)	
+datei	core/*.py	IGE	Erzeuger und Werkzeuge im Kernordner	
+datei	python/simlev/_r/_collate.py	GFM	Textvergleich	
+datei	julia/src/r/wctype.jl	GFM	Zeichenklassen	
+datei	python/simlev/_r/env.py	IPR	Umgebungsschalter der Hülle	
+datei	julia/src/r/env.jl	IPR	Umgebungsschalter der Hülle	
+datei	python/simlev/_r/rlist.py	IPR	Listen-Klasse der Hülle	
+datei	julia/src/r/types.jl	IPR	Typen der Hülle	
+datei	python/simlev/_iau_svg.py	IAU	Grafikausgabe (SVG) der Hülle	
+datei	julia/src/iau_svg.jl	IAU	Grafikausgabe (SVG) der Hülle	
+datei	python/simlev/_r/*	IRN	R-Nachbau (wird aufgelöst)	
+datei	julia/src/r/*	IRN	R-Nachbau (wird aufgelöst)	
+name	^#?ROLLMEAN_NEUAUFBAU(_REST)?$	GFE	Neuaufbau des gleitenden Mittels (sl_roll_mean, Fensterkern)	core/slc*msgarch.cpp
+name	^#?KAL_ABSTAND_(JAHR|QUARTAL|MONAT)$	KON	Schwellen der Frequenzerkennung, nur in der Umrechnung der Konstruktion genutzt	core/slc*kal.cpp
+funktion	^bezug_$	KON	Bezugszeilen der Umrechnung (nur sl_kal_umrechnen)	core/slc*kal.cpp
+funktion	^(sl_r_pow1_libm|sl_r_pow_libm|r_pow_rec_|sl_r_pow_rec|sl_r_pow_rec_libm|sl_r_math1_libm)$	GEL	Potenz und Elementarfunktionen nach R-Regeln, auch die Fassungen mit libm (rufen r_pow1, r_math1_)	core/slc*rbase.cpp
+funktion	^sl_boot_idx_(block|stationary)$	BOO	Indexfolgen des Block- und stationären Bootstraps; Abhängigkeit und Überanpassung rufen sie nach innen	core/slc*boot.cpp
+name	^#?BOOT_L_MIN$	BOO	kleinste Blocklänge des stationären Bootstraps	core/slc*boot.cpp
+funktion	^roll_vol_span$	GFE	Fensterspanne der rollenden Volatilität (sl_rolling_vol, Fensterkern)	core/slc*boot.cpp
+name	^simlev::TariffCore::close$	SIM	Methode der Tarifklasse (Klasse ganz bei der Simulation; die Entnahme ruft sie nach innen)	core/*slk_sim_tariff.h
+name	^(simlev::ind::rot_vol|#?ROT_VOL_MIN)$	IND	Schwankung der Rotation in der Indikatorbibliothek (simlev::ind, Familie signal); Taktik ruft sie nach innen	core/*slk_ind_signal.h
+datei	core/slk_por_research.h	POR	Hauptteil der Forschungskerne nach dem Zerlegeschritt (Portfolio)	
+datei	julia/src/precompile*.jl	IBA	Vorkompilierung der Julia-Hülle (Bau, Ladezeit)	
+datei	julia/src/exports.jl	IBA	Exporttabelle der Julia-Hülle (Sammeldatei)	
+datei	julia/src/core.jl	SIM	Simulationszustand: Strukturen der Engine (Lots, Verkäufe, Töpfe)	
+datei	julia/src/analysis_tests.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/backcast.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/bootstrap.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/data_prep.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/deep_analysis.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/dependence.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/dependence_core.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/indicators.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/optimize_core.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/overfitting.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/param_search.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/planning.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/scenarios.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/sensitivity.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/signals_core.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/slib.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/tactical.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/withdrawal.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	julia/src/withdrawal_core.jl	IBA	Modulrahmen der Julia-Hülle: module, using, export und Einbindung der Teile (Sammeldatei)	
+datei	*/indicators_spec.*	IND	Indikator-Spezifikation (erzeugt aus core/indikatoren.tsv)	
+datei	python/simlev/_indicators_spec.py	IND	Indikator-Spezifikation (erzeugt aus core/indikatoren.tsv)	

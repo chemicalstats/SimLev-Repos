@@ -1,5 +1,5 @@
-# tests/werkzeuge/gleichlauf/vol_fuzz.R – Fuzz der Volatilität von signal_volatility und der Rotation (seit 1.6.7 im
-# geteilten Kern core/indicator_signal.h: Log-Renditen auf Handelstagen, rollierende Varianz bzw. gleitendes Mittel der
+# tests/werkzeuge/gleichlauf/vol_fuzz.R – Fuzz der Volatilität von signal_volatility und der Rotation (seit 1.7.0 im
+# geteilten Kern core/slk_ind_signal.h: Log-Renditen auf Handelstagen, rollierende Varianz bzw. gleitendes Mittel der
 # quadrierten Renditen; bis 1.6.6 je Sprache eine Fassung).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/vol_fuzz.R <n> <seed>
@@ -23,7 +23,7 @@ args <- commandArgs(TRUE)
 N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] else 20261131)
 ref_bereich("vol_fuzz", alle = TRUE); ref_init("vol_fuzz")
 
-PY <- paste0("from simlev import signals as SG, tactical as T, dependence as DEP\n",
+PY <- paste0("from simlev import _ind_signals as SG, _gnu_dependence as DEP\nfrom namensraum import namensraum\nT = namensraum('_ind_tactical', '_tak_tactical')\n",
              "vek = lambda x: x if isinstance(x, pd.DataFrame) else np.atleast_1d(x)\n")
 JL <- "SG = SL.Signals; T = SL.Tactical; IN = SL.Indicators; vek(x) = x isa AbstractVector ? x : [x]\n"
 num <- function(x) format(x, digits = 17)

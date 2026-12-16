@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/scen_fuzz.R – Fuzz von scenario_copula, dessen Anpassung (Kendall, Eigenwertkorrektur,
-# Freiheitsgrade), Ziehung, Ränder und Zusammenfassung seit 1.6.7 im Kern liegen (core/slc_scen.cpp; bis 1.6.6 rechneten
+# Freiheitsgrade), Ziehung, Ränder und Zusammenfassung seit 1.7.0 im Kern liegen (core/slc_abh_scen.cpp; bis 1.6.6 rechneten
 # die Sprachen sie je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/scen_fuzz.R <n> <seed>

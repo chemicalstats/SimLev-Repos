@@ -1,5 +1,5 @@
-# tests/werkzeuge/gleichlauf/ret_fuzz.R – Fuzz der Periodenrenditen aus Kursreihen, deren Rechnungen seit 1.6.7 im Kern
-# liegen (core/slc_ret.cpp; bis 1.6.6 rechneten R, Python und Julia sie je für sich): .period_gross, portfolio_returns,
+# tests/werkzeuge/gleichlauf/ret_fuzz.R – Fuzz der Periodenrenditen aus Kursreihen, deren Rechnungen seit 1.7.0 im Kern
+# liegen (core/slc_gre_ret.cpp; bis 1.6.6 rechneten R, Python und Julia sie je für sich): .period_gross, portfolio_returns,
 # bootstrap_pooled, series_shift_return, .opt_returns und die Fensterrenditen von portfolio_rolling.
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/ret_fuzz.R <n> <seed>
@@ -32,7 +32,7 @@ sj <- function(v) sprintf("[%s]", paste0("\"", v, "\"", collapse = ", "))
 nr_ <- function(w) sprintf("c(%s)", paste(sprintf("%s = %s", names(w), num(w)), collapse = ", "))
 np_ <- function(w) sprintf("pd.Series({%s})", paste(sprintf("'%s': %s", names(w), num(w)), collapse = ", "))
 nj_ <- function(w) sprintf("SL.named(%s)", paste(sprintf("\"%s\" => %s", names(w), num(w)), collapse = ", "))
-PY <- "import numpy as np\nimport pandas as pd\nimport simlev\nfrom simlev import planning as PL\nfrom simlev import optimize as O\n"
+PY <- "import numpy as np\nimport pandas as pd\nimport simlev\nfrom namensraum import namensraum\nPL = namensraum('_gnu_planning', '_por_planning', '_boo_planning', '_kon_planning')\nfrom simlev import _por_optimize as O\n"
 JL <- "PL = SL.Planning; O = SL.Optimize\n"
 
 # Kalender: Tage (alle, Werktage, lückenhaft), Wochen oder Monate

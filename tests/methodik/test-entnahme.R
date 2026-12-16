@@ -63,7 +63,7 @@ test_that("FIFO: Steuer jeder Teilentnahme = Steuer der Engine beim Verkauf ders
          0,
          quelle = "Handrechnung (Herleitung im Test)"))
   # Engine: drei Verkaeufe (Zielgewicht A 75 %, 55 %, 30 %); Steuer und Stueckzahl je Verkauf aus Laeufen mit 0..3 Ereignissen
-  # (seit 1.6.7 verkauft das Rebalancing mit Steuer nur den Ueberschuss ueber das Zielgewicht am Depot nach Steuer, bis
+  # (seit 1.7.0 verkauft das Rebalancing mit Steuer nur den Ueberschuss ueber das Zielgewicht am Depot nach Steuer, bis
   # 1.6.6 zusaetzlich die eigene Steuer; mit 80 % lag Verkauf 1 dann innerhalb von Lot 1, mit 75 % wieder darueber)
   wA <- c(0.75, 0.55, 0.3)
   runs <- lapply(0:3, function(k) .ff_run(if (k == 0) .ff_data("2020-01-06") else .ff_sales(wA[seq_len(k)])))
@@ -217,7 +217,7 @@ test_that("FIFO mit zwei Assets: Verkauf anteilig je Asset nach der Steuerformel
          tax_of(f),
          quelle = "Handrechnung (Herleitung im Test)", tol = 1e-9),
     pruef(expect_lt(abs(wC), 1e-12),
-          quelle = "Geldbestand nur Rundungsrest (seit 1.6.7 trifft das Rebalancing mit Steuer das Zielgewicht; ein negativer Rest mindert den aeltesten Lot von A)"))
+          quelle = "Geldbestand nur Rundungsrest (seit 1.7.0 trifft das Rebalancing mit Steuer das Zielgewicht; ein negativer Rest mindert den aeltesten Lot von A)"))
 })
 
 test_that("FIFO: neue Vorabpauschale je Anteil f\u00fcr alle Lots gleich (Handrechnung \u00fcber zwei Jahre)", {
@@ -321,7 +321,7 @@ test_that("Uebernahme von partial_exemption, loss_carryforward und sale_cost; au
   tabelle("Uebernahme von partial_exemption, loss_carryforward und sale_cost; ausdrueckliche Angaben haben Vorrang",
     pruef(expect_warning(suppressMessages(withdrawal_simulation(x, start_value = rf, tax = tax_profile())), NA),
           quelle = "Handrechnung (Herleitung im Test)"),
-    # seit 1.6.7 nur der Hinweis auf nominale Betraege (ohne Inflation), kein Hinweis zur Uebernahme
+    # seit 1.7.0 nur der Hinweis auf nominale Betraege (ohne Inflation), kein Hinweis zur Uebernahme
     pruef(expect_false(any(grepl("\u00fcbernommen", testthat::capture_messages(expect_warning(w0 <- withdrawal_simulation(x, start_value = r), NA))))),
           quelle = "ohne Steuern keine Uebernahme, kein Hinweis"),
     pruef(expect_null(w0$adopted),
@@ -639,7 +639,7 @@ test_that("+ k Monate auf das Monatsende begrenzt (series_align_macro, overfit_w
          quelle = "Handrechnung (Herleitung im Test)"))
   b <- structure(list(paths = list(matrix(100 * cumprod(c(1, rep(1.001, 400))), ncol = 1, dimnames = list(NULL, "x"))),
                       weights = 1, config = list(), method = "stationary"), class = "bootstrap_result")
-  # Kalendertage ausdrücklich über dates (ohne dates seit 1.6.7 eine Pfadzeile je Handelstag)
+  # Kalendertage ausdrücklich über dates (ohne dates seit 1.7.0 eine Pfadzeile je Handelstag)
   wp <- withdrawal_paths(b, column = "x", frequency = "month",
                          dates = seq.Date(as.Date("2000-01-31"), by = "day", length.out = 401))
   tabelle("+ k Monate auf das Monatsende begrenzt (series_align_macro, overfit_walk_forward, .anniv_ends)",

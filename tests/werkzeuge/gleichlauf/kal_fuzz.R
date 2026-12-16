@@ -1,5 +1,5 @@
-# tests/werkzeuge/gleichlauf/kal_fuzz.R – Fuzz der Kalender-, Füll- und Haltebausteine (seit 1.6.7 im Kern,
-# core/slc_kal.cpp; bis 1.6.6 je Sprache: .period_last/.date_key, .period_ends, .anniv_ends, .add_months, .fill_na,
+# tests/werkzeuge/gleichlauf/kal_fuzz.R – Fuzz der Kalender-, Füll- und Haltebausteine (seit 1.7.0 im Kern,
+# core/slc_gka_kal.cpp; bis 1.6.6 je Sprache: .period_last/.date_key, .period_ends, .anniv_ends, .add_months, .fill_na,
 # .hold_rows, .step_series und der Rückfallzweig von momentum_score).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/kal_fuzz.R <n> <seed>
@@ -14,7 +14,7 @@
 #   h  .hold_rows (Entscheidungszeilen vor, in und nach den Daten, NA in der Matrix) und .step_series (unsortiertes und
 #      doppeltes from, Tage vor dem ersten und nach dem letzten from),
 #   m  momentum_score mit Daten in den Jahren 100 bis 999 und 9001 bis 9990 (bis 1.6.6 Rückfallzweig der Sprachen).
-# Ohne die zwei Stellen, die 1.6.7 vereinheitlicht (.period_last mit leerem Datum, .add_months mit NA an erster Stelle).
+# Ohne die zwei Stellen, die 1.7.0 vereinheitlicht (.period_last mit leerem Datum, .add_months mit NA an erster Stelle).
 # Warnungen und Fehler mit ihren Aufrufen (r_calls) wie sim_fuzz.R.
 #
 # Prüfung (tests/werkzeuge/gleichlauf/run.py, Schritt 5): abgelegte Referenz (R 1.6.6, run.py --ref-erzeugen 166), R neu
@@ -25,7 +25,7 @@ N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] els
 ref_bereich("kal_fuzz", alle = TRUE); ref_init("kal_fuzz")
 
 # Eingaben der Länge 1 kommen als Einzelwert an; die Hilfen bekommen in den Sprachen immer Vektoren
-PY <- paste0("from simlev import tactical as T, withdrawal as W, data_prep as DP, backcast as BC\nNA = simlev._r.fmt.NA_REAL\n",
+PY <- paste0("from simlev import _pz_kon as DP, _idx_backcast as BC\nfrom namensraum import namensraum\nT = namensraum('_por_tactical', '_pz_por')\nfrom namensraum import namensraum\nW = namensraum('_pz_ent', '_ent_withdrawal')\nNA = simlev._r.fmt.NA_REAL\n",
              "vek = lambda x: x if isinstance(x, pd.DataFrame) else np.atleast_1d(x)\n")
 JL <- "T = SL.Tactical; W = SL.Withdrawal; DP = SL.DataPrep; BC = SL.Backcast; vek(x) = x isa AbstractVector ? x : [x]\n"
 qr <- function(x) sprintf("c(%s)", paste0("'", x, "'", collapse = ", "))

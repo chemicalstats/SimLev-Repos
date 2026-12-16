@@ -1,0 +1,67 @@
+/* python/src/_ext_sze.cpp -- Hüllen des Bereichs SZE im Modul simlev._ext (Methodentabelle simlev_ext_sze_methods am Ende, zusammengeführt in _ext.cpp). */
+
+#define PY_SSIZE_T_CLEAN
+#include <Python.h>
+
+#include <stdint.h>
+#include <string.h>
+
+#include "core/slc_sze_scen.h"
+
+extern "C" {
+
+#include "_ext_slc_hull.h"   /* py_interrupted, ctx_init, finish, hull_buf, rel */
+
+#define DBUF(o, v, w, len, what) hull_buf((o), (v), (w), 8, "d", (len), (what), 0)
+#define BBUF(o, v, w, len, what) hull_buf((o), (v), (w), 1, "B?", (len), (what), 0)
+#define IBUF(o, v, w, len, what) hull_buf((o), (v), (w), 4, "il", (len), (what), 0)
+#define LBUF(o, v, w, len, what) hull_buf((o), (v), (w), 8, "qlL", (len), (what), 0)
+
+static void rel_n(Py_buffer *v, int n) { for (int i = 0; i < n; i++) rel(&v[i]); }
+
+/* slc_scen_crisis(P, n, k, day, w, cs, ce, rebalance, ok uint8 (nc), se int32 (2 nc), res ((4 + k) nc)) */
+static PyObject *slc_scen_crisis(PyObject *self, PyObject *args)
+{
+    PyObject *o[5], *out[3];
+    long long n, k;
+    int reb, st;
+    Py_buffer b[8] = {};
+    sl_ctx cx;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "OLLOOOOpOOO", &o[0], &n, &k, &o[1], &o[2], &o[3], &o[4], &reb, &out[0], &out[1], &out[2]))
+        return NULL;
+    int r = DBUF(o[0], &b[0], 0, (Py_ssize_t) (n * k), "P");
+    if (r == 0) r = DBUF(o[1], &b[1], 0, (Py_ssize_t) n, "day");
+    if (r == 0) r = DBUF(o[2], &b[2], 0, (Py_ssize_t) k, "w");
+    if (r == 0) r = DBUF(o[3], &b[3], 0, -1, "cs");
+    const Py_ssize_t nc = b[3].len / 8;
+    if (r == 0) r = DBUF(o[4], &b[4], 0, nc, "ce");
+    if (r == 0) r = BBUF(out[0], &b[5], 1, nc, "ok");
+    if (r == 0) r = IBUF(out[1], &b[6], 1, 2 * nc, "se");
+    if (r == 0) r = DBUF(out[2], &b[7], 1, (4 + (Py_ssize_t) k) * nc, "res");
+    if (r < 0) { rel_n(b, 8); return NULL; }
+    ctx_init(&cx);
+    st = sl_scen_crisis(&cx, n, k, (const double *) b[0].buf, (const double *) b[1].buf, (const double *) b[2].buf, nc,
+                        (const double *) b[3].buf, (const double *) b[4].buf, reb, NULL, (unsigned char *) b[5].buf,
+                        (int32_t *) b[6].buf, (double *) b[7].buf);
+    rel_n(b, 8);
+    if (finish(&cx, st) < 0) return NULL;
+    Py_RETURN_NONE;
+}
+
+}  /* extern "C" */
+
+#undef DBUF
+#undef BBUF
+#undef IBUF
+#undef LBUF
+
+extern "C" {
+
+PyMethodDef simlev_ext_sze_methods[] = {
+    {"slc_scen_crisis", slc_scen_crisis, METH_VARARGS,
+     "slc_scen_crisis(P, n, k, day, w, cs, ce, rebalance, ok, se, res)  (seit 1.7.0)"},
+    {NULL, NULL, 0, NULL}
+};
+
+}  /* extern "C" */

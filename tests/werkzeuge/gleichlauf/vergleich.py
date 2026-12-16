@@ -17,14 +17,18 @@ je Datei ``Datei <pfad>: <ok>/<n> (<s> s)`` bzw. ``Datei <pfad>: FEHLER (…)`` 
 ``tests/werkzeuge/gleichlauf/run.py``). Ende 1, wenn eine dieser Dateien abweicht oder keinen Fall hat, oder wenn die
 Dateien ohne Protokoll zusammen abweichen.
 
-``--erwartet TSV`` (seit 1.6.7; ``tests/werkzeuge/gleichlauf/erwartet.tsv``, Format dort): erwartete Abweichungen gegen R
+``--erwartet TSV`` (seit 1.7.0; ``tests/werkzeuge/gleichlauf/erwartet.tsv``, Format dort): erwartete Abweichungen gegen R
 je Familie mit Begründung. Ein abweichender Fall, den eine Zeile für Python trifft, wird mit den Regeln der Zeilen noch
 einmal verglichen; ist er dann gleich, zählt er als erwartet (Zeile ``ERWARTET <fall>: <regel>`` mit der ersten
 Abweichung im Protokoll, Modulzeile ``<ok>/<n> bitgleich, <e> erwartet``) und weicht nicht ab. Ohne die Option wie bisher.
 """
+import gzip
+import json
 import os
+import re
 import sys
 import time
+from json.decoder import scanstring
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "lib"))
@@ -87,10 +91,73 @@ def erwartet(c, store, key):
     return None if errs else ", ".join(sorted({z[3] for z in zeilen}))
 
 
+_LEER = re.compile(r"[ \t\n\r]*")
+
+
+class Speicher:
+    """Eingabespeicher, der seine Werte erst bei Bedarf liest: die Kopfzeile bleibt als Text, je Schlüssel von
+    ``inputs`` der Bereich des Werts; ``store[k]`` liest den Wert mit json.loads (derselbe Baum wie aus der ganzen
+    Zeile; bei doppelten Schlüsseln gilt wie bei json.loads der letzte). So liegt nie der ganze Speicher als Baum vor."""
+
+    def __init__(self, text):
+        self.text, self.wert = text, None
+        dec = json.JSONDecoder()
+        i = _LEER.match(text, 0).end()
+        if text[i:i + 1] != "{":
+            raise ValueError("Kopfzeile ist kein JSON-Objekt")
+        i += 1
+        while True:
+            i = _LEER.match(text, i).end()
+            if text[i] == "}":
+                break
+            k, i = scanstring(text, i + 1)
+            i = _LEER.match(text, _LEER.match(text, i).end() + 1).end()      # nach ':'
+            if k == "inputs" and text[i] == "{":
+                wert, i = {}, i + 1
+                while True:
+                    i = _LEER.match(text, i).end()
+                    if text[i] == "}":
+                        i += 1
+                        break
+                    kk, i = scanstring(text, i + 1)
+                    i = _LEER.match(text, _LEER.match(text, i).end() + 1).end()
+                    _, e = dec.raw_decode(text, i)
+                    wert[kk] = (i, e)
+                    i = _LEER.match(text, e).end()
+                    if text[i] == ",":
+                        i += 1
+                self.wert = wert
+            else:
+                if k == "inputs":
+                    raise ValueError("inputs ist kein JSON-Objekt")
+                _, i = dec.raw_decode(text, i)
+            i = _LEER.match(text, i).end()
+            if text[i] == ",":
+                i += 1
+        if self.wert is None:
+            raise KeyError("inputs")
+
+    def __contains__(self, k):
+        return k in self.wert
+
+    def __getitem__(self, k):
+        a, e = self.wert[k]
+        return json.loads(self.text[a:e])
+
+
+def bereich_strom_speicher(path):
+    """Wie faelle.bereich_strom, aber zuerst der Eingabespeicher als Speicher, dann die Fälle einzeln."""
+    with gzip.open(path, "rt", encoding="utf-8") as fh:
+        yield Speicher(fh.readline())
+        for ln in fh:
+            if ln.strip():
+                yield json.loads(ln)
+
+
 def pruefe_datei(out, f, k, verbose):
     """Fälle der Datei f prüfen, Ausgabe nach out; (ok, n)."""
-    strom = faelle.bereich_strom(f)
-    store = next(strom)["inputs"]
+    strom = bereich_strom_speicher(f)
+    store = next(strom)
     stat = {}
     zeit = {}
     zf = os.environ.get("SIMLEV_ZEITEN")   # seit 1.6.5: Laufzeit je Fall, Zeilen „py<TAB>Kennung<TAB>Sekunden“

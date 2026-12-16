@@ -15,7 +15,7 @@
 # Übersetzung gemeinsamer Teile fällt nur einmal an; tests/werkzeuge/gleichlauf/run.py). Ende 1, wenn eine dieser Dateien
 # abweicht oder keinen Fall hat, oder wenn die Dateien ohne Protokoll zusammen abweichen.
 #
-# --erwartet TSV (seit 1.6.7; tests/werkzeuge/gleichlauf/erwartet.tsv, Format dort): erwartete Abweichungen gegen R je
+# --erwartet TSV (seit 1.7.0; tests/werkzeuge/gleichlauf/erwartet.tsv, Format dort): erwartete Abweichungen gegen R je
 # Familie mit Begründung, wie vergleich.py (Zeilen für jl): ein abweichender Fall, den eine Zeile trifft, wird mit deren
 # Regeln noch einmal verglichen; ist er dann gleich, zählt er als erwartet ("ERWARTET <fall>: <regel>" mit der ersten
 # Abweichung, Modulzeile "<ok>/<n> bitgleich, <e> erwartet") und weicht nicht ab.
@@ -69,13 +69,131 @@ function erwartet_regel(c, store, key, strict)
     isempty(errs) ? join(sort(unique([z[4] for z in zeilen])), ", ") : nothing
 end
 
+"""Eingabespeicher, der seine Werte erst bei Bedarf liest: Zeile 1 der Bereichsdatei bleibt als Text, je Schlüssel von
+`inputs` der Bytebereich des Werts. `store[k]` liest den Wert mit `parse_json` (derselbe Baum wie aus der ganzen Zeile,
+der erste Eintrag eines doppelten Schlüssels gilt wie bei `JObj`); so liegt nie der ganze Speicher als Baum vor."""
+struct Speicher
+    text::String
+    wert::Dict{String,UnitRange{Int}}
+end
+Base.haskey(s::Speicher, k::AbstractString) = haskey(s.wert, k)
+Base.getindex(s::Speicher, k::AbstractString) = (r = s.wert[k]; parse_json(SubString(s.text, first(r), last(r))))
+
+"Letztes Byte des JSON-Werts, der an Byte `i` von `cu` beginnt."
+function _wert_ende(cu, i)
+    b = cu[i]
+    if b == UInt8('"')
+        j = i + 1
+        while cu[j] != UInt8('"')
+            j += cu[j] == UInt8('\\') ? 2 : 1
+        end
+        return j
+    elseif b == UInt8('{') || b == UInt8('[')
+        tiefe = 0; j = i
+        while true
+            c = cu[j]
+            if c == UInt8('"')
+                j = _wert_ende(cu, j)
+            elseif c == UInt8('{') || c == UInt8('[')
+                tiefe += 1
+            elseif c == UInt8('}') || c == UInt8(']')
+                tiefe -= 1
+                tiefe == 0 && return j
+            end
+            j += 1
+        end
+    end
+    j = i                                  # Zahl, true, false, null
+    while j < length(cu) && !(cu[j + 1] in (UInt8(','), UInt8('}'), UInt8(']'), UInt8(' '), UInt8('\n'), UInt8('\r'), UInt8('\t')))
+        j += 1
+    end
+    return j
+end
+
+"Speicher aus dem Text der Kopfzeile: Bytebereiche der Werte unter `inputs` (erstes Vorkommen des Schlüssels)."
+function speicher(text::String)
+    cu = codeunits(text); p = _P(text, 1); wert = Dict{String,UnitRange{Int}}(); gefunden = false
+    _ws(p); cu[p.i] == UInt8('{') || error("Kopfzeile ist kein JSON-Objekt")
+    p.i += 1
+    while true
+        _ws(p)
+        cu[p.i] == UInt8('}') && break
+        k = _str(p); _ws(p); p.i += 1; _ws(p)            # Schlüssel und ':'
+        if k == "inputs" && !gefunden && cu[p.i] == UInt8('{')
+            gefunden = true; p.i += 1
+            while true
+                _ws(p)
+                cu[p.i] == UInt8('}') && (p.i += 1; break)
+                kk = _str(p); _ws(p); p.i += 1; _ws(p)
+                e = _wert_ende(cu, p.i)
+                haskey(wert, kk) || (wert[kk] = p.i:e)
+                p.i = e + 1; _ws(p)
+                cu[p.i] == UInt8(',') && (p.i += 1)
+            end
+        else
+            k == "inputs" && !gefunden && error("inputs ist kein JSON-Objekt")
+            p.i = _wert_ende(cu, p.i) + 1
+        end
+        _ws(p)
+        cu[p.i] == UInt8(',') && (p.i += 1)
+    end
+    gefunden || throw(KeyError("inputs"))
+    Speicher(text, wert)
+end
+
+"""Wie `je_fall` (tests/lib/faelle.jl): `f(store, fall)` je Fall, einer nach dem anderen, aber mit `Speicher` statt
+des ganzen Eingabespeichers als Baum. Die Kopfzeile geht beim Entpacken in eine Zwischendatei und wird von dort in
+einem Stück gelesen (keine wachsende Kopie im Speicher); die übrigen Zeilen wie in `gz_zeilen`."""
+function je_fall_speicher(f, path)
+    fh = ccall((:gzopen, Zlib_jll.libz), Ptr{Cvoid}, (Cstring, Cstring), path, "rb")
+    fh == C_NULL && error("kann $path nicht öffnen")
+    tmp, kio = mktemp()
+    store = nothing; acc = UInt8[]; buf = Vector{UInt8}(undef, 1 << 16)
+    try
+        while true
+            n = ccall((:gzread, Zlib_jll.libz), Cint, (Ptr{Cvoid}, Ptr{UInt8}, Cuint), fh, buf, length(buf))
+            n < 0 && error("gzread-Fehler in $path")
+            n == 0 && break
+            s = 1
+            if store === nothing                   # Kopfzeile: erste nicht leere Zeile
+                while store === nothing && s <= n
+                    j = findnext(==(0x0a), view(buf, 1:n), s)
+                    j === nothing && (write(kio, view(buf, s:n)); s = n + 1; break)
+                    write(kio, view(buf, s:j-1)); s = j + 1
+                    if position(kio) > 0
+                        close(kio); store = speicher(read(tmp, String))
+                    end
+                end
+                s > n && continue
+            end
+            i = length(acc) + 1
+            append!(acc, view(buf, s:n)); s = 1
+            while (j = findnext(==(0x0a), acc, i)) !== nothing
+                j > s && f(store, parse_json(String(acc[s:j-1])))
+                s = i = j + 1
+            end
+            s > 1 && deleteat!(acc, 1:s-1)
+        end
+        if store === nothing && isopen(kio) && position(kio) > 0   # nur die Kopfzeile, ohne Zeilenende
+            close(kio); store = speicher(read(tmp, String))
+        end
+        isempty(acc) || f(store, parse_json(String(acc)))
+    finally
+        ccall((:gzclose, Zlib_jll.libz), Cint, (Ptr{Cvoid},), fh)
+        isopen(kio) && close(kio)
+        rm(tmp; force = true)
+    end
+    store === nothing && error("$path: leer (ohne Kopfzeile)")
+    store
+end
+
 "Fälle der Datei f prüfen, Ausgabe nach io; (ok, n)."
 function pruefe_datei(io, f, k, verbose, strict)
     stat = Dict{String,Vector{Int}}(); order = String[]   # je Modul: bitgleich, Fälle, erwartet
     zeit = Dict{String,Vector{Float64}}()
     zf = get(ENV, "SIMLEV_ZEITEN", "")   # seit 1.6.5: Laufzeit je Fall, Zeilen „jl<TAB>Kennung<TAB>Sekunden“
     zh = isempty(zf) ? nothing : open(zf, "a")
-    je_fall(f) do store, c
+    je_fall_speicher(f) do store, c
         key = kennung(c)
         k !== nothing && !occursin(k, key) && return
         m = split(key, "/")[1]

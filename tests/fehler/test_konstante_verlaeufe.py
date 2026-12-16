@@ -11,8 +11,8 @@ import pandas as pd
 import pytest
 
 import simlev as sl
-from simlev import analysis_tests as AT, dependence as D, indicators as IND, overfitting as OF
-from simlev import param_search as PS, signals as SG, bootstrap as BS
+from simlev import _ueb_overfitting as OF, _ind_indicators as IND, _ueb_analysis_tests as AT, _abh_dependence as D
+from simlev import _ind_signals as SG, _boo_bootstrap as BS_boo, _stu_bootstrap as BS_stu, _ueb_param_search as PS
 
 
 def _mit_stderr(f, *a, **k):
@@ -78,7 +78,7 @@ def test_rollierende_korrelation_und_ehlers():
 def test_studien_ohne_schwankung():
     h = pd.DataFrame({"us": np.ones(300)})
     db = pd.DataFrame({"date": pd.date_range("2012-01-02", periods=301).date, "us": np.repeat(100.0, 301)})
-    cfg = BS.bootstrap_config({"us": "us"})
+    cfg = BS_boo.bootstrap_config({"us": "us"})
     st = sl.create_strategy(us=sl.asset_config(asset_class="etf", trading="signal", signal_buy="buy", signal_sell="sell"))
     ps, err = _mit_stderr(PS.param_search, db, lambda p: {"strategy": st, "signal": lambda df: SG.signal_sma(df["us"], n=p["n"])},
                           PS.param_space(n=[10.0, 20.0, 40.0]), burn_in=50)
@@ -86,7 +86,7 @@ def test_studien_ohne_schwankung():
     assert "param_search: 3 von 3 Punkten ohne Zielgröße sharpe" in err
     with pytest.raises(ValueError, match="param_bootstrap: kein Suchpunkt mit Zielgröße sharpe"):
         _mit_stderr(OF.param_bootstrap, ps, h, cfg, method="raw", n=2, progress=False)
-    b, err = _mit_stderr(BS.bootstrap_study, h, cfg, strategies={"bh": sl.create_strategy(us=sl.asset_config(asset_class="etf", trading="bnh"))},
+    b, err = _mit_stderr(BS_stu.bootstrap_study, h, cfg, strategies={"bh": sl.create_strategy(us=sl.asset_config(asset_class="etf", trading="bnh"))},
                          method="raw", n=2, seed=1, progress=False)
     assert "bootstrap_study: 2 von 2 Läufen" in err
 
@@ -94,4 +94,29 @@ def test_studien_ohne_schwankung():
 def test_momente_rauschschwelle():
     g = 100 * 1.0001 ** np.arange(400)
     rg = np.diff(g) / g[:-1]
-    assert np.isnan(sl.engine.calculate_skewness(rg)) and np.isnan(sl.engine.calculate_kurtosis(rg))
+    assert np.isnan(sl._pz_sim.calculate_skewness(rg)) and np.isnan(sl._pz_sim.calculate_kurtosis(rg))
+
+
+def test_ehlers_keltner_ohne_ausloeschung():
+    # seit 1.7.1; Sollwerte und Herleitung in tests/methodik/test-konstante-verlaeufe.R
+    for c0 in (1.0, 1000.0, 1e6):
+        r, _ = _mit_stderr(IND.indicator_rsi, c0 + np.array([0.0, 1, 1]), method="ehlers", gamma=0.6)
+        r = np.asarray(r, dtype=float)
+        assert np.isnan(r[0])
+        np.testing.assert_allclose(r[1:], [3400 / 49, 7500 / 101], rtol=1e-14, atol=0)
+    soll = 0.5 + (2 / 3) ** np.arange(59) / 8
+    for c0 in (1.0, 1000.7):
+        b, _ = _mit_stderr(IND.indicator_bands, c0 * np.r_[1.0, np.full(59, 2.0)], type="keltner", n=2, k=2)
+        p = np.asarray(b["pctb"], dtype=float)
+        assert np.isnan(p[:2]).all()
+        np.testing.assert_allclose(p[2:], soll[1:], rtol=1e-14, atol=0)
+
+
+def test_eigenzerlegung_subnormal():
+    # seit 1.7.1: s (2 1; 1 2) mit s = 2^-1060 bzw. 2^-1072: Eigenwerte 3 s und s exakt (bis 1.7.0 NaN)
+    import math
+    for k in (-1060, -1072):
+        s = math.ldexp(1.0, k)
+        e = sl._pz_gla.eigen_sym(np.array([[2.0, 1.0], [1.0, 2.0]]) * s)
+        assert list(e["values"]) == [3 * s, s]
+        np.testing.assert_allclose(e["vectors"], np.array([[1.0, 1.0], [1.0, -1.0]]) / math.sqrt(2), rtol=1e-15)

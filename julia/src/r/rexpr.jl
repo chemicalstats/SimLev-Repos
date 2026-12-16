@@ -149,7 +149,7 @@ function r_strtod(cs::Vector{Char}, i0::Int = 1)
         return (sign * Inf, p + 3)
     end
     # Zahlteil (dezimal mit Exponent, hexadezimal mit Punkt und p-Exponent) in long double über den
-    # C-Kern core/slc_rbase_num.cpp; gelesen werden nur ASCII-Zeichen, Bytes = Zeichen
+    # C-Kern core/slc_gnu_rbase_num.cpp; gelesen werden nur ASCII-Zeichen, Bytes = Zeichen
     q = p
     while q <= n && isascii(cs[q]) && (isxdigit(cs[q]) || cs[q] in ".xXpPeE+-")
         q += 1
@@ -1296,7 +1296,6 @@ to_julia(v::CHR) = any(ismissing, v) ? v : Vector{String}(v)
 to_julia(v::DAT) = (d = _date_out(v); any(ismissing, d) ? d : Vector{Date}(d))
 to_julia(v) = v
 
-_days(d::Date) = Dates.value(d - _EPOCH)
 _i2d(x::Union{Missing,Int}) = x === missing ? _NA : Float64(x)
 
 _as_lgl(v::LGL) = v
@@ -1381,7 +1380,7 @@ function _date_chr(x::Float64)
     return _as_chr(NUM([x]))[1]
 end
 
-"Tage seit 1970-01-01 im proleptischen gregorianischen Kalender (auch Jahr 0; seit 1.6.7 C-Kern `sl_r_days_from_civil`)."
+"Tage seit 1970-01-01 im proleptischen gregorianischen Kalender (auch Jahr 0; seit 1.7.0 C-Kern `sl_r_days_from_civil`)."
 _days_from_civil(y::Int, m::Int, d::Int) = SimLev._rb_days(y, m, d)
 
 """R's strptime(x, "%Y<sep>%m<sep>%d") als Tageszahl oder `nothing` (R_strptime: vor jeder Zahl nur ASCII-Leerzeichen
@@ -1594,7 +1593,7 @@ function _strptime_w(s::Vector{Char}, i::Int, fmt::Vector{Char}, tm::_TM, st::Ve
                 secs = secs * 10 + (at(i) - '0'); i += 1
             end
             typemin(Int64) <= secs <= typemax(Int64) || return -1
-            # seit 1.6.7 in UTC (gmtime; bis 1.6.6 in der Systemzeitzone wie R)
+            # seit 1.7.0 in UTC (gmtime; bis 1.6.6 in der Systemzeitzone wie R)
             ltr = Ref(Libc.TmStruct())
             ccall(:gmtime_r, Ptr{Libc.TmStruct}, (Ref{Int}, Ref{Libc.TmStruct}), Int(secs), ltr) == C_NULL && return -1
             lt = ltr[]
@@ -1886,7 +1885,7 @@ function _strptime_secs(x, fmt::String)
 end
 
 """`trunc(<Date>, "months" | "years")` eines Tages: erster Tag des Monats bzw. Jahres; NA, wenn das Jahr wie in R
-außerhalb von int liegt (seit 1.6.7)."""
+außerhalb von int liegt (seit 1.7.0)."""
 function _trunc_monat(t::Float64, monat::Bool)
     (isfinite(t) && abs(t) <= 1e15) || return _NA
     c = _civil_from_days(Int(floor(t)))
@@ -1894,7 +1893,7 @@ function _trunc_monat(t::Float64, monat::Bool)
     Float64(_days_from_civil(c[1], monat ? c[2] : 1, 1))
 end
 
-"Tage seit 1970-01-01 (ganze Zahl) → (Jahr, Monat, Tag), proleptisch gregorianisch (seit 1.6.7 C-Kern `sl_r_civil_from_days`)."
+"Tage seit 1970-01-01 (ganze Zahl) → (Jahr, Monat, Tag), proleptisch gregorianisch (seit 1.7.0 C-Kern `sl_r_civil_from_days`)."
 _civil_from_days(z::Integer) = SimLev._rb_civil(z)
 
 const _MISSING = :missing_format
@@ -1929,7 +1928,7 @@ function _as_date_chr(v::CHR, fmt = _MISSING, try_formats = nothing, optional = 
             isnan(_ymd_fast(first, sep)) && continue
             return DAT(Float64[x === missing ? _NA : _ymd_fast(x, sep) for x in xs])
         elseif !isnan(_strptime1(first, f1))
-            return DAT(_strptime_vec(xs, [f1], true))   # seit 1.6.7 %z in UTC (bis 1.6.6 wie R in der Systemzeitzone)
+            return DAT(_strptime_vec(xs, [f1], true))   # seit 1.7.0 %z in UTC (bis 1.6.6 wie R in der Systemzeitzone)
         end
     end
     (optional !== nothing && _cond1(optional)) && return DAT(Float64[_NA for _ in xs])
@@ -2009,7 +2008,7 @@ function r_fmod(x1::Float64, x2::Float64)
     end
     q = x1 / x2
     (isfinite(q) && abs(q) * _LDBL_EPS > 1) && _warn("probable complete loss of accuracy in modulus")
-    # C-Kern (long double wie R); NaN-Operanden nach der Regel in core/slc_rbase_num.cpp
+    # C-Kern (long double wie R); NaN-Operanden nach der Regel in core/slc_gnu_rbase_num.cpp
     return SimLev._rb_fmod_ld(x1, x2)
 end
 
@@ -3191,7 +3190,7 @@ _num_arg(x) = _as_num(x)
 
 const _VAR_USE = ("all.obs", "complete.obs", "pairwise.complete.obs", "everything", "na.or.complete")
 
-"`use` von var wie R: `pmatch(use, c(\"all.obs\", ...))` und `if (is.na(na.method)) stop(...)` (seit 1.6.7)."
+"`use` von var wie R: `pmatch(use, c(\"all.obs\", ...))` und `if (is.na(na.method)) stop(...)` (seit 1.7.0)."
 function _var_use(u)
     length(u) == 0 && error("argument is of length zero")
     length(u) > 1 && error("the condition has length > 1")
@@ -3205,7 +3204,7 @@ end
 function _f_var(args, nms, ex)
     v, _, _ = _bind("var", args, nms, ex, ["x", "y", "na.rm", "use"])
     x = v[1]
-    # seit 1.6.7 use wie R (fünf Werte, Teilnamen; ohne use gilt na.rm: "na.or.complete" bzw. "everything"); R prüft use
+    # seit 1.7.0 use wie R (fünf Werte, Teilnamen; ohne use gilt na.rm: "na.or.complete" bzw. "everything"); R prüft use
     # vor x, na.rm nur ohne use (bis 1.6.6 blieb use wirkungslos)
     use = v[4] === nothing ? nothing : _var_use(v[4])
     x === nothing && _missing_arg("x")
@@ -3976,14 +3975,14 @@ function _callx_error(f::Node)
     error("attempt to apply non-function")
 end
 
-"Sammelfunktionen eines Regeltexts (R `.rule_sammel`): ein Wert für alle Zeilen (seit 1.6.7 auch bei genau einem Handelstag)."
+"Sammelfunktionen eines Regeltexts (R `.rule_sammel`): ein Wert für alle Zeilen (seit 1.7.0 auch bei genau einem Handelstag)."
 const _RULE_SAMMEL = Set(["sum", "mean", "median", "var", "sd", "min", "max", "quantile", "any", "all", "length"])
 
 """
 Teilausdruck auf ausgewählten Zeilen (seit 1.6.6, Regeltexte von `tactical_rules`; R `.rule_win`): `e.val = (Ausdruck,
 Positionen 1..n der Zeilen, Namen, n)`. Die genannten Spalten (aktueller Wert der Auswertung, Länge n) werden auf diese
 Zeilen beschränkt; ein Ergebnis mit einem Wert je ausgewählter Zeile gilt bis zur nächsten ausgewählten Zeile fort
-(davor NA), außer bei einer Sammelfunktion (seit 1.6.7). Zuweisungen im Teilausdruck bleiben in ihm.
+(davor NA), außer bei einer Sammelfunktion (seit 1.7.0). Zuweisungen im Teilausdruck bleiben in ihm.
 """
 function _ev_win(e::Node, c::Ctx)
     sub, pos, vs, n = e.val

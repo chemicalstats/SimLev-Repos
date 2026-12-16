@@ -6,7 +6,7 @@
 Durchsucht alle Kerndateien (``core/*.h``, ``core/*.cpp``) nach Stellen, an denen eine Summe, ein Mittel, eine Varianz,
 eine Kovarianz oder eine Kumulation an der Summenregel vorbei läuft. Die Summenregel ist ``slc_acc``
 (``slc_acc_init``/``slc_acc_add``/``slc_acc_val``), die Mittelregel ``slc_mean_ix`` und der C++-Wert ``slc_sum``
-(alle in ``core/slc_la_internal.h``). Gesucht werden (auf dem Quelltext ohne Kommentare und Zeichenketten):
+(alle in ``core/slk_gnu_la.h``). Gesucht werden (auf dem Quelltext ohne Kommentare und Zeichenketten):
 
   long_double  ``long double`` bzw. ``ldouble`` (je Funktion eine Fundstelle, ausdruck ``long double``)
   kopie        eigene Neumaier-Schritte (``fabs(s) >= fabs(v)`` mit Korrektur ``(s - t) + v``) außerhalb von

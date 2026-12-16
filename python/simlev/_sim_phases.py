@@ -10,44 +10,25 @@ import numpy as np
 import pandas as pd
 
 from . import _ext
-from ._dates import fmt_date, year_of
+from ._sim_dates import fmt_date, year_of
 from ._r.rformat import r_as_character, r_format1, r_round
 from ._r.rnum import r_median, r_sum
-from .config import _match_arg
-from .config import _SL_ANTEIL_TOL as _ANTEIL_TOL   # seit 1.6.7: eine Schwelle mit summary(strategy)
-from ._tax_tariff import SimLevTaxTariff, tax_tariff
-from .config import AssetConfig, _asset_list_fields, _is_wrapper, _strategy_columns, _strategy_wrappers
+from ._por_util import _match_arg
+from ._sim_config import _SL_ANTEIL_TOL as _ANTEIL_TOL   # seit 1.7.0: eine Schwelle mit summary(strategy)
+from ._sim_tax_tariff import SimLevTaxTariff, tax_tariff
+from ._sim_config import AssetConfig, _asset_list_fields, _is_wrapper, _strategy_columns, _strategy_wrappers
 from ._sim_blocks import SimLevSplitRule
-from ._pruefen import (_finite_num, _to_float, chk_bool1, chk_col_nona, chk_col_signal, chk_col_type, chk_msg, chk_name1,
+from ._ipr_pruefen import (_finite_num, _to_float, chk_bool1, chk_col_nona, chk_col_signal, chk_col_type, chk_msg, chk_name1,
                        chk_num1, chk_range_text, chk_scalar, chk_stop, chk_tage_ab1)
-from .wrapper import _nav_raw, _wrapper_nav_calc
+from ._sim_wrapper import _nav_raw, _wrapper_nav_calc
 from ._r.rnum import NA_REAL as NA  # fehlender Wert (nan)
 from ._sim_base import (
-    _FEE,
-    _memo_arr,
-    _memo_set,
-    _memo_slice,
-    _Frame,
-    _TariffEnv,
-    _as_date,
-    _cat,
-    _check_taxable_income,
-    _date_or_fail,
-    _fee_spec,
-    _filled_matrix,
-    _is_bool,
-    _is_num,
-    _is_true,
-    _isna,
-    _message,
-    _num_vec,
-    _r_strptime_ymd,
-    _sched_spec,
-    _sp,
-    _stop,
-    _to_frame,
-    _warn,
+    _FEE, _memo_arr, _memo_set, _memo_slice, _Frame, _TariffEnv, _as_date, _cat, _check_taxable_income, _date_or_fail,
+    _fee_spec, _filled_matrix, _is_bool, _is_true, _isna, _message, _num_vec, _r_strptime_ymd, _sched_spec, _sp,
+    _stop, _warn
 )
+from ._r.rformat import _is_num
+from ._ipr_sim_base import _to_frame
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -57,7 +38,7 @@ from ._sim_base import (
 def _sim_check_asset_fields(a: dict, nm: str) -> None:
     """Felder eines Assets der Strategie prüfen (seit 1.6.4; R ``.sim_check_asset_fields``): Listen-Assets gehen
     durch dieselben Regeln wie ``asset_config()``. Meldungen mit ``"simulation: Asset '<name>'"``."""
-    from .config import _is_date_like, _to_date
+    from ._sim_config import _is_date_like, _to_date
     w = "simulation: Asset '%s'" % nm
     if a.get("share") is None:
         chk_stop("fehlt", w, "share")
@@ -66,8 +47,8 @@ def _sim_check_asset_fields(a: dict, nm: str) -> None:
         chk_stop("ke.zahl_bereich_prozent", w, "share", chk_range_text(0, 1, lo_open=True))
     chk_num1(a.get("share"), w, "share", lo=0, hi=1, lo_open=True)
     chk_num1(a.get("spread"), w, "spread", lo=0, null_ok=True)
-    if a.get("spread") is not None:   # seit 1.6.7 Grenze 200, Warnung über 20
-        from .config import _pruef_spread
+    if a.get("spread") is not None:   # seit 1.7.0 Grenze 200, Warnung über 20
+        from ._sim_config import _pruef_spread
         _pruef_spread(float(chk_scalar(a.get("spread"))), w)
     chk_num1(a.get("partial_exemption"), w, "partial_exemption", lo=0, hi=100, null_ok=True)
     if a.get("deliverable") is not None:   # Feld fehlt: Standard FALSE
@@ -101,9 +82,9 @@ def _tax_rates(rate, church_tax, guenstigerpruefung, marginal_rate, include_soli
     Druck wie in R; Meldungen beginnen mit ``who``. Ergebnis: dict ``tax_rate``, ``marginal_tax_rate``,
     ``soli_rate_income_tax`` (Anteile), ``effective_tax_rate``, ``church_k``, ``soli_factor_income``.
     """
-    # seit 1.6.7 im Kern (research_vec op 36); Fall 0 keine Prüfung, 1 ohne Grenzsteuersatz, 2 persönlicher Satz
+    # seit 1.7.0 im Kern (research_vec op 36); Fall 0 keine Prüfung, 1 ohne Grenzsteuersatz, 2 persönlicher Satz
     # günstiger, 3 Abgeltungsteuer bleibt
-    from ._signals_core import research_vec as _rvec
+    from ._dsh_signals_core import research_vec as _rvec
     nan = float("nan")
     o = _rvec(36, [], [float(rate), nan if church_tax is None else float(church_tax), 1.0 if bool(guenstigerpruefung) else 0.0,
                        nan if marginal_rate is None else float(marginal_rate), 1.0 if bool(include_soli) else 0.0,
@@ -128,8 +109,9 @@ def _tax_rates(rate, church_tax, guenstigerpruefung, marginal_rate, include_soli
 
 def _sim_handel_auto(cols, day) -> np.ndarray:
     """Handelstage nach der Regel auto der Indikatoren (Kern trading_mask, Modus auto, Regel "nur mit Wert"): eine
-    Zeile zählt, wenn mindestens eine der Kursspalten ``cols`` dort handelt (seit 1.6.7; R .sim_check_inputs)."""
-    from .indicators import _HANDEL, _MASK, _mask
+    Zeile zählt, wenn mindestens eine der Kursspalten ``cols`` dort handelt (seit 1.7.0; R .sim_check_inputs)."""
+    from ._gnu_indicators import _HANDEL, _MASK
+    from ._ind_indicators import _mask
     d = np.asarray(day, dtype=np.float64)
     handel = np.zeros(d.size, dtype=bool)
     for v in cols:
@@ -139,7 +121,7 @@ def _sim_handel_auto(cols, day) -> np.ndarray:
 
 
 def _sim_nohandel(nms, isna_of, pre_filled, fc, fa_m, fa_cols):
-    """Tage ohne eigenen Handel je Anlage (seit 1.6.7; dict Anlage -> bool je Zeile, True = handelt nicht): Tage
+    """Tage ohne eigenen Handel je Anlage (seit 1.7.0; dict Anlage -> bool je Zeile, True = handelt nicht): Tage
     ohne Handel des Depots, NA im Kurs und das Attribut filled der Spalte; None, wenn alle Anlagen an jedem Handelstag
     des Depots handeln (Kern wie bisher) oder nur eine Anlage (R .sim_nohandel)."""
     if len(nms) < 2:
@@ -185,8 +167,8 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
         _stop(chk_msg("a.m_sim_check_inputs_2"))
     if not isinstance(strategy, Mapping) or any(k is None or str(k) == "" for k in strategy.keys()):   # 1.6.4: None
         _stop(chk_msg("a.m_sim_check_inputs_3"))
-    from .data_prep import _rollen
-    rollen = _rollen(data)   # seit 1.6.7: Rollen vor der Umwandlung (Signalspalten mit Rolle "ereignis")
+    from ._kon_data_prep import _rollen
+    rollen = _rollen(data)   # seit 1.7.0: Rollen vor der Umwandlung (Signalspalten mit Rolle "ereignis")
     fr = _to_frame(data)   # meldet doppelte Spaltennamen
     # seit 1.6.4: .filled ist der interne Name der aufgefüllten Tage (bis 1.6.3 schaltete eine solche Spalte den
     # Handel still ab)
@@ -213,7 +195,7 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
         at = a.get("trading")
         if not isinstance(at, str) or at not in ("bnh", "signal"):
             _stop(chk_msg("a.m_sim_check_inputs_9", nm))
-        if a.get("wrapper") is not None:   # Fonds-Wrapper (wrapper.py)
+        if a.get("wrapper") is not None:   # Fonds-Wrapper (_wra_wrapper.py)
             if not _is_wrapper(a["wrapper"]):
                 _stop(chk_msg("a.m_sim_check_inputs_10", nm))
             if at != "bnh":
@@ -251,7 +233,7 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
     dvals = fr.get("date")
     if np.isnan(dvals).any():
         _stop(chk_msg("m.sim_check_inputs_2", int(np.flatnonzero(np.isnan(dvals))[0]) + 1))
-    chk_tage_ab1(dvals, "simulation: date")   # seit 1.6.7 kein Tag vor dem 01.01.0001
+    chk_tage_ab1(dvals, "simulation: date")   # seit 1.7.0 kein Tag vor dem 01.01.0001
     fa_m, fa_cols, fa_n = _filled_matrix(filled_attr)
     resorted = False
     if np.any(np.diff(dvals) < 0):
@@ -276,7 +258,7 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
         _memo_set("dates", dvals, True)
     if dup_first is not None:
         _stop(chk_msg("m.sim_check_inputs_3", fmt_date(int(dup_first)), n_dup))
-    # Fonds-Wrapper: Anteilswert je Wrapper-Asset aus den inneren Spalten (wrapper.py) als Kursspalte mit dem
+    # Fonds-Wrapper: Anteilswert je Wrapper-Asset aus den inneren Spalten (_wra_wrapper.py) als Kursspalte mit dem
     # Asset-Namen anhängen (NA vor dem Beginn und an Tagen ohne inneren Kurs); danach ist das Asset ein
     # gewöhnliches Asset ohne wrapper. splits gelten für die inneren Spalten, nicht für den Anteilswert.
     wrapper_navs = None
@@ -322,7 +304,7 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
     if all_na[0]:
         _stop(chk_msg("a.m_sim_check_inputs_16"))
     pre_filled = pre_filled | all_na
-    # seit 1.6.7 ohne passendes Attribut filled die Regel auto der Indikatoren (Kern trading_mask, Modus auto, Regel
+    # seit 1.7.0 ohne passendes Attribut filled die Regel auto der Indikatoren (Kern trading_mask, Modus auto, Regel
     # "nur mit Wert") je Anlage: eine Zeile, an der keine Anlage handelt, gilt als aufgefüllter Tag (R .sim_check_inputs)
     if not (fa_m is not None and fa_m.shape[0] == nrow and fa_cols is not None and fc) and nrow > 1 and \
             all(fr.is_numeric(nm) for nm in strat):
@@ -330,7 +312,7 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
         if neu.any():
             pre_filled = pre_filled | neu
             _message(chk_msg("kal.sim_auto", "simulation", int(neu.sum())))
-    # seit 1.6.7: Tage ohne eigenen Handel je Anlage (Attribut filled der Spalte, NA im Kurs, Tage ohne Handel des
+    # seit 1.7.0: Tage ohne eigenen Handel je Anlage (Attribut filled der Spalte, NA im Kurs, Tage ohne Handel des
     # Depots); nur wenn eine Anlage ab ihrem ersten Kurs an einem Handelstag des Depots nicht handelt (sonst None wie
     # bisher; R .sim_check_inputs). Die Regel auto der Indikatoren gilt nur für das Depot.
     nohandel = _sim_nohandel(list(strat), isna_of, pre_filled, fc, fa_m, fa_cols)
@@ -363,7 +345,7 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
             idx = np.maximum.accumulate(idx)
             idx[idx == 0] = ok[0] + 1
             fr.cols[nm] = v[idx - 1]
-    # seit 1.6.7 Signal- und Ereignisspalten wie logische: NA heißt kein Signal (Hinweis), 0/1 als True/False (an
+    # seit 1.7.0 Signal- und Ereignisspalten wie logische: NA heißt kein Signal (Hinweis), 0/1 als True/False (an
     # aufgefüllten Tagen False, nie fortgeschrieben); andere Spalten prüft später chk_col_signal (R .sim_check_inputs)
     sig_cols = []
     for a in strat.values():
@@ -396,9 +378,9 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
             out = np.empty(v.size if hasattr(v, "size") else len(v), dtype=object)
             out[:] = [bool(w) for w in wahr]
             fr.set(cc, out, "logical")
-    # seit 1.6.7: Kauf-/Verkaufsspalten mit der Rolle "ereignis" (Einzeltag-Signale, series_roles()): ein Signal an einem
+    # seit 1.7.0: Kauf-/Verkaufsspalten mit der Rolle "ereignis" (Einzeltag-Signale, series_roles()): ein Signal an einem
     # Tag ohne Handel gilt am nächsten Handelstag (Kern sl_kal_termin, lag 0; ohne Handelstag danach entfällt es)
-    from ._util import _kal_termin
+    from ._sim_util import _kal_termin
     for cc in [c for c in dict.fromkeys(sig_cols) if c != event_col and rollen.get(c) == "ereignis"]:
         if not (isinstance(cc, str) and cc in fr) or fr.kinds.get(cc) != "logical":
             continue
@@ -694,7 +676,7 @@ def _sim_build_calendar(fr: _Frame, sim: dict, strategy: dict, start_date: int, 
                         balance_skip, event_col, event_mode, event_weight) -> dict:
     """Angaben der Termine und Tages-Flags (wie ``.sim_build_calendar`` in R): Kalender, Terminpläne
     (``_sched_spec``), Ereignis-Spalte und die Prüfungen; Termine, Splits, Flags, Aktivierung, Freibetrag und
-    Startgewichte rechnet der Kern (core/prepare_core_impl.h, Eingabe über ``_sim_engine_input``)."""
+    Startgewichte rechnet der Kern (core/slk_sim_prepare.h, Eingabe über ``_sim_engine_input``)."""
     flag_date = np.arange(start_date, stopp_date + 1, dtype=np.int64)
     n = flag_date.size
     if ".filled" in fr:

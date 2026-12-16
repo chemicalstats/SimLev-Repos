@@ -19,7 +19,7 @@
 //     Klasse ist simpleError statt Rcpp::exception/C++Error.
 //     Kein longjmp ueber C++-Objekte mit Destruktoren.
 //   * Benutzerabbruch: sl::check_interrupt() ruft R_CheckUserInterrupt() unter
-//     R_UnwindProtect (sl::rcall, seit 1.6.7; bis 1.6.6 wie Rcpp::checkUserInterrupt()
+//     R_UnwindProtect (sl::rcall, seit 1.7.0; bis 1.6.6 wie Rcpp::checkUserInterrupt()
 //     ueber R_ToplevelExec mit anschliessendem Rf_onintr()). Ein Sprung (Benutzerabbruch
 //     oder Fehler wie ein abgelaufenes Zeitlimit von setTimeLimit()) wird nach dem
 //     Aufraeumen mit R_ContinueUnwind fortgesetzt: Strg-C bleibt eine Unterbrechung, ein
@@ -44,8 +44,8 @@
 //     ganzzahligem dim-Attribut, Skalare als neue Vektoren der Laenge 1,
 //     benannte Listen mit names-Attribut.
 //
-// Die Kerne stehen in src/*_impl.h (gemeinsam mit Python und Julia, siehe
-// simlev_core.h; kanonisch in core/). Diese Datei ist ihr R-Host: der
+// Die Kerne stehen in src/slk_*.h (gemeinsam mit Python und Julia, siehe
+// slk_iho_core.h; kanonisch in core/). Diese Datei ist ihr R-Host: der
 // Abschnitt "R als Host der gemeinsamen Kerne" am Ende bindet die Namen simlev_host::* und
 // SIMLEV_* an genau die Aufrufe von sl::, die vor der Teilung im Kern standen (gleicher
 // Maschinencode). Eine .Call-Huelle bindet erst diese Datei, dann den Kern ein.
@@ -174,7 +174,7 @@ inline void set_message(const char* msg) {
   buf[8191] = '\0';
 }
 
-// 0 = Erfolg, 2 = Fehler (Text im Puffer), 3 = Sprung von R fortsetzen (R-Fehler, Abbruch, Zeitlimit; seit 1.6.7
+// 0 = Erfolg, 2 = Fehler (Text im Puffer), 3 = Sprung von R fortsetzen (R-Fehler, Abbruch, Zeitlimit; seit 1.7.0
 // auch der Abbruch, bis 1.6.6 Code 1 mit Rf_onintr())
 template <class F> int run(F& body, SEXP& res) {
   try {
@@ -240,7 +240,7 @@ template <class F> SEXP call_impl(F& body) {
 }
 template <class F> SEXP call(F&& body) { return call_impl(body); }
 
-// Benutzerabbruch und Zeitlimit pruefen (seit 1.6.7 unter R_UnwindProtect, siehe Kopf). Hoechstens alle 5 ms
+// Benutzerabbruch und Zeitlimit pruefen (seit 1.7.0 unter R_UnwindProtect, siehe Kopf). Hoechstens alle 5 ms
 // (steady_clock): die Kerne pruefen je Schritt (z. B. je Aufteilung in pbo_cscv), der geschuetzte Aufruf kostet
 // etwa 1,5 us; R ruft die Kerne nur aus einem Thread
 inline void check_interrupt() {
@@ -456,10 +456,10 @@ inline R_xlen_t find(SEXP list, const char* name) {
 }  // namespace sl
 
 // ---------------------------------------------------------------------------
-// R als Host der gemeinsamen Kerne (Schnittstelle in simlev_core.h)
+// R als Host der gemeinsamen Kerne (Schnittstelle in slk_iho_core.h)
 // ---------------------------------------------------------------------------
 //
-// Die Kerne in src/*_impl.h (Kopien aus core/) sind gewoehnliche statische Funktionen ueber den Typen
+// Die Kerne in src/slk_*.h (Kopien aus core/) sind gewoehnliche statische Funktionen ueber den Typen
 // simlev_host::NumVec/IntVec/NumMat und den Makros SIMLEV_*. Fuer R stehen dort
 // genau die Typen und Aufrufe, die frueher direkt im Kern standen; der Compiler
 // uebersetzt die Kerne daher in der .Call-Huelle wie vor der Teilung (gleicher

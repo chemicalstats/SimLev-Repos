@@ -1,6 +1,6 @@
 # tests/werkzeuge/gleichlauf/entp_fuzz.R – Fuzz der Rechnungen von Entnahme, Tarif, Zielplanung und Regimemodell, die seit
-# 1.6.7 im Kern liegen (core/slc_wd.cpp, core/withdrawal_core_impl.h, core/tariff_core_impl.h, research_vec und
-# research_core_impl.h; bis 1.6.6 rechneten die Sprachen sie je für sich).
+# 1.7.0 im Kern liegen (core/slc_ent_wd.cpp, core/slk_ent_withdrawal.h, core/slk_sim_tariff.h, research_vec und
+# slk_por_research.h; bis 1.6.6 rechneten die Sprachen sie je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/entp_fuzz.R <n> <seed>
 #
@@ -24,8 +24,8 @@ N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] els
 ref_bereich("entp_fuzz", alle = TRUE); ref_init("entp_fuzz")
 
 num <- function(v) sprintf("%.17g", v)
-PY <- paste0("import numpy as np\nimport pandas as pd\nimport simlev\nimport simlev.withdrawal as W\nimport simlev._tax_tariff as TT\n",
-             "import simlev._sim_phases as SP\nimport simlev.sensitivity as SE\nfrom simlev import regimes as RG\nNA = simlev._r.fmt.NA_REAL\n")
+PY <- paste0("import numpy as np\nimport pandas as pd\nimport simlev\nimport simlev._ent_withdrawal as W\nimport simlev._pz_sim as TT\n",
+             "import simlev._sim_phases as SP\nimport simlev._pla_sensitivity as SE\nfrom simlev import _reg_regimes as RG\nNA = simlev._r.fmt.NA_REAL\n")
 JL <- "W = SL.Withdrawal\nRG = SL.Regimes\nSE = SL.Sensitivity\n"
 vr <- function(v) if (length(v)) sprintf("c(%s)", paste(num(v), collapse = ", ")) else "numeric(0)"
 vp <- function(v) sprintf("np.array([%s], dtype=np.float64)", paste(gsub("^NA$", "NA", num(v)), collapse = ", "))

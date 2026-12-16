@@ -8,16 +8,16 @@
 # Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 # Änderungen:         Übertragung nach Python bzw. Julia (Julia nach der Python-Fassung) im von
 #                     SimLev genutzten Umfang: Datumsformat und -lesen rechnet der C-Kern
-#                     core/slc_rbase_date.cpp; seit 1.6.0 round/signif, formatReal/encodeReal,
+#                     core/slc_gka_rbase_date.cpp; seit 1.6.0 round/signif, formatReal/encodeReal,
 #                     as.character für Zahlen, formatC (str_signif) und sprintf der C-Kern
-#                     core/slc_rbase_fmt.cpp (eine Fassung für Python und Julia).
+#                     core/slc_gfm_rbase_fmt.cpp (eine Fassung für Python und Julia).
 # RFmt – R-Formatierung und Druckausgabe (format, formatC, sprintf, round, print …)
 #
 # Zeichengenaue Nachbildung von R 4.3.3 (format.c, printutils.c,
 # printvector.c, printmatrix.c, print.c, paste.c, sprintf.c, util.c,
 # nmath/fround.c, nmath/fprec.c, base/R/format.R, dataframe.R, factor.R,
 # dates.R); Gegenstück python/simlev/_r/fmt.py. Zahlen formatiert seit 1.6.0 der C-Kern
-# core/slc_rbase_fmt.cpp (round/signif, formatReal/encodeReal, formatC, sprintf über `snprintf`
+# core/slc_gfm_rbase_fmt.cpp (round/signif, formatReal/encodeReal, formatC, sprintf über `snprintf`
 # der C-Bibliothek wie R, `scientific()` in long double über `sl_r_scientific`).
 #
 # Eingaben (R-Typ aus dem Julia-Typ):
@@ -61,4 +61,5 @@ function __init__()
     SimLev._DEFAULT_PRINT[] = _default_print
 end
 
+include("pz_irn_rfmt.jl")   # Prüfzugang: Einheiten, die nur die Tests erreichen
 end # module

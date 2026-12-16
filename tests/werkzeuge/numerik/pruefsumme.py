@@ -8,7 +8,7 @@ Ziel: gleiche Ergebnisbits auf x86-64 und ARM64 (und jeder IEEE-Maschine mit den
 rechnet mit dem Python-Paket dieses Repos (``python/`` mit an Ort und Stelle gebauter C-Erweiterung) und schreibt je
 Zeile ``art``, ``name``, ``n`` und ``sha256``:
 
-  elem    je Elementarfunktion des Kerns (``sl_exp`` … ``sl_hypot`` aus ``core/slc_elem.h`` über
+  elem    je Elementarfunktion des Kerns (``sl_exp`` … ``sl_hypot`` aus ``core/slc_gel_elem.h`` über
           ``simlev._ext.slc_elem1``/``slc_elem2``) die Ergebnisbits auf der festen Punktmenge von ``elem_punkte.py``
           (die Abnahmemengen, je gut 10^5 Punkte);
   fall    je Katalogfall der festen Auswahl FAELLE (Bereich, höchstens N Fälle in Dateireihenfolge) die Blätter wie
@@ -18,7 +18,7 @@ Zeile ``art``, ``name``, ``n`` und ``sha256``:
 Fehlende Werte gelten als ein Zustand: jedes NaN-Bitmuster (auch NA) zählt vor dem Hashen als dasselbe Muster, weil
 Vorzeichen und Nutzlast eines neu entstehenden NaN je Prozessor verschieden sind. Kopfzeilen ``#`` nennen Maschine,
 Betriebssystem, C-Bibliothek und Python. ``--vergleich``: Ende 1, wenn sich eine Zeile unterscheidet (Liste der
-Unterschiede), wenn sich eine Funktion mit eigener Umsetzung (``EIGEN``, seit 1.6.7 alle 14) oder ein Fall
+Unterschiede), wenn sich eine Funktion mit eigener Umsetzung (``EIGEN``, seit 1.7.0 alle 14) oder ein Fall
 unterscheidet. Funktionen ohne eigene Umsetzung gäben an die libm des Systems weiter und dürften sich unterscheiden,
 ebenso die Fälle, solange nicht alle Funktionen eigen sind (gemeldet, Ende 0).
 """
@@ -41,7 +41,7 @@ import elem_punkte as P  # noqa: E402
 
 EINS = ["exp", "log", "log1p", "expm1", "sin", "cos", "tan", "atan", "asin", "tanh", "log10", "log2"]
 ZWEI = ["pow", "hypot"]
-EIGEN = set(EINS + ZWEI)   # eigene Umsetzung in core/slc_elem.cpp (alle)
+EIGEN = set(EINS + ZWEI)   # eigene Umsetzung in core/slc_gel_elem.cpp (alle)
 # feste Fallauswahl: (Bereich, höchstens so viele Fälle in Dateireihenfolge)
 FAELLE = [("gleichlauf/engine", 6), ("gleichlauf/modelle", 6), ("gleichlauf/copula", 4), ("gleichlauf/statistik", 6),
           ("gleichlauf/entnahme", 4), ("gleichlauf/bootstrap", 3), ("gleichlauf/forschung", 4),

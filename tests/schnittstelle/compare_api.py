@@ -81,10 +81,10 @@ EQUIV_TABLE = [
 # unter "normalisiert" aufgeführt):
 # - Python: hat eine Funktion ein Argument x_ (Schlüsselwort) und **kwargs,
 #   nimmt **kwargs nur x als Namen an (Code: `if "yield" in kw: yield_ = kw.pop("yield")`,
-#   python/simlev/bonds.py, tactical.py); **kwargs entfällt dann, sofern R kein `...` hat.
+#   python/simlev/_idx_bonds.py, _tak_tactical.py); **kwargs entfällt dann, sofern R kein `...` hat.
 # - Julia: Positionsalias. Ein positionelles Argument b_pos oder b_ neben dem
 #   Schlüsselwort b (Muster `f(x, b_pos = nothing; b = b_pos)`,
-#   z. B. julia/src/bootstrap.jl `bootstrap`, signals.jl `signal_sma`) und
+#   z. B. julia/src/boo_bootstrap.jl `bootstrap`, ind_signals.jl `signal_sma`) und
 #   ein Schlüsselwort b_ mit Standardwert b (`type_ = type`) sind Aliasse von b;
 #   sie entfallen, b erhält den Standardwert des Alias, falls b = <alias>.
 # Zusätzlich (kein Schreibweisen-, sondern ein Code-Befund, eigens gezählt):
@@ -93,7 +93,7 @@ EQUIV_TABLE = [
 # nur "a" angibt, gilt dann als gleich ("match.arg"). Ebenso Julia `nothing`,
 # wenn der Julia-Rumpf das Argument an eine *match_arg-Funktion gibt (diese
 # liefern für `nothing` das erste Element: julia/src/data_prep.jl `_match_arg`,
-# config.jl `match_arg`, deep_analysis.jl `_match_arg`).
+# sim_config.jl `match_arg`, deep_analysis.jl `_match_arg`).
 
 _NUM = re.compile(r"^[-+]?(\d[\d_]*\.?\d*|\.\d+)([eE][-+]?\d+)?L?$")
 

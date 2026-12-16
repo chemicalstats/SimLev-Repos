@@ -10,10 +10,10 @@ ref_bereich("breite_statistik", alle = TRUE)
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul analysis_tests
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für r/R/analysis_tests.R (signal_analysis, sharpe_test, overfit_reality_check,
-# sharpe_min_track_record, result_heatmap, .ret_from, .hac_cov) -> python/simlev/analysis_tests.py
+# Referenzfälle für r/R/ind_analysis_tests.R (signal_analysis, sharpe_test, overfit_reality_check,
+# sharpe_min_track_record, result_heatmap, .ret_from, .hac_cov) -> python/simlev/_ueb_analysis_tests.py, python/simlev/_aus_analysis_tests.py
 ref_init("analysis_tests")
-P <- "from simlev import analysis_tests as AT\n"
+P <- "from namensraum import namensraum\nAT = namensraum('_ind_analysis_tests', '_pz_ind', '_ueb_analysis_tests', '_aus_analysis_tests')\n"
 JH <- "AT = SL.AnalysisTests\n"   # Kopf des Julia-Codes (jl)
 # seit 1.0.0: fit$model ist kein lm-Objekt mehr, sondern list(coefficients, fitted, degree, basis)
 # table2d$n: Klasse table und benannte (leere) dimnames-Namen entfernen (reftree vergleicht dimnames als Liste)
@@ -150,7 +150,7 @@ ref_case("rc_one", "list(overfit_reality_check(r1, B = 199, frequency = 'day', s
 ref_case("rc_print_one", "overfit_reality_check(r1, B = 99, frequency = 'day', seed = 1)", paste0(P, "result = AT.overfit_reality_check(r1, B=99, frequency='day', seed=1)"), list(r1 = r1),
          jl = paste0(JH, 'result = AT.overfit_reality_check(r1; B = 99, frequency = "day", seed = 1)'))
 ref_case("rc_noseed", "simlev_seed(11); x <- overfit_reality_check(R[1:200, 1:3], B = 50, frequency = 'day'); list(x, SimLev:::.sl_runif(2))",
-         paste0(P, "simlev.simlev_seed(11); x = AT.overfit_reality_check(R[:200, :3], B=50, frequency='day'); result = [x, simlev._lib.runif(2)]"), I,
+         paste0(P, "simlev.simlev_seed(11); x = AT.overfit_reality_check(R[:200, :3], B=50, frequency='day'); result = [x, simlev._pz_gzu.runif(2)]"), I,
          jl = paste0(JH, 'SL.simlev_seed(11); x = AT.overfit_reality_check(R[1:200, 1:3]; B = 50, frequency = "day"); result = Any[x, SL.SLib.runif(2)]'))
 ref_case("rc_err_bench", "overfit_reality_check(R, benchmark = 'zz', B = 10, seed = 1)", paste0(P, "result = AT.overfit_reality_check(R, benchmark='zz', B=10, seed=1)"), I,
          jl = paste0(JH, 'result = AT.overfit_reality_check(R; benchmark = "zz", B = 10, seed = 1)'))
@@ -220,10 +220,10 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul deep_analysis
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für r/R/deep_analysis.R (result_analysis, print/summary, .da_*-Helfer)
-# -> python/simlev/deep_analysis.py
+# Referenzfälle für r/R/aus_deep_analysis.R (result_analysis, print/summary, .da_*-Helfer)
+# -> python/simlev/_aus_deep_analysis.py
 ref_init("deep_analysis")
-P <- "from simlev import deep_analysis as DA\n"
+P <- "from simlev import _aus_deep_analysis as DA\n"
 JH <- "DA = SL.DeepAnalysis\n"   # Kopf des Julia-Codes (jl)
 SIM_J <- 'a = SL.simulation(d, SL.create_strategy("A" => SL.asset_config("etf", "bnh"; spread = 0)))
 b = SL.simulation(d, SL.create_strategy("A" => SL.asset_config("etf", "bnh", 0.6, spread = 0.1), "B" => SL.asset_config("etf", "bnh", 0.4, spread = 0.1)); dca = SL.dca_plan(; value = 300, span = 1), rebalance = SL.rebalance_plan(; span = 1, unit = "year"))
@@ -295,7 +295,7 @@ tdv <- data.frame(date = td$date, value = td$A)
 ref_case("da_df_trading", "result_analysis(tdv, risk_free = 4, rolling_years = 1)", paste0(P, "result = DA.result_analysis(tdv, risk_free=4, rolling_years=1)"), list(tdv = tdv),
          jl = paste0(JH, 'result = DA.result_analysis(tdv; risk_free = 4, rolling_years = 1)'))
 ref_case("da_df_aligned", "al <- series_align(value = tdv); result_analysis(list(al = al, raw = tdv), benchmark = 'raw', risk_free = 4, rolling_years = 1)",
-         paste0(P, "from simlev.data_prep import series_align\nal = series_align(value=tdv)\nresult = DA.result_analysis({'al': al, 'raw': tdv}, benchmark='raw', risk_free=4, rolling_years=1)"), list(tdv = tdv),
+         paste0(P, "from simlev._kon_data_prep import series_align\nal = series_align(value=tdv)\nresult = DA.result_analysis({'al': al, 'raw': tdv}, benchmark='raw', risk_free=4, rolling_years=1)"), list(tdv = tdv),
          jl = paste0(JH, 'al = SL.DataPrep.series_align(value = tdv)
 result = DA.result_analysis(SL.RList("al" => al, "raw" => tdv); benchmark = "raw", risk_free = 4, rolling_years = 1)'))
 xm <- x1[c(n:1, 100, 500, 900), ]; xm$value[c(n - 99, n - 499)] <- xm$value[c(n - 99, n - 499)] * 1.05

@@ -1,7 +1,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Hüllen der Grundfunktionen mit R-Regeln aus der C-Bibliothek slc (core/slc_rbase*.cpp)
+# Hüllen der Grundfunktionen mit R-Regeln aus der C-Bibliothek slc (core/slc_g*_rbase*.cpp)
 #
-# Python (simlev._ext, python/src/_ext_slc_rbase.cpp) und Julia rechnen damit dieselbe Implementierung:
+# Python (simlev._ext, python/src/_ext_gel.cpp, python/src/_ext_gka.cpp, python/src/_ext_gla.cpp, python/src/_ext_gnu.cpp) und Julia rechnen damit dieselbe Implementierung:
 # Summen, Mittel, Varianz und Kumulationen in long double wie R, R's Potenz, stabile Ordnung und Rang,
 # partielle Sortierung und Quantile wie R, tabulate, findInterval, approx und cov/cor. Die Hüllen hier nehmen
 # Float64-Vektoren (spaltenweise Matrizen) und geben Float64 zurück; die R-Logik um die Kerne
@@ -12,10 +12,8 @@
 @inline _rbv(x) = collect(Float64, x)
 
 _rb_sum(x::Vector{Float64}, narm::Bool) = ccall((:sl_r_sum, LIBSLC), Float64, (Int64, Ptr{Float64}, Cint), length(x), x, narm)
-_rb_prod(x::Vector{Float64}, narm::Bool) = ccall((:sl_r_prod, LIBSLC), Float64, (Int64, Ptr{Float64}, Cint), length(x), x, narm)
 _rb_mean(x::Vector{Float64}) = ccall((:sl_r_mean, LIBSLC), Float64, (Int64, Ptr{Float64}), length(x), x)
 _rb_mean_int(x::Vector{Int64}) = ccall((:sl_r_mean_int, LIBSLC), Float64, (Int64, Ptr{Int64}), length(x), x)
-_rb_var(x::Vector{Float64}) = ccall((:sl_r_var, LIBSLC), Float64, (Int64, Ptr{Float64}), length(x), x)
 
 for (f, c) in ((:_rb_cumsum, :sl_r_cumsum), (:_rb_cumprod, :sl_r_cumprod), (:_rb_cummax, :sl_r_cummax),
                (:_rb_cummin, :sl_r_cummin))
@@ -42,11 +40,6 @@ function _rb_margsums(x::Vector{Float64}, nr::Int, nc::Int, narm::Bool, mean::Bo
 end
 
 _rb_pow1(x::Float64, y::Float64) = ccall((:sl_r_pow1_libm, LIBSLC), Float64, (Float64, Float64), x, y)   # libm wie R
-function _rb_pow(x::Vector{Float64}, y::Float64)
-    out = Vector{Float64}(undef, length(x))
-    ccall((:sl_r_pow_libm, LIBSLC), Cvoid, (Int64, Ptr{Float64}, Float64, Ptr{Float64}), length(x), x, y, out)   # libm wie R
-    out
-end
 
 "order über Zahlenschlüssel (je ein Vektor gleicher Länge); nalast 1 hinten, 0 vorn, -1 entfernen → 1-basierte Indizes."
 function _rb_order(keys::Vector{Vector{Float64}}, dec::Vector{Bool}, nalast::Int)
@@ -60,15 +53,6 @@ function _rb_order(keys::Vector{Vector{Float64}}, dec::Vector{Bool}, nalast::Int
                n, length(keys), kk, d, nalast, out, nout)
     st == 0 || throw(OutOfMemoryError())
     resize!(out, nout[])
-end
-
-const _RB_TIES = Dict("average" => 0, "first" => 1, "last" => 2, "min" => 3, "max" => 4)
-"rank(x, ties.method) für Zahlen ohne NA (Float64-Ergebnis)."
-function _rb_rank(x::Vector{Float64}, ties::AbstractString)
-    out = Vector{Float64}(undef, length(x))
-    st = ccall((:sl_r_rank, LIBSLC), Cint, (Int64, Ptr{Float64}, Cint, Ptr{Float64}), length(x), x, _RB_TIES[ties], out)
-    st == 0 || throw(OutOfMemoryError())
-    out
 end
 
 "sort(x, partial = k) wie R (x ohne NA, Kopie)."
@@ -93,44 +77,7 @@ function _rb_quantile(x::Vector{Float64}, p::Vector{Float64}, type::Int)
     out
 end
 
-function _rb_tabulate(bin::Vector{Float64}, nbins::Int)
-    out = zeros(Int64, max(nbins, 0))
-    ccall((:sl_r_tabulate, LIBSLC), Cvoid, (Int64, Ptr{Float64}, Int64, Ptr{Int64}), length(bin), bin, length(out), out)
-    out
-end
-
-function _rb_findinterval(vec::Vector{Float64}, x::Vector{Float64}, rc::Bool, ai::Bool, lo::Bool)
-    out = Vector{Float64}(undef, length(x))
-    ccall((:sl_r_findinterval, LIBSLC), Cvoid, (Int64, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Cint, Cint, Ptr{Float64}),
-          length(vec), vec, length(x), x, rc, ai, lo, out)
-    out
-end
-
-"approx-Kern (R_approxfun): x aufsteigend ohne NA, y gleich lang; Interpolation je Punkt von v (seit 1.5.0)."
-function _rb_approx(x::Vector{Float64}, y::Vector{Float64}, v::Vector{Float64}, method::Int, yleft::Float64,
-                    yright::Float64, f::Float64)
-    length(y) == length(x) || error("_rb_approx: x und y verschieden lang")
-    out = Vector{Float64}(undef, length(v))
-    ccall((:sl_r_approx, LIBSLC), Cvoid, (Int64, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Float64, Float64,
-                                          Float64, Ptr{Float64}), length(x), x, y, length(v), v, method, yleft, yright, f, out)
-    out
-end
-
-"cov/cor-Kern: x n × ncx, y n × ncy oder nothing (spaltenweise); → (ncx × ncy-Matrix, sd0)."
-function _rb_cov(x::Vector{Float64}, n::Int, ncx::Int, y::Union{Nothing,Vector{Float64}}, ncy::Int,
-                 use::Int, kendall::Bool, cor::Bool)
-    y === nothing && (ncy = ncx)
-    ans = Vector{Float64}(undef, ncx * ncy)
-    sd0 = Ref{Cint}(0)
-    cx = SLib._ctx()
-    st = ccall((:sl_r_cov, LIBSLC), Cint,
-               (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Cint, Cint, Ptr{Float64}, Ref{Cint}),
-               cx, n, ncx, x, ncy, y === nothing ? Ptr{Float64}(C_NULL) : y, use, kendall, cor, ans, sd0)
-    SLib._finish(cx, st)
-    return reshape(ans, ncx, ncy), sd0[] != 0
-end
-
-# ── Datum (core/slc_rbase_date.cpp) ───────────────────────────────────────
+# ── Datum (core/slc_gka_rbase_date.cpp) ───────────────────────────────────────
 # format.Date/strftime in der C-Locale für einen Tag (Tage seit 1970-01-01) und as.Date(s, format =
 # "%Y<sep>%m<sep>%d"); dieselbe Implementierung wie Python (_ext.slc_r_format_date/slc_r_strptime_ymd).
 
@@ -158,7 +105,7 @@ function _rb_strptime_ymd(s::AbstractString, sep::Char)
     return ok == 0 ? nothing : z[]
 end
 
-# ── Summen und Mittel im Fachcode, weitere long-double-Wege (core/slc_rbase.cpp, slc_rbase_num.cpp) ──
+# ── Summen und Mittel im Fachcode, weitere long-double-Wege (core/slc_gnu_rbase.cpp, core/slc_gka_rbase.cpp, slc_gnu_rbase_num.cpp) ──
 # Ersetzen die Nachbildung von long double (früher r/ld80.jl) an allen Stellen außerhalb von src/r/.
 
 _mat64(M) = M isa Matrix{Float64} ? M : Float64[Float64(v) for v in M]
@@ -177,13 +124,13 @@ function _rb_strtod_num(s::String, i::Int)
                              pointer(s) + (i - 1), sizeof(s) - i + 1, used, gt)
     return v, Int(used[]), gt[] != 0
 end
-"Tage seit 1970-01-01 → (Jahr, Monat, Tag) (seit 1.6.7; Hinnant, sl_r_civil_from_days)."
+"Tage seit 1970-01-01 → (Jahr, Monat, Tag) (seit 1.7.0; Hinnant, sl_r_civil_from_days)."
 function _rb_civil(z::Integer)
     y = Ref{Int64}(0); m = Ref{Cint}(0); d = Ref{Cint}(0)
     ccall((:sl_r_civil_from_days, LIBSLC), Cvoid, (Int64, Ref{Int64}, Ref{Cint}, Ref{Cint}), Int64(z), y, m, d)
     (y[], Int64(m[]), Int64(d[]))
 end
-"(Jahr, Monat, Tag) → Tage seit 1970-01-01 (seit 1.6.7; sl_r_days_from_civil)."
+"(Jahr, Monat, Tag) → Tage seit 1970-01-01 (seit 1.7.0; sl_r_days_from_civil)."
 _rb_days(y::Integer, m::Integer, d::Integer) =
     ccall((:sl_r_days_from_civil, LIBSLC), Int64, (Int64, Cint, Cint), Int64(y), Cint(m), Cint(d))
 

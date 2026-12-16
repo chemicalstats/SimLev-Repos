@@ -1,8 +1,8 @@
 # tests/gleichlauf/erzeugen/indikatoren_i3b.R – Bereich indikatoren_i3b (seit 1.6.6): Indikatorbibliothek,
 # adaptive Mittel (indicator_adaptive_ma: kama, frama, mama, ehlers), Ehlers-Filter und Kalman (indicator_filter),
 # Hilbert-Trendmodus (indicator_trend_mode) und Center of Gravity (indicator_cog) mit Eingabeformen (Vektor, Tabelle mit
-# date und columns, Attribut filled), Abschnitten nach nicht endlichen Werten, Grenzfällen der Sonderfallliste
-# (p166/I0/sonderfaelle.md §3.6–§3.9) und den Meldungen (Gruppe fehler). Eigener Bereich mit
+# date und columns, Attribut filled), Abschnitten nach nicht endlichen Werten, Grenzfällen (Hilfe der
+# Indikatoren) und den Meldungen (Gruppe fehler). Eigener Bereich mit
 # eigener Datei; Hilfen (C3, kase) wie tests/gleichlauf/erzeugen/indikatoren.R.
 #   Modul ind3b: je Fall ein Aufruf (Kennungen in erzeugen/auswahl.txt), Fehler und Hinweise als Meldungen; Ergebnis bei
 #   Tabellen list(Tabelle, Attribut filled als Tabelle, Hinweise).

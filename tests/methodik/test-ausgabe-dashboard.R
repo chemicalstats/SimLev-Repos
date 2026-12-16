@@ -1,5 +1,5 @@
 # test-ausgabe-dashboard.R
-# Dashboard und Druckausgaben (seit 1.6.7): Fenster der rollierenden Renditen waehlbar (Standard ein Jahr), Linien je
+# Dashboard und Druckausgaben (seit 1.7.0): Fenster der rollierenden Renditen waehlbar (Standard ein Jahr), Linien je
 # Vorzeichen mit Uebergang an der Nulllinie, fehlender bzw. unendlicher Endwert, Ausschnitt der Zielplanung,
 # Hebeltabellen (eigene Kennzahlen, Linie nach Richtung, Pruefung von metric), Schwelle der Gewichtssumme, Druck der
 # Strategie, des Steuerteils, der Bootstrap-Studie, der Detailanalyse und des Tarifs.

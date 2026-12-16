@@ -11,7 +11,7 @@ achtfacher Zahl (Abnahme mit Sollwerten aus Rmpfr zur Laufzeit, ``elem_abnahme.p
   - Sonderwerte (±0, ±Inf, NaN, ±1, kleinste normale und subnormale Zahl, größte Zahl, ...);
   - gleichmäßig in den Exponenten über den Definitionsbereich (|x| = 2^e (1 + Bruch); subnormal: ganze Vielfache von
     2^-1074), beide Vorzeichen, wo erklärt;
-  - dicht (aufeinanderfolgende Zahlen) um die Grenzen der Rechenwege von ``core/slc_elem.cpp`` und um die Stellen, an
+  - dicht (aufeinanderfolgende Zahlen) um die Grenzen der Rechenwege von ``core/slc_gel_elem.cpp`` und um die Stellen, an
     denen das Ergebnis über- oder unterläuft, 0, 1 oder eine Zweierpotenz wird;
   - Punkte an den Stützstellen der Tabellen und ihren Mitten (Wahl der Stützstelle) und an schwierigen Stellen der
     Bereichsreduktion (exp: nahe k ln(2)/128; sin, cos, tan: nahe k pi/64 auch für große k);

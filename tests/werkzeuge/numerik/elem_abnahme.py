@@ -5,7 +5,7 @@
     python3 tests/werkzeuge/numerik/elem_abnahme.py --gross --arbeit ORDNER [--check] [--funktion F ...]
     python3 tests/werkzeuge/numerik/elem_abnahme.py --schreiben F --arbeit ORDNER
 
-Rechnet die eigenen Umsetzungen ``slc_elem_*`` aus ``core/slc_elem.cpp`` (über ``simlev._ext.slc_elem_eigen1``/``2``,
+Rechnet die eigenen Umsetzungen ``slc_elem_*`` aus ``core/slc_gel_elem.cpp`` (über ``simlev._ext.slc_elem_eigen1``/``2``,
 Python-Erweiterung dieses Repos, an Ort und Stelle gebaut) auf der festen Punktmenge von ``elem_punkte.py`` und
 vergleicht mit den Sollwerten in ``tests/werkzeuge/numerik/elem_soll/<f>.soll.gz`` (Rmpfr, MPFR mit 200 Bit;
 ``elem_soll.R``). F: exp, log, log1p, expm1, sin, cos, tan, atan, asin, tanh, log10, log2, pow, hypot (Standard: alle).
@@ -22,7 +22,7 @@ Ausgabe je Funktion:
     log10(10^k) = k (k <= 22), f(-x) = -f(x) (sin, tan, atan, asin, tanh) bzw. cos(-x) = cos(x),
     hypot(x, y) = hypot(y, x) = hypot(-x, y); bei exp und log zusätzlich exp(log(x)) an 100 000 Punkten (Abweichung
     von x in ulp, zum Vergleich mit der libm des Systems über ``math``);
-  - ob die Funktion des Kerns (``sl_<f>`` aus ``core/slc_elem.h``, ``slc_elem1``/``2``) die eigene Umsetzung ist
+  - ob die Funktion des Kerns (``sl_<f>`` aus ``core/slc_gel_elem.h``, ``slc_elem1``/``2``) die eigene Umsetzung ist
     (eingeschaltet: bitgleich auf der Punktmenge) oder an die libm des Systems weitergibt.
 
 ``--check``: Ende 1, wenn bei einer Funktion der größte Fehler über 1 ulp liegt, ein Sonderwert abweicht, die Monotonie

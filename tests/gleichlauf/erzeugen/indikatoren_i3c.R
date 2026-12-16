@@ -1,7 +1,7 @@
 # tests/gleichlauf/erzeugen/indikatoren_i3c.R – Bereich indikatoren_i3c (seit 1.6.6): indicator_persistence
 # (hurst, peng), indicator_variance_ratio (ratio, z, z_homo) und indicator_turbulence (mehrere Spalten, gemeinsame
 # Handelstage) mit Eingabeformen (Vektor, Tabelle mit date und columns), Handelstagen (Attribut filled, Kalender),
-# Abschnitten nach nicht endlichen Werten, Grenzfällen der Sonderfallliste (p166/I0/sonderfaelle.md §3.29–§3.31) und den
+# Abschnitten nach nicht endlichen Werten, Grenzfällen (Hilfe der Indikatoren) und den
 # Meldungen (Gruppe fehler). Eigener Bereich neben indikatoren.R.
 #   Modul ind_i3c: je Fall ein Aufruf (Kennungen in erzeugen/auswahl.txt), Fehler und Hinweise als Meldungen; Ergebnis bei
 #   Tabellen list(Tabelle, Attribut filled als Tabelle, Hinweise).

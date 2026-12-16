@@ -5,10 +5,10 @@
 # Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 # Änderungen:         Übertragung nach Python bzw. Julia (Julia nach der Python-Fassung) im von
 #                     SimLev genutzten Umfang: Kovarianz und Korrelation rechnet der C-Kern
-#                     core/slc_rbase_cov.cpp.
+#                     core/slc_gnu_rbase_cov.cpp.
 # Kovarianz und Korrelation (cor, cov, var, sd, cov2cor) sowie scale aus R 4.3.3 stats/src/cov.c,
 # stats/R/cor.R und base/R/scale.R; Python: _r/stats_cor.py. rechnet der Kern von cov/cor
-# (pearson, kendall; alle `use`) in C (core/slc_rbase_cov.cpp, gemeinsam mit Python).
+# (pearson, kendall; alle `use`) in C (core/slc_gnu_rbase_cov.cpp, gemeinsam mit Python).
 # Teil des Untermoduls RStats (eingebunden in stats.jl).
 
 # ── cov / cor (cov.c) ────────────────────────────────────────────────────
@@ -100,36 +100,4 @@ function cov2cor(V)
     r, warn = SimLev._rb_cov2cor(Matrix{Float64}(X))   # C-Kern sl_r_cov2cor (seit 1.6.0)
     warn && @warn "diag(V) had non-positive or NA entries; the non-finite result may be dubious"
     return _out(r, rn, cn)
-end
-
-"""
-    scale(x; center = true, scale = true)
-
-`scale.default(x, center, scale)`: NamedMat mit den Attributen
-"scaled:center" und "scaled:scale" (`attrs(m)`).
-"""
-function scale(x; center = true, scale = true)
-    X, _, cn = _as_cov_input(x)
-    X = copy(X)
-    rn = x isa NamedMat ? x.rownames : x isa RFrame ? x.rownames : x isa RVector ? x.names : nothing
-    nc = size(X, 2)
-    cen = nothing; sc = nothing
-    cm = center isa Bool ? Int(center) : 2
-    if cm == 2
-        cen = collect(Float64, _v(center))
-        length(cen) != nc && error("length of 'center' must equal the number of columns of 'x'")
-    end
-    sm = scale isa Bool ? Int(scale) : 2
-    if sm == 2
-        sc = collect(Float64, _v(scale))
-        length(sc) != nc && error("length of 'scale' must equal the number of columns of 'x'")
-    end
-    cm == 1 && (cen = zeros(nc))
-    sm == 1 && (sc = zeros(nc))
-    X = Matrix{Float64}(X)
-    SimLev._rb_scale!(X, cm, cen === nothing ? zeros(nc) : cen, sm, sc === nothing ? zeros(nc) : sc)   # C-Kern (seit 1.6.0)
-    at = Dict{String,Any}()
-    cen === nothing || (at["scaled:center"] = _vec_out(cen, cn))
-    sc === nothing || (at["scaled:scale"] = _vec_out(sc, cn))
-    return NamedMat(X; rownames = rn, colnames = cn, attrs = at)
 end

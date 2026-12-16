@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/cal_fuzz.R – Fuzz der Kalenderauffüllung von simulation() (seit 1.6.0 im Kern,
-# core/slc_prep.cpp sl_cal_index/sl_cal_fill_*; bis 1.5.2 R merge(), Python und Julia je eine Schleife).
+# core/slc_gka_prep.cpp sl_cal_index/sl_cal_fill_*; bis 1.5.2 R merge(), Python und Julia je eine Schleife).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/cal_fuzz.R <n> <seed>
 #

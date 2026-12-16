@@ -1,4 +1,4 @@
-# tests/werkzeuge/gleichlauf/eigen_fuzz.R – Fuzz der symmetrischen Eigenzerlegung (core/slc_linalg.cpp sl_eigen_sym; seit 1.6.2
+# tests/werkzeuge/gleichlauf/eigen_fuzz.R – Fuzz der symmetrischen Eigenzerlegung (core/slc_gla_linalg.cpp sl_eigen_sym; seit 1.6.2
 # Householder-Tridiagonalisierung und implizites QL/QR, bis 1.6.1 zyklisches Jacobi).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/eigen_fuzz.R <n> <seed>
@@ -58,7 +58,7 @@ for (kk in seq_len(N)) {
     ov <- coin(0.3)
     e <- fuzz_case(sprintf("e%05d", kk),
       r = sprintf("SimLev:::.sl_eigen_sym(M, only.values = %s)", ov),
-      py = sprintf("result = simlev._lib.eigen_sym(M, only_values=%s)", if (ov) "True" else "False"),
+      py = sprintf("result = simlev._pz_gla.eigen_sym(M, only_values=%s)", if (ov) "True" else "False"),
       jl = sprintf("result = SL.SLib.eigen_sym(M; only_values = %s)", tolower(ov)),
       inputs = list(M = M))
     if (GENAU && !ov && !is.null(e) && (n <= 40 || kk %% 10 == 1))    # Genauigkeit (ohne Zufall)

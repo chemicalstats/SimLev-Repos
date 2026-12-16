@@ -111,4 +111,56 @@
     @test occursin("bei 1e+05 Ziehungen", m1)
     m2 = try still(() -> scenario_copula(ds, ["A", "B", "C"]; families = ["gaussian"], stress = st, seed = 1)); "" catch ex; sprint(showerror, ex) end
     @test occursin("bei 4e+04 Ziehungen", m2)
+
+    # Copula-Standard seit 1.7.1 (Sollwerte aus der Definition, Daten ohne Zufall wie in R und Python)
+    ci = collect(1.0:300.0)
+    ca = mod.(ci .* 0.6180339887498949, 1.0); cb = mod.(ci .* ci .* 0.7548776662466927 .+ 0.3, 1.0)
+    cy = 0.15 .* ca .+ mod.(ci .* 0.41421356237 .+ 0.1, 1.0)
+    f = still(() -> copula_fit(ca, cb)); fa = still(() -> copula_fit(ca, cb; criterion = "aic"))
+    fb = still(() -> copula_fit(ca, cb; criterion = "bic"))
+    @test SimLev.attrs(f)["tau"] < 0 && minimum(col(fb, "bic")) >= 0
+    @test col(fa, "family")[1] == "clayton_270" && col(fa, "aic")[1] < 0
+    @test col(f, "family")[1] == "independence" && isnan(col(f, "par1")[1]) && isnan(col(f, "par2")[1])
+    @test all(col(f, k)[1] == 0.0 for k in ("loglik", "aic", "bic", "lambda_lower", "lambda_upper"))
+    for k in ("family", "loglik", "aic", "bic", "lambda_lower", "lambda_upper")
+        @test isequal(col(f, k)[2:end], col(fa, k))
+    end
+    @test isequal(col(f, "par1")[2:end], col(fa, "par1")) && isequal(col(f, "par2")[2:end], col(fa, "par2"))
+    g = still(() -> copula_fit(ca, cy)); ga = still(() -> copula_fit(ca, cy; criterion = "aic"))
+    @test col(g, "family") == col(ga, "family") && isequal(col(g, "aic"), col(ga, "aic")) && col(g, "family")[1] == "gaussian"
+    @test minimum(col(still(() -> copula_fit(ca, cy; criterion = "bic")), "bic")) < 0
+    @test col(still(() -> copula_fit(ca, cb; families = "all")), "family") == col(f, "family")
+    f6n = ["gaussian", "t", "clayton_90", "clayton_270", "gumbel_90", "gumbel_270", "frank", "joe_90", "joe_270"]
+    @test col(copula_fit(ca, cb; families = f6n), "family") == col(fa, "family")
+    @test col(copula_fit(ca, cb; families = f6n, criterion = "bic_aic"), "family") == col(f, "family")
+    @test_throws ErrorException copula_fit(ca, cb; criterion = "aicc")
+    CX = RFrame("a" => ca, "b" => cb)
+    v = still(() -> copula_vine_fit(CX))
+    @test v["criterion"] == "bic_aic" && col(v["pairs"], "family") == ["independence"]
+    @test col(still(() -> copula_vine_fit(CX; criterion = "aic"))["pairs"], "family") == ["clayton_270"]
+    vy = still(() -> copula_vine_fit(RFrame("a" => ca, "y" => cy)))
+    @test col(vy["pairs"], "family") == ["gaussian"] && col(vy["pairs"], "aic")[1] == col(g, "aic")[1]
+    @test occursin("Kriterium AIC, Unabhängigkeit nach BIC", sprint(show, MIME"text/plain"(), v))
+    @test still(() -> scenario_copula(CX, ["a", "b"]; n = 200, families = "all", seed = 1))["copula"]["family"] == "independence"
+    # Galambos und Tawn experimentell: nur mit Namen, Hinweis einmal je Sitzung und Funktion
+    SimLev._experimentell_neu()
+    try
+        withenv("SIMLEV_EXPERIMENTAL" => nothing) do
+            @test mit(() -> copula_fit(ca, cb; families = "all"))[2] == ""
+            @test !any(occursin("galambos", x) || occursin("tawn", x) for x in col(copula_fit(ca, cb), "family"))
+            @test occursin("copula_fit(families: galambos, tawn1, tawn2) ist experimentell",
+                           mit(() -> copula_fit(ca, cb; families = ["gaussian", "galambos_90"]))[2])
+            @test mit(() -> copula_fit(ca, cb; families = ["tawn2_270"]))[2] == ""
+            @test occursin("copula_vine_fit(families: galambos, tawn1, tawn2) ist experimentell",
+                           mit(() -> copula_vine_fit(CX; families = ["gumbel", "tawn1"]))[2])
+            @test occursin("scenario_copula(families: galambos, tawn1, tawn2) ist experimentell",
+                           mit(() -> scenario_copula(CX, ["a", "b"]; n = 50, families = "galambos", seed = 1))[2])
+        end
+        SimLev._experimentell_neu()
+        withenv("SIMLEV_EXPERIMENTAL" => "0") do
+            @test mit(() -> copula_fit(ca, cb; families = "galambos"))[2] == ""
+        end
+    finally
+        SimLev._experimentell_neu()
+    end
 end

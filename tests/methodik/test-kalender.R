@@ -285,7 +285,7 @@ test_that("Pfade im Kalender der Daten, Hebelprodukte und Dividendenrendite je H
           quelle = "Antwort zu KAL-10 (oder Mo-Fr); 01.01.2000 war ein Samstag"),
     bed(any(grepl("Kalender der Daten", m1)), quelle = "Antwort zu KAL-10 (mit Hinweis)"),
     bed(is.matrix(attr(x1, "filled")) && !any(attr(x1, "filled")),
-        quelle = "Entscheidung 288 (Pfade tragen die Handelstage)"))
+        quelle = "Festlegung (Pfade tragen die Handelstage)"))
   # Hebelprodukt L = 2 ohne Zins, TER 0,365 %: r = 1 - 0,00365 d / 365 = 1 - 1e-5 d je Zeile. Wochendaten (d = 7):
   # nach k Zeilen 100 (1 - 7e-5)^k; ohne Datum 7/5 Tage je Zeile (Mo-Fr): 100 (1 - 1.4e-5)^k
   dw <- data.frame(date = seq(as.Date("2024-01-01"), by = "week", length.out = 11), r = 1)
@@ -318,14 +318,14 @@ test_that("Hebelreihen tragen die Handelstage des Index", {
   l2 <- suppressMessages(series_leverage(d, "idx", leverage = 2, rate = 2))
   fr <- which(format(ka) == "2024-01-05"); mo <- which(format(ka) == "2024-01-08")
   tabelle("series_leverage auf Kalendertagen",
-    ident(l2[fr + 1L], l2[fr], quelle = "Entscheidung 288 (Tag ohne Handel: Vorwert)"),
+    ident(l2[fr + 1L], l2[fr], quelle = "Festlegung (Tag ohne Handel: Vorwert)"),
     wert(l2[mo] / l2[fr], 1 + 2 * 0.001 - 0.02 * 3 / 360, tol = 1e-14,
          quelle = "Formel series_leverage mit T = 3; Handrechnung"))
   # Knock-out (Index -50 % an einem Tag, L = 3): sensitivity_leverage gleich simulation() mit filled aller Handelstage
   dk <- data.frame(date = seq(as.Date("2024-01-01"), by = "day", length.out = 60))
   dk <- dk[!format(dk$date, "%u") %in% c("6", "7"), , drop = FALSE]
   dk$idx <- 100 * cumprod(c(1, rep(1.002, 9), 0.5, rep(1.002, nrow(dk) - 11)))
-  # seit 1.6.7 mit Warnung zum Knock-out (cagr -1; die uebrigen Kennzahlen wie simulation())
+  # seit 1.7.0 mit Warnung zum Knock-out (cagr -1; die uebrigen Kennzahlen wie simulation())
   wk <- character(0)
   lv <- suppressMessages(withCallingHandlers(sensitivity_leverage(dk, "idx", leverages = 3, cores = 1),
                                              warning = function(e) { wk <<- c(wk, conditionMessage(e)); invokeRestart("muffleWarning") }))
@@ -335,7 +335,7 @@ test_that("Hebelreihen tragen die Handelstage des Index", {
   rs <- bootstrap_study_metrics(suppressMessages(simulation(ds, create_strategy(LEV = asset_config("etf", "bnh", partial_exemption = 30)))))
   tabelle("Knock-out ändert den Kalender nicht",
     wert(lv$avg_drawdown, unname(rs[["avg_drawdown"]]), tol = 1e-14,
-         quelle = "Entscheidung 288 (filled des Index an simulation())"))
+         quelle = "Festlegung (filled des Index an simulation())"))
 })
 
 test_that("ppy: Benchmark aus gemeinsamen Renditen, Vektorform 252", {

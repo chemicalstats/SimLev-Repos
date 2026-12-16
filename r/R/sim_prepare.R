@@ -55,7 +55,7 @@
     dd <- unclass(data$date)
     cols <- data[names(data) != "date"]
     # seit 1.6.0 im Kern (sl_cal_fill: Zeile je Tag ueber die ganzzahlige Tagesnummer, LOCF, Signale FALSE,
-    # .filled TRUE), wenn das Ergebnis dem von merge() gleicht: ganzzahlige Tage, einfache Spalten. Seit 1.6.7 auch bei
+    # .filled TRUE), wenn das Ergebnis dem von merge() gleicht: ganzzahlige Tage, einfache Spalten. Seit 1.7.0 auch bei
     # Spalten mit Attributen, die merge() ohnehin verwirft (nicht Klasse, Dimension, Namen, Stufen, Zeitreihe), und bei
     # einer Tabelle mit Rollen (Klasse SimLevRoles); bis 1.6.6 schaltete eine solche Spalte auf den langsamen Weg
     harmlos <- function(v) !length(intersect(names(attributes(v)), c("class", "dim", "dimnames", "names", "levels", "tsp")))
@@ -86,7 +86,7 @@
 #' Phase 2b von simulation(): Zentralstruktur sim_mem anlegen
 #'
 #' Zweck: sim_mem mit den Feldern assets, status, market, trades, report und totals je Asset vorbelegen
-#' (status und report setzt der Kern: Startgewichte und Anfangszustand in core/prepare_core_impl.h); prueft die
+#' (status und report setzt der Kern: Startgewichte und Anfangszustand in core/slk_sim_prepare.h); prueft die
 #' Signal- und Basiszinsspalten.
 #' Eingabe: data und strategy (vorbereitet), start_date, stopp_date, sparer_pauschbetrag,
 #' use_sparer_pauschbetrag, base_rate, base_rate_flex, base_rate_data (Meldungen nennen die Bausteine).
@@ -131,7 +131,7 @@
     #---> Initialisierung des Assets-Objekts:
     sim_mem[["assets"]][[name]] <- list(
       style = strategy[[name]][["trading"]],
-      start = .to_date(strategy[[name]][["start"]] %||% start_date, "start"),   # seit 1.6.7 Kalendertag der eigenen Zeitzone
+      start = .to_date(strategy[[name]][["start"]] %||% start_date, "start"),   # seit 1.7.0 Kalendertag der eigenen Zeitzone
       tax_regime = strategy[[name]][["tax_regime"]] %||% switch(strategy[[name]][["asset_class"]],
         "etf" = "investment_fund",
         "etn" = if (isTRUE(strategy[[name]][["deliverable"]])) "private_sale" else "capital_gains",
@@ -168,7 +168,7 @@
   br[is.na(br)] <- 0  # seit 1.6.4 ohne NA (.sim_prepare_data lehnt NA ab); bleibt als Schutz
   br
 } else {
-  # Vektor je Tag (wie die Spalte), den die Tagesengine je Tag liest (Vorabpauschale im Kern, core/engine_core_impl.h)
+  # Vektor je Tag (wie die Spalte), den die Tagesengine je Tag liest (Vorabpauschale im Kern, core/slk_sim_engine.h)
   rep(base_rate %||% 0, nrow(data))
 },
       asset_price = data[[name]],
@@ -189,7 +189,7 @@
 #' (.sched_spec), Ereignis-Rebalancing (event_col, event_weight); prueft dca_start, balance_start, event_col,
 #' event_weight und start sowie, dass ein Asset am ersten Tag handelbar ist. Termine, Splits, das Verschieben
 #' von Terminen auf aufgefuellten Tagen, Aktivierung, Freibetrag, Jahreswechsel und Startgewichte rechnet seit
-#' 1.4.0 der Kern (core/prepare_core_impl.h, Eingabe ueber .sim_engine_input); bis dahin .sim_build_calendar,
+#' 1.4.0 der Kern (core/slk_sim_prepare.h, Eingabe ueber .sim_engine_input); bis dahin .sim_build_calendar,
 #' .sim_init_weights und .sim_build_schedule.
 #' Eingabe: data, sim_mem, strategy, start_date, stopp_date und die Termin-Argumente von .simulation_flat()
 #' (dca_days und balance_days aus .sim_check_inputs); Meldungen nennen die Bausteine.

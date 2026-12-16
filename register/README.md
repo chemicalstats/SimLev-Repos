@@ -14,8 +14,11 @@ Eine Zeile je Exportname aus `r/NAMESPACE` (export, S3method), `simlev.__all__` 
   Tabelle `eingabe` aus `core/meldungen.tsv`, die die Funktion oder ihre internen Hilfen an Prüf- und Meldungsfunktionen
   übergeben), `hilfe_r` (Rd-Datei mit `\alias`), `hilfe_py|jl` (Datei:Zeile mit Docstring), `n_kern`, `kern`
   (erreichte Kernfunktionen laut Kernkarte, alle Sprachen zusammen).
-- von Hand: `quelle` (Spezifikation, Literatur), `massstab` (Sollwert oder Vergleich), `status` (`offen`, sonst frei).
-  Beim Neuerzeugen bleiben sie je Name erhalten.
+- von Hand: `quelle` (Spezifikation, Literatur), `massstab` (Sollwert oder Vergleich), `status` (`offen`, sonst frei),
+  seit 1.7.1 `experimentell` (leer, sonst die experimentelle Funktion oder Option mit Grund und Verweis auf den
+  Hilfeabschnitt „Experimentell“; der Hinweis erscheint je Sitzung einmal über `.sl_experimentell` in R,
+  `simlev._ipr_pruefen._experimentell` in Python, `SimLev._experimentell` in Julia, Text `exp.hinweis` in
+  `core/meldungen.tsv`, abschaltbar mit `SIMLEV_EXPERIMENTAL=0`). Beim Neuerzeugen bleiben sie je Name erhalten.
 
 ## grenzen.tsv
 
@@ -25,7 +28,8 @@ z. B. `M045a`), übrige Kerndateien `X…`, Rundungen von Stückzahlen in der En
 
 - Konstantenzeile (`name` gesetzt): `name` ist der Bezeichner, der in `datei` als `#define`, `constexpr` oder
   `static const` definiert ist; erzeugt werden `zeile` und `ausdruck` (Definitionszeile ohne Kommentare), `wert`,
-  `funktion` (Funktionen mit Fundstellen, durch Komma getrennt) und `fundstellen` (Zahl der Verwendungen in der Datei).
+  `funktion` (Funktionen mit Fundstellen, durch Komma getrennt) und `fundstellen` (Zahl der Verwendungen in der Datei;
+  Rümpfe von `#define`-Makros zählen mit, andere Präprozessorzeilen nicht).
   Die Schwellen stehen je Datei als Block oben (`/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv)
   */` bis zur nächsten Leerzeile); jede Konstante eines Blocks braucht eine Zeile.
 - Fundstellenzeile (`name` leer): Grenzen ohne eigene Konstante und Rundungen (`bereich` = `Rundung`); Schlüssel
@@ -69,3 +73,22 @@ Ausnahmen mit Begründung in `tests/werkzeuge/register/schwellen_ausnahmen.tsv`.
 `--check` meldet Exporte ohne Zeile, Zeilen ohne Export, veraltete erzeugte Spalten, Konstanten ohne Zeile, Grenzen
 und Gleichstandsregeln, die im Code nicht mehr stehen oder deren Zeile sich verschoben hat, und doppelte Kennungen. `--abweichungen DATEI` schreibt die Unterschiede der Signaturen
 zwischen den Sprachen; `--register ORDNER` liest und schreibt die Register an anderer Stelle.
+
+## Ordnungsregister (Werkzeuge in `tests/werkzeuge/ordnung/`)
+
+| Datei | Inhalt | erzeugt von |
+|---|---|---|
+| `einheiten.tsv` | jede Definition (Rumpf, Konstante, Dateirest) mit Schlüssel Datei, qualifizierter Name, Signatur, laufende Nummer; Schicht; von Hand bzw. durch die Zuordnung: Bereich, Rang des Belegs (N, A, B, C, E; V = Verteiler, Verteilerbindung oder reiner Weiterleiter ohne Bereich; Z = Dateirest einer gemischten Datei), Beleg, Bedarf des ersten Durchgangs | `register.py`, `zuordnen.py` |
+| `kanten_kern.tsv` | Aufrufe im C/C++-Kern (Name und Signatur des Gerufenen); nicht im Repository (neu erzeugbar) | `register.py` |
+| `kanten.tsv`, `kanten_grob.tsv`, `kanten_befunde.tsv` | aufgelöste Aufrufkarte aller Sprachen und grobe Karte (jeder gleichnamige Kandidat) für die Erreichbarkeit, beide nicht im Repository; Befunde (eine Ordnung je Datei, Schichtregel, Frost) | `karte_pruefen.py` |
+| `kanten_erlaubt.tsv` | Vorschlag: Kanten zwischen Fachbereichen ohne innere Stufe, je Paar mit Beispiel | Auswertung von `kanten.tsv` |
+| `fest.tsv` | Festgehaltene Bereiche der Hüllen-Einheiten (Rümpfe, Konstanten) aus dem Stand vor dem Zerlegen der Hüllendateien (Zerlegung der Hüllendateien, 01.12.2026); `zuordnen.py` übernimmt sie, damit ein Umbau keine Zuordnung ändert; Zerlegeschritte führen die Pfade nach | maschinell, Pfade je Schritt |
+| `natur.tsv` | Grundbausteine nach Fachgegenstand (Datei-, Funktions- oder Namensmuster → Bereich; Spalte `datei_muster` grenzt Funktions- und Namensmuster auf Dateien ein); Vorrang name vor funktion vor datei, genaue Datei vor Platzhalter, Widerspruch auf gleicher Stufe = offen | von Hand |
+| `exporte.tsv` | Bereich je Export (Vorschlag aus der statischen Karte, vom Nutzer angenommen; Ausgabemethoden folgen der Ergebnisklasse) | von Hand |
+| `gegenstuecke.tsv` | Gegenprobe zwischen den Sprachen: gleichnamige Hüllenrümpfe (R `.f` = Python/Julia `_f`) mit verschiedenem Bereich je Sprache | `zuordnen.py` |
+| `gegenstuecke_nicht.tsv` | gleichnamige Rümpfe gleicher Modulwurzel, die keine Gegenstücke sind (andere Aufgabe), mit Grund | von Hand |
+| `lauf.tsv` | Ausführungen je Rumpf und Sprache aus dem Gesamtlauf im Zählbau (-1 = nicht übersetzt) | `zaehllauf.py` (`laufzaehler.py`, `huellenzaehler.py`, `lauf_einheiten.py`) |
+| `nie_aufgerufen.tsv` | Rümpfe ohne Ausführung mit Klasse (nie aufgerufen, registriert, ungeprüft, nicht übersetzt, Prüfzugang) | `zaehllauf.py` (`nie_aufgerufen.py`) |
+| `faelle.tsv` | je Fall-Datei der Prüfplan-Fälle und des Prüfschalters (`tests/fehler/*pruefplan_faelle*`, `*pruefschalter*`) die Rümpfe, die ihr eigener Lauf in ihrer Sprache ausführt und das bloße Laden des Pakets nicht | `zaehllauf.py` |
+| `pruefplan.csv` | Prüfplan je Einheit und Sprache: Klasse (erreicht, implizit, ungeprueft, pruefzugang, registriert, nie_aufgerufen, nicht_uebersetzt), Zeuge (Export mit kürzestem Weg), Kernfunktion, prüfende Testdateien, Fälle; Regeln im Kopf des Werkzeugs | `pruefplan.py` |
+| `ueberstimmt.tsv` | Laufbelege, die einem höheren Rang widersprechen | `zuordnen.py` |

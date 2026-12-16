@@ -1,5 +1,5 @@
-# tests/werkzeuge/gleichlauf/ps_fuzz.R – Fuzz der Parametersuche (seit 1.6.7 im Kern: core/slc_ps.cpp und research_vec
-# op 35 in core/research_core_impl.h; bis 1.6.6 rechneten die Sprachen sie je für sich).
+# tests/werkzeuge/gleichlauf/ps_fuzz.R – Fuzz der Parametersuche (seit 1.7.0 im Kern: core/slc_ueb_ps.cpp und research_vec
+# op 35 in core/slk_por_research.h; bis 1.6.6 rechneten die Sprachen sie je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/ps_fuzz.R <n> <seed>
 #
@@ -26,7 +26,7 @@ ref_bereich("ps_fuzz", alle = TRUE); ref_init("ps_fuzz")
 num <- function(v) sprintf("%.17g", v)
 # Zahl als double-Schreibweise für Python und Julia (-0 bleibt -0.0)
 numf <- function(v) { s <- num(v); ifelse(grepl("^-?[0-9]+$", s), paste0(s, ".0"), s) }
-PY <- "import numpy as np\nimport pandas as pd\nimport simlev\nimport simlev.param_search as PS\n"
+PY <- "import numpy as np\nimport pandas as pd\nimport simlev\nfrom namensraum import namensraum\nPS = namensraum('_ueb_param_search', '_sim_param_search')\n"
 JL <- "PS = SL.ParamSearch\n"
 vpy <- function(...) paste0(PY, paste0(sprintf("%s = np.atleast_1d(np.asarray(%s, dtype=np.float64))\n", c(...), c(...)), collapse = ""))
 vjl <- function(...) paste0(JL, paste0(sprintf("%s = %s isa AbstractVector ? collect(Float64, %s) : [Float64(%s)]\n", c(...), c(...), c(...), c(...)), collapse = ""))
@@ -128,7 +128,7 @@ for (kk in seq_len(N)) {
     cj <- if (cons) sprintf("p -> p[\"a\"] < %s", numf(th)) else "nothing"
     s <- sample.int(1e5, 1)
     fuzz_case(id, r = sprintf("sp <- %s; simlev_seed(%d); list(SimLev:::.ps_design(sp, '%s', %s, %s), SimLev:::.sl_runif(1))", space_code(dims, "r"), s, meth, num(n), cr),
-              py = paste0(PY, sprintf("sp = %s; simlev.simlev_seed(%d); result = [PS._ps_design(sp, '%s', %d, %s), simlev._lib.runif(1)]", space_code(dims, "py"), s, meth, n, cp)),
+              py = paste0(PY, sprintf("sp = %s; simlev.simlev_seed(%d); result = [PS._ps_design(sp, '%s', %d, %s), simlev._pz_gzu.runif(1)]", space_code(dims, "py"), s, meth, n, cp)),
               jl = paste0(JL, sprintf("sp = %s; SL.simlev_seed(%d); result = [PS._ps_design(sp, \"%s\", %d, %s), SL.SLib.runif(1)]", space_code(dims, "jl"), s, meth, n, cj)),
               inputs = list(), conds = TRUE)
   } else if (art %in% c("g", "p", "s") && (art == "g" || coin(0.5))) {

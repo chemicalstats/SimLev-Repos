@@ -13,7 +13,7 @@ from gemeinsam import (EPS, ab_index, abschneiden, eigenschaft, gleich, kappa_ke
 BUCHSTABE = "S"
 GRUPPE = "Signale und Taktik"
 
-# Schranken der Toleranzfelder: c · κ · eps mit c = 16 (Vorbild engine.py), κ je Eigenschaft aus der Aufgabe.
+# Schranken der Toleranzfelder: c · κ · eps mit c = 16 (Vorbild _sim_simulation.py), κ je Eigenschaft aus der Aufgabe.
 C = 16
 
 
@@ -119,7 +119,7 @@ def _vier(rng, n, **kw):
                    "verändert werden (signal_sma, signal_ema, signal_momentum, signal_drawdown, signal_crossover, "
                    "signal_cross, signal_threshold; signal_volatility mit festem ppy).",
     quelle="Strategie 5.2 (Abschneidetest)",
-    felder={"signal": gleich()}, bausteine=["signal_*", "slc_sig.cpp:sl_sig_*"])
+    felder={"signal": gleich()}, bausteine=["signal_*", "slc_ind_sig.cpp:sl_sig_*"])
 def _(k):
     treffer = {}
     for s in k.startwerte(3, 12):
@@ -164,7 +164,7 @@ def _(k):
     "S-02", gesetz="Kurse mal 2^k lassen die Signale bitgleich (Signale ohne Preiseinheit im Ergebnis; bei "
                    "signal_cross wird y, bei signal_threshold werden die Schwellen mit skaliert).",
     quelle="Bündelplan B4, Abnahme (Kurse mal Konstante lassen Signale gleich); Strategie 5.2 (Skalierung)",
-    felder={"signal": gleich()}, bausteine=["signal_*", "slc_sig.cpp"])
+    felder={"signal": gleich()}, bausteine=["signal_*", "slc_ind_sig.cpp"])
 def _(k):
     treffer = {}
     for s in k.startwerte(3, 12):
@@ -190,7 +190,7 @@ def _(k):
                    "Unterschied von wenigen letzten Bits zwischen x und y die Signale nicht (Gleichstand innerhalb "
                    "der Toleranz hält den Zustand).",
     quelle="Bündelplan B4, Abnahme (Störungstest, KON-2)",
-    felder={"signal": gleich()}, bausteine=["signal_sma", "signal_ema", "signal_cross", "slc_sig.cpp"])
+    felder={"signal": gleich()}, bausteine=["signal_sma", "signal_ema", "signal_cross", "slc_ind_sig.cpp"])
 def _(k):
     hoehen = [1.0, 64.0, 0.1, 50.0, 100.0, 123.45, 1000.7]
     for nm, f, par in (("signal_sma", sl.signal_sma, dict(n=200)), ("signal_ema", sl.signal_ema, dict(n=200)),
@@ -312,7 +312,7 @@ def _(k):
                    "verkauft nicht (buy < sell: Kauf bei x <= buy - band, Verkauf bei x > sell + band; buy > sell: "
                    "Kauf bei x >= buy + band, Verkauf bei x < sell - band).",
     quelle="Hilfe signal_threshold", felder={"signal": gleich()},
-    bausteine=["signal_threshold", "indicator_signal.h"])
+    bausteine=["signal_threshold", "slk_ind_signal.h"])
 def _(k):
     for s in k.startwerte(3, 10):
         rng = k.rng(s)
@@ -476,7 +476,7 @@ def _rot(df, par):
                    "abschneiden).",
     quelle="Hilfe tactical_rotation (Entscheidung am Periodenende); Strategie 5.2 (Abschneidetest)",
     felder={"gewicht": gleich(), "summe": toleranz(c=C, bezug="eins")},
-    bausteine=["tactical_rotation", "momentum_score", "slc_tac.cpp:sl_tac_weights"])
+    bausteine=["tactical_rotation", "momentum_score", "slc_tak_tac.cpp:sl_tac_weights"])
 def _(k):
     wechsel = {}
     for s in k.startwerte(3, 8):
@@ -527,7 +527,7 @@ def _tv_erwartet(daten, every, vol, ziel, hoechst):
     "S-12", gesetz="tactical_target_volatility: der Risikoanteil ist min(max_exposure, (target/100)/vol) und nie "
                    "größer als max_exposure.",
     quelle="Hilfe tactical_target_volatility", felder={"anteil": toleranz(c=C, bezug="eins")},
-    bausteine=["tactical_target_volatility", "slc_tac.cpp:sl_tac_risk_vol"])
+    bausteine=["tactical_target_volatility", "slc_tak_tac.cpp:sl_tac_risk_vol"])
 def _(k):
     for s in k.startwerte(3, 8):
         rng = k.rng(s)
@@ -556,7 +556,7 @@ def _(k):
                    "nicht von dessen Länge ab).",
     quelle="Bündelplan B4, Abnahme (E-TAKT); Antwort zu KAL-8 (Tage aus den Risikoanlagen)",
     felder={"volatilitaet": toleranz(c=C, bezug="element"), "anteil": toleranz(c=C, bezug="element")},
-    bausteine=["tactical_target_volatility", "slc_tac.cpp:sl_tac_exposure_tv"])
+    bausteine=["tactical_target_volatility", "slc_tak_tac.cpp:sl_tac_exposure_tv"])
 def _(k):
     fenster = 30
     for s in k.startwerte(3, 8):
@@ -587,7 +587,7 @@ def _(k):
     quelle="Bündelplan B4, Abnahme (Schalter aus E-TAKT trifft das Ziel im Depot, der Standard bleibt gleich); Hilfe "
            "tactical_target_volatility",
     felder={"anteil": toleranz(c=C, bezug="eins"), "standard": gleich()},
-    bausteine=["tactical_target_volatility", "slc_tac.cpp:sl_tac_risk_weights"])
+    bausteine=["tactical_target_volatility", "slc_tak_tac.cpp:sl_tac_risk_weights"])
 def _(k):
     for s in k.startwerte(3, 8):
         rng = k.rng(s)
@@ -628,7 +628,7 @@ def _(k):
                    "mit den Zielgewichten überein.",
     quelle="Strategie 5.2 (Zielerreichung); Hilfe tactical_simulation",
     felder={"gewicht": toleranz(c=C, bezug="eins")},
-    bausteine=["tactical_simulation", "simulation", "engine_core_impl.h:Engine::day_rebalance"])
+    bausteine=["tactical_simulation", "simulation", "slk_sim_engine.h:Engine::day_rebalance"])
 def _(k):
     namen = ["A", "B", "C", "G"]
     for s in k.startwerte(3, 8):
@@ -733,7 +733,7 @@ def _hebel(rng, n):
                    "zuletzt gehaltene Hebel ist der Hebel am letzten Auslösetag, auch bei type = \"combined\" mit "
                    "mehreren abs_leverage-Teilauslösern).",
     quelle="Hilfe rebalance_trigger; Bündelplan B4, Abnahme (Auslöser nach der Regel)",
-    felder={"ausloeser": gleich()}, bausteine=["rebalance_trigger", "slc_chk.cpp:sl_trig_run"])
+    felder={"ausloeser": gleich()}, bausteine=["rebalance_trigger", "slc_sim_chk.cpp:sl_trig_run"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)

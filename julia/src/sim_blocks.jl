@@ -82,9 +82,9 @@ function _blk_start(who, x)
 end
 
 """zvE prüfen wie `.check_taxable_income` in R (sim_base.R) für `income_tariff()` (seit 1.6.4; Fassung von
-`_check_taxable_income` in engine.jl mit Meldungen ohne Eingabewert, Jahresnamen wie R (nur
+`_check_taxable_income` in sim_simulation.jl mit Meldungen ohne Eingabewert, Jahresnamen wie R (nur
 ASCII-Leerraum abschneiden, Ganzzahl im R-Bereich) und leerer Tabelle als Fehler). Seit 1.6.4 die
-einzige Fassung (auch für simulation() und withdrawal_simulation(); die alte in engine.jl ist gestrichen)."""
+einzige Fassung (auch für simulation() und withdrawal_simulation(); die alte in sim_simulation.jl ist gestrichen)."""
 function _blk_check_taxable_income(x, years::Vector{Int}, who::String = "simulation"; plan_ok::Bool = false)
     @nospecialize
     form = "eine Zahl (zvE in EUR für alle Jahre), ein nach Kalenderjahren benannter Zahlenvektor (z. B. c(\"2024\" = 50000, \"2025\" = 52000)) oder ein data.frame mit den Spalten year und taxable_income"
@@ -307,7 +307,7 @@ $(_BLK_DOC_KOPF)
 # Argumente
 - `order_fee`: `sim_costs`: Ordergebühr: `nothing` (keine, Standard), eine Zahl (feste Gebühr in EUR je Order)
   oder `RList("fixed" => …, "percent" => …, "min" => …, "max" => …)` mit `fixed`, `min`, `max` in EUR und
-  `percent` in Prozent des Ordervolumens, z. B. `(fixed = 4.9, percent = 0.25, max = 59)`. Gebühr = min(max(fixed + percent / 100 · Volumen, min), max): `min` und `max` begrenzen die Summe, nicht nur den Prozentteil (z. B. fixed 1, percent 0,25, min 2, max 20: 2, 20 und 20 EUR bei 100, 10 000 und 100 000 EUR). Die Gebühr erhöht
+  `percent` in Prozent des Ordervolumens, z. B. `(fixed = 4.9, percent = 0.25, max = 59)`. Gebühr = min(max(fixed + percent / 100 · Volumen, min), max): `min` und `max` begrenzen die Summe, nicht nur den Prozentteil (z. B. fixed 1, percent 0,25, min 2, max 20: 2, 20 und 20 EUR bei 100, 10 000 und 100 000 EUR). Das Volumen ist beim Kauf der Kaufbetrag nach Abzug der Gebühr (Startkauf von 2000 EUR mit fixed 1, percent 0,25: Gebühr 5,985 EUR, nicht 6 EUR), beim Verkauf der Verkaufsbetrag vor Abzug der Gebühr. Die Gebühr erhöht
   beim Kauf den Einstandskurs (Anschaffungsnebenkosten) und mindert beim Verkauf den Erlös
   (Veräußerungskosten); steuerlich wirkt sie damit gewinnmindernd. Zusätzlich zum Spread je Asset (`spread` in
   `asset_config`; einen Spread für die ganze Simulation gibt es nicht). Unbekannte Listenfelder (z. B. `fix`
@@ -350,91 +350,6 @@ function sim_costs(order_fee_pos = nothing, dca_fee_pos = nothing; order_fee = o
     # Feld custody_fee nur, wenn gesetzt (ohne Depotgebühr derselbe Baustein wie bis 1.6.4)
     custody_fee === nothing && return RList("order_fee" => order_fee, "dca_fee" => dca_fee; class = ["SimLevSimCosts"])
     return RList("order_fee" => order_fee, "dca_fee" => dca_fee, "custody_fee" => custody_fee; class = ["SimLevSimCosts"])
-end
-
-"""
-    dca_plan(value, span; days = nothing, unit = ("month", "quarter", "year"),
-             anchor = ("start", "end"), start = nothing, skip = false, fill_deficits = false,
-             drawdown = ("twr_index", "worth"))
-
-$(_BLK_DOC_KOPF)
-
-# Argumente
-- `value`: `dca_plan`: Betrag je Sparplan-Termin in EUR; Pflicht, eine einzelne endliche Zahl `> 0` (Vektor,
-  `NA` oder Text: Fehler).
-- `span`: `dca_plan`: Abstand zwischen zwei Terminen in Perioden von `unit` (z. B. `3` mit `"month"` = alle
-  drei Monate); Pflicht, eine einzelne ganze Zahl `>= 1` (sonst Fehler). `rebalance_plan`:
-  Rebalancing-Intervall in Perioden von `unit`; `nothing` (Standard) = 1, sonst eine einzelne endliche Zahl `>= 1`
-  (seit 1.6.4 eine ganze Zahl; vorher lief z. B. 1.5 wie 1), höchstens 2147483647 (bei `"quarter"` 715827882).
-- `days`: Integer-Vektor (keine Matrix, mindestens ein Tag) oder `nothing`. Tag(e) innerhalb jeder Periode (1--31): bei `"month"` Tag des Monats,
-  bei `"quarter"` Tag im ersten Monat der Periode, bei `"year"` Tag im Januar; mit `anchor = "end"` rückwärts
-  vom Periodenende gezählt (1 = letzter Tag). Nicht existierende Tage entfallen (z. B. Tag 31 im April, bei
-  `"end"` Tag 31 vom Ende im Februar). Werte außerhalb von 1--31 oder nicht ganzzahlig: Fehler; doppelte Tage
-  ergeben nur einen Termin (Warnung, der Baustein enthält jeden Tag einmal). Fallen bei Handelstagsdaten
-  mehrere Sparplantermine auf denselben Handelstag (Verschiebung von Wochenenden), wird je Termin eine Rate
-  eingezahlt. `nothing` (Standard) = erster Tag der Periode.
-- `unit`: Einheit des Abstands: `"month"` (Standard), `"quarter"` oder `"year"`. Perioden beginnen am
-  Monatsersten des Startmonats (`start` bzw. erster Datentag), bei `"year"` am 1. Januar; Quartale sind daher
-  nicht zwingend Kalenderquartale.
-- `anchor`: Bezugspunkt für `days`: `"start"` (Standard, ab Periodenbeginn) oder `"end"` (ab Periodenende).
-  Ohne `days` wirkungslos.
-- `start`: Date, DateTime oder `"JJJJ-MM-TT"` (keine Zahl) oder `nothing`. Bezugsdatum des Terminplans: Die Perioden beginnen am
-  Monatsersten dieses Datums (bei `"year"` am 1. Januar); Termine vor dem ersten Datentag entfallen. Kein
-  Datum: Fehler beim Anlegen; liegt das Datum nach dem letzten Datentag, bricht `simulation()` mit Fehler ab.
-  `nothing` (Standard) = erster Tag von `data`.
-- `skip`: Logisch. `dca_plan`: Sparplan-Termin am ersten Simulationstag auslassen (Termine an anderen Tagen
-  bleiben). `rebalance_plan`: Rebalancing-Termin am ersten Simulationstag auslassen. Mit `event_col` und
-  `event_mode = "replace"` (Rebalancing nur an Ereignistagen) heißt `skip = true`: am ersten Tag nicht
-  umschichten, das Startkapital wird wie ohne Rebalancing angelegt; mit `skip = false` wird am ersten Tag (und
-  am Starttag später startender Assets) über das Rebalancing nach Zielgewichten gekauft. Standard: `false`.
-- `fill_deficits`: `dca_plan`: `false` (Standard): Jede Rate wird fix nach den **Strategie-Gewichten**
-  (`share`) verteilt, renormiert über die aktiven Assets — 70:30 bleibt 70:30, unabhängig von der Depot-Drift.
-  `true`: Die Rate wirkt als Mini-Rebalancing — sie füllt zuerst die Wert-Defizite zu den Strategie-Zielen;
-  ein Rest wird nach Strategie-Gewichten verteilt.
-- `drawdown`: `dca_plan`: Grundlage der Drawdowns (und von `max_drawdown`, Ulcer, Calmar, Martin, Serenity) mit
-  Sparplan: `"twr_index"` (Standard) = zeitgewichteter Wertindex (Einzahlungen heben keinen Verlust auf, die
-  Rendite dazu ist `ttwror`) oder `"worth"` = Depotwert mit Einzahlungen (die Rendite dazu ist `cagr`). Ohne
-  Sparplan gilt immer der Depotwert. Seit 1.7.0; bis 1.6.6 hing die Grundlage vom ersten Zufluss in den Daten ab.
-
-$(_BLK_DOC_SCHLUSS)
-
-# Beispiel
-```julia
-using SimLev, Dates, Random
-rng = MersenneTwister(1)
-n = 730
-d = RFrame("date" => Date(2020, 1, 1) .+ Day.(0:n-1))
-d["A"] = 100 .* 1.0003 .^ (0:n-1)
-r = simulation(d, create_strategy(A = asset_config("etf")); dca = dca_plan(100, 1))
-println(r["worth"][end], " ", r["invested"][end])
-```
-"""
-function dca_plan(value_pos = _UNSET, span_pos = _UNSET, days_pos = nothing; value = value_pos, span = span_pos,
-                  days = days_pos, unit = ("month", "quarter", "year"), anchor = ("start", "end"), start = nothing,
-                  skip = false, fill_deficits = false, drawdown = ("twr_index", "worth"))
-    @nospecialize
-    who = "dca_plan"
-    value = chk_scalar(_val(value, nothing))   # Länge 1 wie Einzelwert
-    span = chk_scalar(_val(span, nothing))
-    unit, anchor, start, skip, fill_deficits, drawdown = (chk_scalar(v) for v in (unit, anchor, start, skip,
-                                                                                  fill_deficits, drawdown))
-    if !_blk_one(value) || value <= 0
-        chk_stop("a.m_one", who)
-    end
-    days = _blk_days(who, days)
-    unit = _match_arg(unit, ("month", "quarter", "year"); fn = "dca_plan", arg = "unit")
-    anchor = _match_arg(anchor, ("start", "end"); fn = "dca_plan", arg = "anchor")
-    # seit 1.6.4 Obergrenze; eine Meldung (ganz_bis) statt zweier Formen
-    chk_int1(span, who, "span"; lo = 1, hi = _blk_span_max(unit))
-    _blk_start(who, start)
-    _blk_lgl(who, skip, "skip")
-    _blk_lgl(who, fill_deficits, "fill_deficits")
-    # seit 1.6.7: Grundlage der Drawdowns; Feld nur, wenn nicht der Standard (sonst derselbe Baustein wie bis 1.6.6)
-    drawdown = _match_arg(drawdown, ("twr_index", "worth"); fn = "dca_plan", arg = "drawdown")
-    x = RList("value" => value, "span" => span, "days" => days, "unit" => unit, "anchor" => anchor,
-              "start" => start, "skip" => skip, "fill_deficits" => fill_deficits; class = ["SimLevDcaPlan"])
-    drawdown != "twr_index" && (x["drawdown"] = drawdown)
-    return x
 end
 
 """
@@ -720,7 +635,7 @@ function harvest_rule(day_pos = "12-15", loss_pot_pos = true, cost_check_pos = t
     _blk_lgl("harvest_rule", loss_pot, "loss_pot")
     _blk_lgl("harvest_rule", cost_check, "cost_check")
     x = RList("day" => day, "loss_pot" => loss_pot; class = ["SimLevHarvestRule"])
-    # seit 1.6.7: Prüfung der Kosten; Feld nur, wenn nicht der Standard (sonst derselbe Baustein wie bis 1.6.6)
+    # seit 1.7.0: Prüfung der Kosten; Feld nur, wenn nicht der Standard (sonst derselbe Baustein wie bis 1.6.6)
     cost_check === true || (x["cost_check"] = false)
     return x
 end
@@ -877,19 +792,6 @@ function _print_sim_costs(io::IO, x)
     _blk_print(io, "Kosten (sim_costs)", rows)
 end
 
-function _print_dca_plan(io::IO, x)
-    _blk_print(io, "Sparplan (dca_plan)",
-               vcat(["Betrag" => "$(_blk_fmt(x["value"])) EUR je Termin",
-                     "Termine" => _blk_sched_text(x["span"], x["unit"], x["days"], x["anchor"]),
-                     "Bezugsdatum" => _blk_start_text(x["start"]),
-                     "Erster Simulationstag" => _is_true(x["skip"]) ? "ausgelassen" : "mit Termin",
-                     "Verteilung" => _is_true(x["fill_deficits"]) ? "zuerst Wert-Defizite auffüllen, Rest nach Strategie-Gewichten" :
-                                     "nach Strategie-Gewichten"],
-                    # seit 1.6.7: nur, wenn nicht der Standard (zeitgewichteter Wertindex)
-                    get(x, "drawdown", nothing) == "worth" ? ["Drawdowns" => "auf dem Depotwert (mit Einzahlungen)"] :
-                    Pair{String,String}[]))
-end
-
 function _print_rebalance_plan(io::IO, x)
     ev = x["event_col"] !== nothing
     repl = ev && x["event_mode"] == "replace"
@@ -973,7 +875,7 @@ function _print_funds_costs(io::IO, x)
 end
 
 register_print!("SimLevSimCosts", _print_sim_costs)
-register_print!("SimLevDcaPlan", _print_dca_plan)
+
 register_print!("SimLevRebalancePlan", _print_rebalance_plan)
 register_print!("SimLevSplitRule", _print_split_rule)
 register_print!("SimLevIncomeRate", _print_income_rate)
@@ -1009,7 +911,7 @@ function _sim_from_blocks(costs, dca, rebalance, splits, tax)
                                     :dca_start => dca["start"], :dca_skip => dca["skip"],
                                     :balance_dca => dca["fill_deficits"],
                                     :dca_drawdown => something(get(dca, "drawdown", nothing), "twr_index"),
-                                    # extra: intern (planning_lumpsum_vs_dca, seit 1.6.7)
+                                    # extra: intern (planning_lumpsum_vs_dca, seit 1.7.0)
                                     :dca_extra => something(get(dca, "extra", nothing), 0.0)])
     end
     if rebalance !== nothing
@@ -1047,234 +949,6 @@ function _sim_from_blocks(costs, dca, rebalance, splits, tax)
                                                      :harvest_cost_check => get(h, "cost_check", true) !== false])
     end
     return a
-end
-
-# ── Aufrufer von simulation(): sim_args und Pfade ────────────────
-# R: Abschnitt „Aufrufer von simulation()“ in r/R/sim_blocks.R. sim_args der Aufrufer sind Argumente von
-# simulation() (auch Bausteine); Raster und Suchräume sprechen Parameter der Bausteine mit Pfad an
-# („dca.value“, „rebalance.thresh“, „tax.income.marginal_rate“). Alte flache Namen ergeben einen Fehler.
-
-const _SIM_TOP = ("start_value", "costs", "dca", "rebalance", "splits", "tax", "risk_free", "fractions",
-                  "liquidate", "details", "cash_rate")
-const _SIM_BLOCKS = ["costs" => "sim_costs", "dca" => "dca_plan", "rebalance" => "rebalance_plan",
-                     "splits" => "split_rule", "tax" => "tax_profile"]
-const _SIM_BLOCK_PARAMS = Dict{String,Vector{String}}(
-    "sim_costs" => ["order_fee", "dca_fee", "custody_fee"],
-    "dca_plan" => ["value", "span", "days", "unit", "anchor", "start", "skip", "fill_deficits", "drawdown"],
-    "rebalance_plan" => ["span", "days", "unit", "anchor", "start", "skip", "thresh", "thresh_type", "event_col",
-                         "event_mode", "event_weight"],
-    "split_rule" => ["thresh"],
-    "tax_profile" => ["rate", "church_tax", "sparer_pauschbetrag", "private_sale_threshold", "base_rate",
-                      "guenstigerpruefung", "income", "harvest"],
-    "income_rate" => ["marginal_rate", "soli_rate"],
-    "income_tariff" => ["taxable_income", "tariff"],
-    "harvest_rule" => ["day", "loss_pot", "cost_check"])
-const _SIM_SUB = Dict{String,Vector{String}}("income" => ["income_rate", "income_tariff"], "harvest" => ["harvest_rule"])
-const _SIM_CLASS_CTOR = Dict("SimLevIncomeRate" => "income_rate", "SimLevIncomeTariff" => "income_tariff",
-                             "SimLevHarvestRule" => "harvest_rule")
-# alte flache Argumente: Name => (Pfad, Hinweis); leerer Hinweis = aus dem Pfad gebildet
-const _SIM_FLAT = Dict{String,Tuple{String,String}}(
-    "spread" => ("", "den Spread je Asset (asset_config(spread = …))"),
-    "dca_mode" => ("", "dca = dca_plan(…) (NULL = ohne Sparplan)"),
-    "dca_value" => ("dca.value", ""), "dca_span" => ("dca.span", ""), "dca_days" => ("dca.days", ""),
-    "dca_unit" => ("dca.unit", ""), "dca_anchor" => ("dca.anchor", ""), "dca_start" => ("dca.start", ""),
-    "dca_skip" => ("dca.skip", ""), "balance_dca" => ("dca.fill_deficits", ""),
-    "balance_mode" => ("", "rebalance = rebalance_plan(…) (NULL = ohne Rebalancing)"),
-    "balance_span" => ("rebalance.span", ""), "balance_days" => ("rebalance.days", ""),
-    "balance_unit" => ("rebalance.unit", ""), "balance_anchor" => ("rebalance.anchor", ""),
-    "balance_start" => ("rebalance.start", ""), "balance_skip" => ("rebalance.skip", ""),
-    "balance_thresh" => ("rebalance.thresh", ""), "balance_thresh_type" => ("rebalance.thresh_type", ""),
-    "event_col" => ("rebalance.event_col", ""), "event_mode" => ("rebalance.event_mode", ""),
-    "event_weight" => ("rebalance.event_weight", ""),
-    "split_mode" => ("", "splits = split_rule(…) (NULL = ohne Splits)"),
-    "split_thresh" => ("splits.thresh", ""),
-    "tax_mode" => ("", "tax = tax_profile(…) (NULL = ohne)"),
-    "tax_rate" => ("tax.rate", ""), "church_tax" => ("tax.church_tax", ""),
-    "sparer_pauschbetrag" => ("tax.sparer_pauschbetrag", ""),
-    "use_sparer_pauschbetrag" => ("", "tax = tax_profile(sparer_pauschbetrag = 0) (0 = ohne Pauschbetrag)"),
-    "private_sale_threshold" => ("tax.private_sale_threshold", ""), "base_rate" => ("tax.base_rate", ""),
-    "base_rate_flex" => ("", "tax = tax_profile(base_rate = \"<Spalte>\")"),
-    "base_rate_data" => ("tax.base_rate", "tax = tax_profile(base_rate = \"<Spalte>\")"),
-    "use_guenstigerpruefung" => ("tax.guenstigerpruefung", ""),
-    "marginal_tax_rate" => ("tax.income.marginal_rate", ""),
-    "include_soli_on_income_tax" => ("", "tax = tax_profile(income = income_rate(marginal_rate, soli_rate = …))"),
-    "soli_rate_income_tax" => ("tax.income.soli_rate", ""),
-    "taxable_income" => ("tax.income.taxable_income", ""), "tax_tariff" => ("tax.income.tariff", ""),
-    "harvest_mode" => ("", "tax = tax_profile(harvest = harvest_rule(…))"),
-    "harvest_day" => ("tax.harvest.day", ""), "harvest_loss_pot" => ("tax.harvest.loss_pot", ""),
-    "order_fee" => ("costs.order_fee", ""), "dca_fee" => ("costs.dca_fee", ""))
-
-_sim_block_ctor(b) = (i = findfirst(p -> p.first == b, _SIM_BLOCKS); i === nothing ? nothing : _SIM_BLOCKS[i].second)
-
-function _sim_path_hint(path::AbstractString)
-    s = split(path, ".")
-    ctor = _sim_block_ctor(s[1])
-    length(s) == 2 && return "$(s[1]) = $ctor($(s[2]) = …)"
-    sub = first(c for c in _SIM_SUB[s[2]] if s[3] in _SIM_BLOCK_PARAMS[c])
-    return "$(s[1]) = $ctor($(s[2]) = $sub($(s[3]) = …))"
-end
-
-function _sim_path_text()
-    parts = String[]
-    for (b, ctor) in _SIM_BLOCKS
-        p = copy(_SIM_BLOCK_PARAMS[ctor])
-        sub = String[]
-        for sname in p
-            haskey(_SIM_SUB, sname) || continue
-            seen = String[]
-            for c in _SIM_SUB[sname], q in _SIM_BLOCK_PARAMS[c]
-                q in seen || push!(seen, q)
-            end
-            append!(sub, ["$sname.$q" for q in seen])
-        end
-        push!(parts, "$b ($(join(vcat(p, sub), ", ")))")
-    end
-    return join(parts, "; ")
-end
-
-function _sim_path_ok(p::AbstractString)
-    s = split(p, ".")
-    (length(s) < 2 || length(s) > 3 || any(isempty, s)) && return false
-    ctor = _sim_block_ctor(s[1])
-    ctor === nothing && return false
-    s[2] in _SIM_BLOCK_PARAMS[ctor] || return false
-    return length(s) == 2 || (haskey(_SIM_SUB, s[2]) && any(c -> s[3] in _SIM_BLOCK_PARAMS[c], _SIM_SUB[s[2]]))
-end
-
-"Namen von sim_args, Raster oder Suchraum prüfen (R: `.sim_check_names`)."
-function _sim_check_names(nms, who)
-    for k0 in nms
-        k = String(string(k0))
-        k in _SIM_TOP && continue
-        if haskey(_SIM_FLAT, k)
-            path, hint = _SIM_FLAT[k]
-            isempty(hint) && (hint = _sim_path_hint(path))
-            chk_stop("a.m_sim_check_names", who, k, hint, isempty(path) ? "" : " (Pfad \"$path\")")
-        end
-        if occursin('.', k)
-            _sim_path_ok(k) ||
-                chk_stop("a.m_sim_check_names_2", who, k, _sim_path_text())
-            continue
-        end
-        error(chk_msg("a.m_sim_check_names_3", who, isempty(k) ? "ohne Namen" : k, join(_SIM_TOP, ", ")))
-    end
-    return nothing
-end
-
-"Schlüssel-Wert-Paare (String-Schlüssel) aus RList, NamedTuple, Dict oder Pair-Vektor."
-function _sim_kv(x)
-    @nospecialize
-    x === nothing && return Pair{String,Any}[]
-    x isa RList && return Pair{String,Any}[String(k) => v for (k, v) in x]
-    x isa NamedTuple && return Pair{String,Any}[String(k) => v for (k, v) in pairs(x)]
-    x isa AbstractDict && return Pair{String,Any}[String(string(k)) => v for (k, v) in x]
-    x isa Pair && return Pair{String,Any}[String(string(x.first)) => x.second]
-    x isa AbstractVector && all(p -> p isa Pair, x) && return Pair{String,Any}[String(string(p.first)) => p.second for p in x]
-    x isa AbstractVector && isempty(x) && return Pair{String,Any}[]
-    chk_stop("a.m_sim_kv")
-end
-
-const _SIM_CTORS = Dict{String,Function}("sim_costs" => sim_costs, "dca_plan" => dca_plan,
-    "rebalance_plan" => rebalance_plan, "split_rule" => split_rule, "tax_profile" => tax_profile,
-    "income_rate" => income_rate, "income_tariff" => income_tariff,
-    "harvest_rule" => harvest_rule)
-
-_sim_fields(obj) = obj === nothing ? Pair{String,Any}[] : Pair{String,Any}[String(k) => v for (k, v) in obj]
-_sim_ctor_call(ctor, f) = _SIM_CTORS[ctor](; (Symbol(k) => v for (k, v) in f)...)
-function _sim_fset!(f::Vector{Pair{String,Any}}, k, v)
-    i = findfirst(p -> p.first == k, f)
-    i === nothing ? push!(f, k => v) : (f[i] = k => v)
-    return f
-end
-_sim_fget(f, k) = (i = findfirst(p -> p.first == k, f); i === nothing ? nothing : f[i].second)
-
-"Baustein aus Feldern neu bauen (R: `.sim_build`)."
-function _sim_build(ctor, f, set)
-    if ctor == "tax_profile" && !("rate" in set)
-        ct = _sim_fget(f, "church_tax")
-        if ct isa Real && !isnan(Float64(ct)) && ct > 0
-            # seit 1.6.7: ein gespeicherter eigener Satz ist wie im direkten Aufruf ein Fehler (bis 1.6.6 still
-            # ersetzt); nur der Standardsatz entfällt
-            r = _sim_fget(f, "rate")
-            r !== nothing && Float64(r) != 26.375 && chk_stop("a.m_tax_profile_2")
-            filter!(p -> p.first != "rate", f)
-        end
-    end
-    if ctor == "rebalance_plan" && !("event_mode" in set) && _sim_fget(f, "event_col") === nothing
-        filter!(p -> p.first != "event_mode", f)
-    end
-    return _sim_ctor_call(ctor, f)
-end
-
-_sim_class(x) = (c = r_class(x); isempty(c) ? nothing : c[1])
-
-"""
-Argumente für `simulation()` setzen (R: `.sim_args_set`): oberste Ebene wie `modifyList` (`nothing`
-entfernt das Argument), Pfade bauen den Baustein neu. Ergebnis: `RList`.
-"""
-function _sim_args_set(args, over, who)
-    @nospecialize
-    out = RList(_sim_kv(args)...)
-    ov = _sim_kv(over)
-    isempty(ov) && return out
-    nm = String[p.first for p in ov]
-    _sim_check_names(nm, who)
-    # seit 1.6.4: doppelte Namen sind ein Fehler (bis dahin galt still der letzte)
-    for (i, k) in enumerate(nm)
-        k in view(nm, 1:i-1) && chk_stop("argument_doppelt", who, k)
-    end
-    for (k, v) in ov
-        occursin('.', k) && continue
-        v === nothing ? (haskey(out, k) && delete!(out, k)) : (out[k] = v)
-    end
-    paths = [p for p in ov if occursin('.', p.first)]
-    isempty(paths) && return out
-    blocks = String[]
-    for p in paths
-        b = String(split(p.first, ".")[1])
-        b in blocks || push!(blocks, b)
-    end
-    for b in blocks
-        ctor = _sim_block_ctor(b)
-        # seit 1.6.5: ein Wert, der kein Baustein ist, ist ein Fehler (bis 1.6.4 Rohfehler)
-        cls = Dict("costs" => "SimLevSimCosts", "dca" => "SimLevDcaPlan", "rebalance" => "SimLevRebalancePlan",
-                   "splits" => "SimLevSplitRule", "tax" => "SimLevTaxProfile")[b]
-        bv = get(out, b, nothing)
-        (bv === nothing || inherits(bv, cls)) || chk_stop("a.m_sim_args_set", who, b, ctor)
-        f = _sim_fields(bv)
-        set = String[]
-        mine = [p for p in paths if split(p.first, ".")[1] == b]
-        for p in mine
-            s = split(p.first, ".")
-            length(s) == 2 || continue
-            _sim_fset!(f, String(s[2]), p.second); push!(set, String(s[2]))
-        end
-        three = [p for p in mine if length(split(p.first, ".")) == 3]
-        subs = String[]
-        for p in three
-            sn = String(split(p.first, ".")[2]); sn in subs || push!(subs, sn)
-        end
-        for sname in subs
-            jj = [p for p in three if split(p.first, ".")[2] == sname]
-            ks = [String(split(p.first, ".")[3]) for p in jj]
-            base = _sim_fget(f, sname)
-            bctor = base === nothing ? nothing : get(_SIM_CLASS_CTOR, something(_sim_class(base), ""), nothing)
-            sctor = if bctor !== nothing && all(k -> k in _SIM_BLOCK_PARAMS[bctor], ks)
-                bctor
-            else
-                cand = [c for c in _SIM_SUB[sname] if all(k -> k in _SIM_BLOCK_PARAMS[c], ks)]
-                isempty(cand) && error(chk_msg("a.m_sim_args_set_2", who, join(["\"$(p.first)\"" for p in jj], ", "), sname, join(["$c()" for c in _SIM_SUB[sname]], ", ")))
-                cand[1]
-            end
-            sf = sctor == bctor ? _sim_fields(base) : Pair{String,Any}[]
-            for (p, k) in zip(jj, ks)
-                _sim_fset!(sf, k, p.second)
-            end
-            _sim_fset!(f, sname, _sim_ctor_call(sctor, sf)); push!(set, sname)
-        end
-        out[b] = _sim_build(ctor, f, set)
-    end
-    return out
 end
 
 """`simulation()` mit aufgelösten sim_args aufrufen (R: `.sim_call`); seit 1.6.5 in einer

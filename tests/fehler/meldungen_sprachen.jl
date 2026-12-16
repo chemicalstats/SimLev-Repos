@@ -59,7 +59,7 @@
                 "B" => RList("share" => 0.5, "asset_class" => "etf", "trading" => "bnh", "start" => "2020-02-011"))
     @test occursin("start muss ein einzelnes Datum", fehler(() -> simulation(d, lst)))
 
-    # Datenreihen mit Tagen vor dem 01.01.0001 wie Einzeldaten (seit 1.6.7)
+    # Datenreihen mit Tagen vor dem 01.01.0001 wie Einzeldaten (seit 1.7.0)
     m1(w, z) = "$w: Zeile $z muss ein einzelnes Datum sein (Date oder \"JJJJ-MM-TT\")."
     dv = RFrame("date" => Date(1, 1, 1) .+ Day.([1, -1, 2, 3]), "A" => [1.0, 2.0, 3.0, 4.0])
     st1 = create_strategy(A = asset_config("etf"; share = 1))

@@ -1,0 +1,7 @@
+fall	schaetzer	sd	mittel
+nachlauf_60_40	kq_rendite_0..1	9.291e-16	1.0000
+nachlauf_rausch	kq_rendite_0..1	0.01079	1.0000
+vorlauf_30_70	kq_rendite_-1..1	1.014e-15	1.0000
+nachlauf_idxAR	kq_rendite_0..1	8.514e-16	1.0000
+nachlauf_zuf	zustandsraum_0..1	0.0003544	1.0000
+synchron_rausch	zustandsraum	0.008326	1.0000

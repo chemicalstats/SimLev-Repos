@@ -1,5 +1,5 @@
 # test-regime-szenario-parameter.R
-# Regime, Szenarien, Signalanalyse und Parametersuche (seit 1.6.7): Mindestzahl und Vergleich ohne Regime im
+# Regime, Szenarien, Signalanalyse und Parametersuche (seit 1.7.0): Mindestzahl und Vergleich ohne Regime im
 # Regimemodell, Pruefung je Annahme im Entropy Pooling, Hansen-Hodrick-Gewichte und tatsaechlicher Polynomgrad in
 # signal_analysis, Gleichstand nach dem eigenen Wert, gleichmaessige ganzzahlige Ziehung, Richtung der Kennzahlen,
 # gewichtetes Plateau und Nachbarn ohne volle Abstandsmatrix in der Parametersuche. Sollwerte aus Handrechnung,
@@ -35,6 +35,24 @@ test_that("regime_hmm: Mindestzahl k * max(50, 5 * Spalten) Perioden", {
   expect_error(regime_hmm(x, "a", k = 3, frequency = "day"), "149 Perioden, mindestens 150")
   x <- data.frame(date = tage(151), a = 100 * exp(cumsum(rnorm(151, 0, 0.01))))
   expect_s3_class(suppressMessages(regime_hmm(x, "a", k = 3, frequency = "day", n_start = 1)), "SimLevHMM")
+})
+
+test_that("regime_hmm: Ausreisser am Rand ohne Abbruch und ohne Zustand auf einer Periode (seit 1.7.1)", {
+  # Normalverteilte Renditen ohne Regime, ein Wert auf Mittel + m sd gesetzt. Bis 1.7.0 brach ein Ausreisser in der
+  # letzten Periode die Schaetzung ab (Zeile der Uebergangsmatrix ohne Gewicht, 0/0), einer in der ersten Periode liess
+  # einen Zustand auf diese eine Periode zusammenfallen (Varianz = Ridge-Zuschlag). Sollwert aus der Regel: jede
+  # Varianz eines Zustands mindestens 1e-3 x Datenvarianz (crossprod(X - mu) / T), also Volatilitaet >= sqrt(1e-3)
+  # x Datenvolatilitaet; Abbruchschranke erreicht.
+  set.seed(7)
+  for (fall in list(c(250, 8), c(1, 6))) {
+    x <- rnorm(250, 0, 0.01); x[fall[1]] <- mean(x) + fall[2] * sd(x)
+    d <- data.frame(date = tage(251), a = kurse_aus(matrix(x)))
+    h <- suppressMessages(regime_hmm(d, "a", k = 2, frequency = "day"))
+    X <- diff(log(d$a)); v <- mean((X - mean(X))^2)
+    expect_true(h$converged)
+    expect_true(all((h$volatility[, 1] / 100)^2 / h$ppy >= 1e-3 * v))
+    expect_gt(min(h$volatility) / max(h$volatility), 0.01)
+  }
 })
 
 test_that("regime_hmm: loglik_1 und bic_1 wie die Normalverteilung von Hand", {
@@ -117,13 +135,22 @@ test_that("scenario_entropy_pooling: jede Annahme an ihrer eigenen Groesse gepru
 # ---------------------------------------------------------------------------------------------------------------------
 
 hh_var <- function(z, pos, L) sum(outer(z, z) * (abs(outer(pos, pos, "-")) <= L))
+# Varianz der Differenz aus den Tagesrenditen (seit 1.7.1): Differenz = sum_j W_j r_j (einfache Renditen, bis auf den
+# Zinseszins), W_j = Summe der Gewichte w der Stichtage t0 (Zeile des Kurses), deren Horizont den Tag j enthaelt
+# (r_j = P_j / P_{j-1} - 1, j = t0 + 1, ..., t0 + h); Varianz sum_j W_j^2 (r_j - rq)^2 ueber die Tage in einem Horizont,
+# rq deren mittlere Tagesrendite (Hodrick 1992, Form 1B, auf die Differenz uebertragen). Hier mit einer Schleife je Tag.
+tage_var <- function(P, t0, w, h) {
+  r <- c(NA, P[-1] / P[-length(P)] - 1); W <- numeric(length(P)); drin <- logical(length(P))
+  for (i in seq_along(t0)) { j <- (t0[i] + 1):(t0[i] + h); W[j] <- W[j] + w[i]; drin[j] <- TRUE }
+  rq <- mean(r[drin]); sum(W[drin]^2 * (r[drin] - rq)^2)
+}
 
-test_that("signal_analysis: Hansen-Hodrick-Gewichte bei step < horizon", {
+test_that("signal_analysis: Hansen-Hodrick-Gewichte und Spread aus Tagesrenditen bei step < horizon", {
   # Vorwaertsrenditen ueber horizon = 6 Zeilen an Stichtagen im Abstand step = 2 ueberlappen bis zum Abstand
   # L = ceiling(6 / 2) - 1 = 2 Stichtage. Varianz des Mittels eines Bereichs: Summe aller Kreuzprodukte der
-  # Abweichungen e_i e_j der Stichtage dieses Bereichs mit |Stichtag i - Stichtag j| <= L (Gewicht 1) / n^2; Spread:
-  # dieselbe Summe ueber z = e_hi / n_hi auf dem obersten und -e_lo / n_lo auf dem untersten Bereich (mit den
-  # Kreuzprodukten zwischen beiden), p = 2 pnorm(-|t|). Rechnung hier mit outer() (Hansen & Hodrick 1980).
+  # Abweichungen e_i e_j der Stichtage dieses Bereichs mit |Stichtag i - Stichtag j| <= L (Gewicht 1) / n^2 (Rechnung
+  # mit outer(), Hansen & Hodrick 1980). Spread seit 1.7.1: Varianz der Differenz aus den Tagesrenditen (tage_var) mit
+  # den Gewichten 1 / n_hi im obersten und -1 / n_lo im untersten Bereich, p = 2 pnorm(-|t|).
   set.seed(7)
   n <- 160
   d <- data.frame(date = seq.Date(as.Date("2018-01-01"), by = "day", length.out = n))
@@ -139,10 +166,9 @@ test_that("signal_analysis: Hansen-Hodrick-Gewichte bei step < horizon", {
   }
   e0 <- f - mean(f)
   expect_equal(unname(sa$overall["t"]), mean(f) / sqrt(hh_var(e0, pos, L) / length(f)^2), tolerance = 1e-12)
-  z <- numeric(length(f))
-  z[b == 3] <- (f[b == 3] - mean(f[b == 3])) / sum(b == 3)
-  z[b == 1] <- -(f[b == 1] - mean(f[b == 1])) / sum(b == 1)
-  tt <- (mean(f[b == 3]) - mean(f[b == 1])) / sqrt(hh_var(z, pos, L))
+  t0 <- 1 + 2 * (seq_along(f) - 1)                     # Stichtage 1, 3, 5, ... (Kalendertage ohne Luecken)
+  w <- (b == 3) / sum(b == 3) - (b == 1) / sum(b == 1)
+  tt <- (mean(f[b == 3]) - mean(f[b == 1])) / sqrt(tage_var(d$p, t0, w, 6))
   expect_equal(unname(sa$spread["t"]), tt, tolerance = 1e-12)
   expect_equal(unname(sa$spread["p"]), 2 * pnorm(-abs(tt)), tolerance = 1e-12)
   expect_true(any(grepl("t nach Hansen-Hodrick", capture.output(print(sa)))))
@@ -155,6 +181,28 @@ test_that("signal_analysis: Hansen-Hodrick-Gewichte bei step < horizon", {
   expect_equal(unname(sw$spread["p"]), tw$p.value, tolerance = 1e-10)
   expect_equal(sw$bins$se, sw$bins$sd / sqrt(sw$bins$n), tolerance = 1e-15)
   expect_true(any(grepl("Welch-t", capture.output(print(sw)))))
+})
+
+test_that("signal_analysis: se und t NA bei Varianz 0, Quantilsgrenzen aus i / bins", {
+  # horizon = 60, step = 1: L = 59. Steigt das Signal mit der Zeit, liegen die 33 bzw. 34 Stichtage jedes der drei
+  # Bereiche innerhalb von 59 Abstaenden; die Hansen-Hodrick-Summe ist dann (Summe der Abweichungen)^2 = 0 (nur
+  # Rundungsrauschen), se und t sind NA mit einer Warnung (3 Zeilen); alle 100 Stichtage zusammen nicht.
+  set.seed(3); n <- 160
+  d <- data.frame(date = seq.Date(as.Date("2018-01-01"), by = "day", length.out = n),
+                  p = 100 * cumprod(1 + rnorm(n, 3e-4, 0.01)), s = seq_len(n))
+  r <- meldungen(signal_analysis(d, "s", "p", horizon = 60, step = 1, bins = 3, degree = 0))
+  expect_identical(r$w, "signal_analysis: Standardfehler (se) und t sind in 3 Zeile(n) NA (Bereiche bzw. alle Stichtage): Alle Stichtage dort liegen innerhalb eines Horizonts, die Varianz des Mittels ist daher 0.")
+  expect_true(all(is.na(r$r$bins$se)) && all(is.na(r$r$bins$t)) && is.finite(r$r$overall[["t"]]))
+  expect_identical(r$r$test, "hansen_hodrick")
+  # 26 Stichtage (horizon = step = 5, 135 Tage), Signal 1..26: Quantile zu 0, 0.2, ..., 1 liegen bei Index
+  # 1 + 25 p = 1, 6, 11, 16, 21, 26 genau auf Werten; links geschlossen -> 5, 5, 5, 5, 6 Werte. Mit
+  # seq(0, 1, length.out = 6) waere p = 0.6000000000000001 und die Grenze knapp ueber 16 (6 und 4 Werte).
+  n <- 135; t0 <- seq(1, n - 5, by = 5); x <- rep(NA_real_, n); x[t0] <- sample(26)
+  d <- data.frame(date = seq.Date(as.Date("2018-01-01"), by = "day", length.out = n), p = 100 * cumprod(1 + rnorm(n, 3e-4, 0.01)),
+                  x = x, y = 3 * x + 7)
+  a <- signal_analysis(d, "x", "p", horizon = 5, degree = 0); b <- signal_analysis(d, "y", "p", horizon = 5, degree = 0)
+  expect_identical(a$bins$n, c(5, 5, 5, 5, 6))
+  expect_identical(as.integer(a$data$bin), as.integer(b$data$bin))
 })
 
 test_that("signal_analysis: Rueckfall auf Bartlett, wenn die Hansen-Hodrick-Varianz nicht positiv ist", {

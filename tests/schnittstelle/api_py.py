@@ -148,10 +148,6 @@ def main():
             other.append({"name": name, "type": type(obj).__name__, "repr": repr(obj)})
             continue
         note = None
-        if inspect.ismodule(obj):
-            # _callable_module (simlev/__init__.py): Modul, das die gleichnamige Funktion aufruft
-            obj = getattr(obj, name)
-            note = "Modul und aufrufbare Funktion (_callable_module)"
         mod, f, line = _where(obj)
         try:
             args = _args(obj)

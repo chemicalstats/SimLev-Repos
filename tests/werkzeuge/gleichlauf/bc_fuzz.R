@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/bc_fuzz.R – Fuzz der Rückrechnung (backcast_fit, backcast und ihre internen Helfer): seit
-# 1.6.7 rechnet der Kern (core/slc_backcast.cpp) Vorbereitung, Lag-Suche, Fenster, Regressionspaare, Modellrenditen,
+# 1.7.0 rechnet der Kern (core/slc_kon_backcast.cpp) Vorbereitung, Lag-Suche, Fenster, Regressionspaare, Modellrenditen,
 # Zielfunktion, Suche (Gitter, Brent, BFGS), Kennzahltabelle, Diagnosen und Verkettung; bis 1.6.6 rechneten die
 # Sprachen sie je für sich und nur Fits mit mehreren Parametern (rmse, mse, hybrid) im Kern.
 #
@@ -16,7 +16,7 @@
 #   o  .bc_objective, .bc_errors, .bc_loss direkt (drei Ziele, fünf Verluste),
 #   f  backcast_fit über alle Suchwege (Gitter, Brent, mehrere Parameter, ohne Parameter, Regressionsmodelle,
 #      lag = "auto", start/end, validate, horizon, hybrid_weight) und backcast() des Fits.
-# Seit 1.6.7 rechnet die Zielfunktion in allen Wegen mit den kompensierten Summen des Kerns; o und f weichen deshalb von
+# Seit 1.7.0 rechnet die Zielfunktion in allen Wegen mit den kompensierten Summen des Kerns; o und f weichen deshalb von
 # der Referenz 1.6.6 in den letzten Stellen ab (Werte) bzw. bis zur Toleranz der Suche (Parameter), die übrigen Typen
 # und f mit mehreren Parametern und rmse/mse/hybrid sind bitgleich.
 # Warnungen und Fehler mit ihren Aufrufen (r_calls, r_conds) wie sim_fuzz.R.
@@ -29,7 +29,7 @@ N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] els
 ref_bereich("bc_fuzz", alle = TRUE); ref_init("bc_fuzz")
 
 num <- function(v) sprintf("%.17g", v)
-PY <- "import numpy as np, simlev\nfrom simlev import backcast as BC\nNA = simlev._r.fmt.NA_REAL\n"
+PY <- "import numpy as np, simlev\nfrom namensraum import namensraum\nBC = namensraum('_kon_backcast', '_pz_kon')\nNA = simlev._r.fmt.NA_REAL\n"
 JL <- "BC = SL.Backcast\n"
 
 # Argumente in den drei Sprachen: Zahl, Text, logisch, Text- oder Zahlvektor (I()), benannte Liste, NULL

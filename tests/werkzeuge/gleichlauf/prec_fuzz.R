@@ -1,7 +1,7 @@
 # tests/werkzeuge/gleichlauf/prec_fuzz.R – Fuzz der genaueren Formeln (seit 1.6.2): expm1, log1p, CAGR q^(1/T) - 1 als
 # expm1(log(q) / T), (1 + x)^e - 1 als expm1(log1p(x) e), Periodenaggregation prod(1 + x) - 1 als expm1(sum(log1p(x))),
-# log(1 - r^2) der Gauss- und t-Copula (r/R/utils.R .cagr_q, .pow1m, .geo_ret, .geo_ann, .log1mr2; Python simlev._util,
-# Julia util.jl; Kern evaluate_core_impl.h cagr_q, slc_tcop.cpp log1mr2_).
+# log(1 - r^2) der Gauss- und t-Copula (r/R/pz_sim.R .cagr_q, .pow1m, .geo_ret, .geo_ann, .log1mr2; Python simlev._pz_por,
+# Julia por_util.jl; Kern slk_sim_evaluate.h cagr_q, slc_abh_tcop.cpp log1mr2_).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/prec_fuzz.R <n> <seed>
 #
@@ -79,7 +79,7 @@ for (kk in seq_len(N)) suppressWarnings({
       f <- if (typ == "cagr") ".cagr_q" else ".pow1m"; fp <- if (typ == "cagr") "_cagr_q" else "_pow1m"
       fuzz_case(sprintf("%s%05d", substr(typ, 1, 2), kk),
                 r = sprintf("vapply(seq_along(x), function(i) SimLev:::%s(x[i], t[i]), 0)", f),
-                py = sprintf("result = np.array([simlev._util.%s(a, b) for a, b in zip(x, t)])", fp),
+                py = sprintf("result = np.array([simlev._pz_por.%s(a, b) for a, b in zip(x, t)])", fp),
                 jl = sprintf("result = [SL.%s(a, b) for (a, b) in zip(x, t)]", fp),
                 inputs = list(x = x, t = t))
       if (GENAU) {
@@ -97,12 +97,12 @@ for (kk in seq_len(N)) suppressWarnings({
       if (coin(0.05)) x[sample.int(m, 1)] <- pick(c(-1, -1.2, NA, NaN, Inf))
       t <- pick(c(1, 0.25, 3.7, 10, 40, 0, Inf))
       if (typ == "geo_ret") {
-        fuzz_case(sprintf("gr%05d", kk), r = "SimLev:::.geo_ret(x)", py = "result = simlev._util._geo_ret(x)",
+        fuzz_case(sprintf("gr%05d", kk), r = "SimLev:::.geo_ret(x)", py = "result = simlev._pz_por._geo_ret(x)",
                   jl = "result = SL._geo_ret(x)", inputs = list(x = x))
         if (GENAU) { new <- SimLev:::.geo_ret(x); old <- prod(1 + x) - 1; z <- sum(log1p(mpfr(x, B))) }
       } else {
         fuzz_case(sprintf("ga%05d", kk), r = sprintf("SimLev:::.geo_ann(x, %s)", q_r(t)),
-                  py = sprintf("result = simlev._util._geo_ann(x, %s)", if (is.infinite(t)) "math.inf" else format(t)),
+                  py = sprintf("result = simlev._pz_por._geo_ann(x, %s)", if (is.infinite(t)) "math.inf" else format(t)),
                   jl = sprintf("result = SL._geo_ann(x, %s)", if (is.infinite(t)) "Inf" else format(t)), inputs = list(x = x))
         if (GENAU) { new <- SimLev:::.geo_ann(x, t); old <- prod(1 + x)^(1 / t) - 1; z <- sum(log1p(mpfr(x, B))) / t }
       }
@@ -116,7 +116,7 @@ for (kk in seq_len(N)) suppressWarnings({
       r <- pick(list(runif(m, -1, 1), sample(c(-1, 1), m, TRUE) * (1 - 10^runif(m, -15, -1)), ret_small(m), tanh(runif(m, -20, 20))))
       r <- edges(r, 0.03, c(0, 1, -1, NA, NaN, 0.5^0.5))
       fuzz_case(sprintf("lr%05d", kk), r = "vapply(r, SimLev:::.log1mr2, 0)",
-                py = "result = np.array([simlev._util._log1mr2(v) for v in r])", jl = "result = [SL._log1mr2(v) for v in r]",
+                py = "result = np.array([simlev._pz_por._log1mr2(v) for v in r])", jl = "result = [SL._log1mr2(v) for v in r]",
                 inputs = list(r = r))
       if (GENAU) {
         ok <- is.finite(r) & abs(r) < 1

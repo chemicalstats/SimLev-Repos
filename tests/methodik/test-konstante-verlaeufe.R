@@ -1,5 +1,5 @@
 # test-konstante-verlaeufe.R
-# Reihen ohne Schwankung (seit 1.6.7): eine Prüfung „Standardabweichung der Renditen höchstens 1e-10 je Periode“ mit
+# Reihen ohne Schwankung (seit 1.7.0): eine Prüfung „Standardabweichung der Renditen höchstens 1e-10 je Periode“ mit
 # einer Meldung (Funktions- und Spaltenname), Abbruch, wo ein Verfahren dafür nicht definiert ist, sonst NA mit Hinweis;
 # Sharpe-Funktionen mit derselben Schwelle; Signale bei Gleichstand (relativ 1e-12) ohne Kauf und Verkauf; RSI ohne
 # Kursänderung mit dem Vortageswert, Stochastik auf dem RSI dann 50. Sollwerte aus Handrechnung (Herleitung je Test)
@@ -155,4 +155,25 @@ test_that("Schiefe und Kurtosis mit der Rauschschwelle der Auswertung", {
     ident(SimLev:::calculate_skewness(rg), NA, quelle = "Rauschschwelle wie simulation()"),
     ident(SimLev:::calculate_kurtosis(rg), NA, quelle = "Rauschschwelle wie simulation()"),
     bed(is.finite(SimLev:::calculate_skewness(ra)), quelle = "Reihe mit Schwankung"))
+})
+
+test_that("RSI nach Ehlers und Keltner-%B ohne Auslöschung (seit 1.7.1)", {
+  # Ehlers, gamma g = 0,6, Kurs c + (0, 1, 1): Stufen im Gleichgewicht, e_1 = 1. Abstände D_k = L_{k-1} - L_k nach
+  # Tag 1: 1 - g^2, -g (1 - g^2), g^2 (1 - g^2), also RSI = 100 (1 + g^2) / (1 + g + g^2) = 3400 / 49; nach Tag 2
+  # (e_2 = g): 2 g (1 - g^2), (1 - g^2)(1 - 3 g^2), g (1 - g^2)(4 g^2 - 2); für g = 0,6 nur der erste positiv, also
+  # RSI = 100 * 2 g / (2 g + 3 g^2 - 1 + 2 g - 4 g^3) = 100 * 1,2 / 1,616 = 7500 / 101, unabhängig von der Höhe c
+  # (bis 1.7.0 für c = 1e6 rund 5e-11 daneben).
+  # Keltner, n = atr_n = 2, k = 2, EMA a = 2/3 mit Start Mittel der ersten 2, Kurs c (1, 2, 2, ...): x - Mitte =
+  # c / 2 * 3^-(t-1), ATR = c * 2^-(t-1) (Start (c + 0) / 2 an Zeile 3), %B = 0,5 + (1/8) (2/3)^(t-1) für Zeile
+  # t + 1 >= 3 (bis 1.7.0 ab etwa Zeile 30 Rauschen bzw. 0,5).
+  r <- lapply(c(1, 1000, 1e6), function(c0) leise(indicator_rsi(c0 + c(0, 1, 1), method = "ehlers", gamma = 0.6)))
+  soll_k <- 0.5 + (2 / 3)^(1:59 - 1) / 8
+  b <- lapply(c(1, 1000.7), function(c0) leise(indicator_bands(c0 * c(1, rep(2, 59)), type = "keltner", n = 2, k = 2)))
+  tabelle("RSI nach Ehlers und Keltner-%B (Handrechnung)",
+    wert(r[[1]], c(NA, 3400 / 49, 7500 / 101), tol = 1e-14, quelle = "Handrechnung (Herleitung im Test)"),
+    wert(r[[2]], c(NA, 3400 / 49, 7500 / 101), tol = 1e-14, quelle = "Handrechnung (Herleitung im Test)"),
+    wert(r[[3]], c(NA, 3400 / 49, 7500 / 101), tol = 1e-14, quelle = "Handrechnung (Herleitung im Test)"),
+    wert(b[[1]]$pctb[3:60], soll_k[2:59], tol = 1e-14, quelle = "Handrechnung (Herleitung im Test)"),
+    wert(b[[2]]$pctb[3:60], soll_k[2:59], tol = 1e-14, quelle = "Handrechnung (Herleitung im Test)"),
+    bed(all(is.na(b[[1]]$pctb[1:2])), quelle = "Anlauf: ATR ab Zeile 3"))
 })

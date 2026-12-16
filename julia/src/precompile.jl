@@ -251,7 +251,7 @@ function _precompile_more(d, nt, dates, A3, st, stn, ra, rb, rc, rd, sh, step)
                                                                                     b = create_strategy(x = asset_config("etf", "bnh")))),
                                            "cagr > 0"; b = "path %in% (1:2)"))
     end
-    step("threads") do   # J4: _threaded (cores = 2) auch bei einem Thread im Vorkompilierprozess
+    step("threads") do   # _threaded (cores = 2) auch bei einem Thread im Vorkompilierprozess
         RParallel._PRECOMPILE_THREADED[] = true
         cfgn = Bootstrap.bootstrap_config((x = "A",); input = "prices")
         Bootstrap.bootstrap(nt, cfgn, "stationary"; n = 2, path_length = 200, seed = 1, progress = false, cores = 2)
@@ -326,7 +326,6 @@ end
 # (Sortierfolge), SimLev selbst (Puffer); `_precompile_check()` meldet Untermodule mit __init__, die hier fehlen.
 const _PC_INIT = (:RFmt, :DataPrep, :Backcast, :Bootstrap, :Withdrawal, :Dependence, :Regimes, :Scenarios, :Vine,
                   :Optimize, :Tactical, :DeepAnalysis, :Planning, :AnalysisTests, :Overfitting, :ParamSearch, :Sensitivity)
-const _PC_INIT_OHNE = (:SLib, :RStats)
 
 "Registrierungen der Untermodule für die Arbeitslast setzen (seit 1.6.6); Rückgabe: der Stand davor."
 function _precompile_init()
@@ -346,12 +345,6 @@ function _precompile_uninit(vorher)
     return nothing
 end
 
-"Untermodule mit __init__, die weder in _PC_INIT noch in _PC_INIT_OHNE stehen (Prüfung in `_precompile_check`)."
-_precompile_init_fehlt() = [String(nm) for nm in names(SimLev; all = true)
-                            if isdefined(SimLev, nm) && (v = getfield(SimLev, nm)) isa Module && v !== SimLev &&
-                               parentmodule(v) === SimLev && isdefined(v, :__init__) && !(nm in _PC_INIT) &&
-                               !(nm in _PC_INIT_OHNE)]
-
 "Zustand nach der Arbeitslast zurücksetzen (Zufall, Zwischenspeicher, Bibliotheks-Handles)."
 function _precompile_reset()
     for f in (() -> (empty!(RExpr._CACHE); empty!(RExpr._CACHE_ORDER)),
@@ -364,33 +357,6 @@ function _precompile_reset()
         end
     end
     return nothing
-end
-
-"""Arbeitslast im laufenden Prozess mit sichtbaren Fehlern (seit 1.6.4): Engine und Erweiterungen wie
-beim Vorkompilieren, danach `_precompile_reset()`. Rückgabe: Vektor `Bezeichnung => Meldung` der gescheiterten Schritte
-(leer: alle liefen). Werkzeug: `julia --project=julia tests/werkzeuge/precompile_check.jl`."""
-function _precompile_check()
-    errs = Pair{String,String}[]
-    for nm in _precompile_init_fehlt()   # seit 1.6.6: Registrierung, die beim Vorkompilieren fehlen würde
-        push!(errs, "init" => "Untermodul $nm hat __init__, fehlt in _PC_INIT (precompile.jl)")
-    end
-    _PRECOMPILE_ERRORS[] = errs
-    try
-        try
-            _precompile_engine()
-        catch e
-            _precompile_fail("engine", e)
-        end
-        try
-            _precompile_ext()
-        catch e
-            _precompile_fail("ext", e)
-        end
-    finally
-        _PRECOMPILE_ERRORS[] = nothing
-        _precompile_reset()
-    end
-    return errs
 end
 
 if ccall(:jl_generating_output, Cint, ()) == 1 && !REnv.skip_precompile()

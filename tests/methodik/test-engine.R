@@ -824,7 +824,7 @@ test_that("kein Fliesskommarest im Steuer-Saldo nach vollstaendiger Erstattung (
     pruef(expect_gt(r$tax_report$tariff_years$refund[2], 0),
           quelle = "Handrechnung (Herleitung im Test)"),
     pruef(expect_true(any(grepl("Gezahlte Steuern: 0.00 EUR", capture.output(print(r)), fixed = TRUE))),
-          quelle = "Handrechnung (Herleitung im Test); seit 1.6.7 zeigt print() den Steuerteil mit tax_profile() auch bei 0 EUR"))
+          quelle = "Handrechnung (Herleitung im Test); seit 1.7.0 zeigt print() den Steuerteil mit tax_profile() auch bei 0 EUR"))
 })
 
 test_that("tax_report$next_year: Steuerzustand des Jahres nach dem letzten Datentag", {

@@ -3,7 +3,7 @@
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/metric_fuzz.R <n> <seed>
 #
 # Erzeugt <n> Fälle im Format der Referenzfälle (tests/gleichlauf/erzeugen/ref_tools.R) als Modul metric_fuzz:
-#   - x-Fälle (gut ein Viertel): der interne Zinsfuß .xirr_rate direkt (R intern, Python simlev.engine.xirr_rate,
+#   - x-Fälle (gut ein Viertel): der interne Zinsfuß .xirr_rate direkt (R intern, Python simlev._pz_sim.xirr_rate,
 #     Julia SL.xirr_rate) mit Einzahlungen und Entnahmen, Endwerten 0, klein, groß und negativ, Laufzeiten 0,
 #     negativ, NA, sehr kurz und lang, NA/Inf-Beträgen, Beinahe-Totalverlust (Nullstelle unter u = -200), sehr
 #     hohen Renditen und Beträgen bis 1e300 (uniroot ersetzt nicht endliche Werte, mit Warnung).
@@ -55,7 +55,7 @@ for (k in seq_len(nx)) {   # x-Fälle: .xirr_rate
   in_ <- list(t = t, a = amt, ev = ev, h = h)
   fuzz_case(sprintf("x%05d", k),
             r = "result <- SimLev:::.xirr_rate(t, a, ev, h)",
-            py = "result = simlev.engine.xirr_rate(t, a, ev, h)",
+            py = "result = simlev._pz_sim.xirr_rate(t, a, ev, h)",
             jl = "result = SL.xirr_rate(t, a, ev, h)", inputs = in_, sim_call = TRUE)
 }
 

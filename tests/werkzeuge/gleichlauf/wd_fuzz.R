@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/wd_fuzz.R – Fuzz der Entnahme-Auswertung (seit 1.5.0: Kennzahlen je Pfad, Perfect
-# Withdrawal Rate, Jahresprodukte und Jahreszeilen des Tarifwegs im Kern core/withdrawal_core_impl.h)
+# Withdrawal Rate, Jahresprodukte und Jahreszeilen des Tarifwegs im Kern core/slk_ent_withdrawal.h)
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/wd_fuzz.R <n> <seed>
 #
@@ -24,7 +24,7 @@ N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] els
 ref_bereich("wd_fuzz", alle = TRUE); ref_init("wd_fuzz")
 
 num <- function(v) sprintf("%.17g", v)
-PH <- "import math, simlev\nimport numpy as np\nimport simlev._r.fmt\nfrom simlev.withdrawal import *\n"
+PH <- "import math, simlev\nimport numpy as np\nimport simlev._r.fmt\nfrom simlev._aus_withdrawal import *\nfrom simlev._ent_withdrawal import *\n"
 JH <- "using SimLev.Withdrawal\n"
 # Argumente als Tripel (R, Python, Julia); arg() baut daraus die Aufrufe
 A <- function(r, py = r, jl = r) list(r = r, py = py, jl = jl)

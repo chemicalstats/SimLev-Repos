@@ -1,6 +1,6 @@
 # tests/werkzeuge/gleichlauf/libm_fuzz.R – Fuzz der Teile, die 1.5.2 in Python schneller rechnet (seit 1.5.2):
-# libm elementweise (exp, log, log1p, expm1, log2, log10, ^ mit Recycling; Python seit 1.5.2 in einer C-Schleife,
-# core/slc_rbase.cpp sl_r_math1/sl_r_pow_rec), Ränge (Pseudo-Beobachtungen der Copula, Kern sl_r_rank),
+# libm elementweise (exp, log, log1p, expm1, log2, log10; Python seit 1.5.2 in einer C-Schleife,
+# core/slc_gel_rbase.cpp sl_r_math1; ^ mit Recycling seit 1.8.0 nicht mehr, Python hat dafür keine libm-Hülle mehr), Ränge (Pseudo-Beobachtungen der Copula, Kern sl_r_rank),
 # rebalance_trigger (Python ohne float()/np.isnan je Tag), doppelte Tage in series_align und simulation() (Python
 # ohne Schleife) und scenario_entropy_pooling (Python: min/max ohne Schleife, eine Auswertung je Punkt).
 #
@@ -9,7 +9,7 @@
 # Erzeugt <n> Fälle im Format der Referenzfälle (tests/gleichlauf/erzeugen/ref_tools.R) als Modul libm_fuzz. Werte mit
 # NA, NaN, ±Inf, ±0, subnormalen Zahlen, Werten um -1 und an den Grenzen von exp(). Warnungen und Fehler mit ihren
 # Aufrufen (r_calls) wie sim_fuzz.R; seit 1.6.4 ohne suppressWarnings() (die libm-Hüllen der Ports warnen wie R:
-# "NaNs produced", "probable complete loss of accuracy in modulus" bei (-Inf)^y mit y > 2^64).
+# "NaNs produced").
 #
 # Prüfung (tests/werkzeuge/gleichlauf/run.py, Schritt 5): abgelegte Referenz (seit 1.6.2 aus R 1.6.2, run.py --ref-erzeugen 162), R neu mit
 # tests/werkzeuge/gleichlauf/sim_fuzz_cmp.py, Python und Julia mit vergleich.py/vergleich.jl gegen die Referenz.
@@ -33,17 +33,18 @@ for (kk in seq_len(N)) {
   art <- if (kk %% 10 < 6) "libm" else c("rang", "trigger", "dubletten", "sim_dup", "ep")[kk %% 10 - 5]
   if (art == "libm") {
     n <- pick(c(1, 2, 3, 17, 200, 1000))
+    # y wird weiter gezogen (ohne Verwendung), damit die Zufallsfolge und alle späteren Fälle gleich bleiben
     x <- werte(n); y <- if (coin(0.5)) werte(pick(c(1, n))) else round(werte(pick(c(1, n))))
     b <- pick(c(3, 10, 2, 0.5, exp(1)))
     fuzz_case(sprintf("l%05d", kk),
-      r = sprintf("list(exp(x), log(x), log1p(x), expm1(x), log2(x), log10(x), x^y, abs(x)^y, log(x, %.17g))", b),
-      py = sprintf("L = simlev._r.libm\nresult = [L.exp(x), L.log(x), L.log1p(x), L.expm1(x), L.log2(x), L.log10(x), L.pow(x, y), L.pow(np.abs(x), y), L.log(x, %.17g)]", b),
-      jl = sprintf("L = SL.RLibm\nresult = [L.exp(x), L.log(x), L.log1p(x), L.expm1(x), L.log2(x), L.log10(x), L.pow(x, y), L.pow(abs.(x), y), L.log(x, %.17g)]", b),
-      inputs = list(x = x, y = y))
+      r = sprintf("list(exp(x), log(x), log1p(x), expm1(x), log2(x), log10(x), log(x, %.17g))", b),
+      py = sprintf("L = simlev._r.libm\nresult = [L.exp(x), L.log(x), L.log1p(x), L.expm1(x), L.log2(x), L.log10(x), L.log(x, %.17g)]", b),
+      jl = sprintf("L = SL.RLibm\nresult = [L.exp(x), L.log(x), L.log1p(x), L.expm1(x), L.log2(x), L.log10(x), L.log(x, %.17g)]", b),
+      inputs = list(x = x))
   } else if (art == "rang") {
     n <- pick(c(12, 40, 250)); x <- round(rnorm(n), pick(0:2)); y <- round(rnorm(n) + 0.5 * x, pick(0:2))
     fuzz_case(sprintf("r%05d", kk), r = "list(SimLev:::.pobs(x), SimLev:::.pobs(y))",
-              py = "D = simlev.dependence\nresult = [D._pobs(x), D._pobs(y)]",
+              py = "D = simlev._abh_dependence\nresult = [D._pobs(x), D._pobs(y)]",
               jl = "D = SL.Dependence\nresult = [D._pobs(x), D._pobs(y)]", inputs = list(x = x, y = y))
   } else if (art == "trigger") {
     n <- pick(c(1, 5, 60, 400)); d <- data.frame(date = as.Date("2001-01-01") + seq_len(n) - 1)
@@ -85,7 +86,7 @@ for (kk in seq_len(N)) {
     p <- pick(c(0.1, 0.3, 0.5, 0.9))
     fuzz_case(sprintf("e%05d", kk),
       r = sprintf("scenario_entropy_pooling(X, c('a', 'b'), list(view_prob('%s', %g), view_mean('b', 0.001)))", v, p),
-      py = sprintf("from simlev import scenarios as SC\nresult = SC.scenario_entropy_pooling(X, ['a', 'b'], [SC.view_prob('%s', %g), SC.view_mean('b', 0.001)])", v, p),
+      py = sprintf("from simlev import _por_scenarios as SC\nresult = SC.scenario_entropy_pooling(X, ['a', 'b'], [SC.view_prob('%s', %g), SC.view_mean('b', 0.001)])", v, p),
       jl = sprintf("result = SL.scenario_entropy_pooling(X, [\"a\", \"b\"], [SL.view_prob(\"%s\", %g), SL.view_mean(\"b\", 0.001)])", v, p),
       inputs = list(X = X))
   }

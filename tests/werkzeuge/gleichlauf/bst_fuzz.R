@@ -1,5 +1,5 @@
-# tests/werkzeuge/gleichlauf/bst_fuzz.R – Fuzz der Hilfsrechnungen des Bootstraps (seit 1.6.7 im Kern: core/slc_bst.cpp
-# und research_vec ops 31–34, 42 in core/research_core_impl.h; bis 1.6.6 rechneten die Sprachen sie je für sich).
+# tests/werkzeuge/gleichlauf/bst_fuzz.R – Fuzz der Hilfsrechnungen des Bootstraps (seit 1.7.0 im Kern: core/slc_boo_bst.cpp, core/slc_ueb_bst.cpp
+# und research_vec ops 31–34, 42 in core/slk_por_research.h; bis 1.6.6 rechneten die Sprachen sie je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/bst_fuzz.R <n> <seed>
 #
@@ -26,7 +26,7 @@ N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] els
 ref_bereich("bst_fuzz", alle = TRUE); ref_init("bst_fuzz")
 
 num <- function(v) sprintf("%.17g", v)
-PY <- "import numpy as np\nimport simlev\nimport simlev.bootstrap as B\nNA = simlev._r.fmt.NA_REAL\n"
+PY <- "import numpy as np\nimport simlev\nfrom namensraum import namensraum\nB = namensraum('_stu_bootstrap', '_boo_bootstrap', '_pz_boo', '_ent_bootstrap', '_sim_bootstrap')\nNA = simlev._r.fmt.NA_REAL\n"
 JL <- "B = SL.Bootstrap\n"
 vpy <- function(...) paste0(PY, paste0(sprintf("%s = np.atleast_1d(np.asarray(%s, dtype=np.float64))\n", c(...), c(...)), collapse = ""))
 vjl <- function(...) paste0(JL, paste0(sprintf("%s = %s isa AbstractVector ? collect(Float64, %s) : [Float64(%s)]\n", c(...), c(...), c(...), c(...)), collapse = ""))

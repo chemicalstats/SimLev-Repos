@@ -1,5 +1,5 @@
 # test-abhaengigkeit.R
-# Abhaengigkeit (seit 1.6.7): Teiler der Randabhaengigkeit, p-Wert und gueltige Wiederholungen des Regimevergleichs,
+# Abhaengigkeit (seit 1.7.0): Teiler der Randabhaengigkeit, p-Wert und gueltige Wiederholungen des Regimevergleichs,
 # Startraster und Vergleich mit konstanter Korrelation der DCC, Randhinweise fuer den zweiten Copula-Parameter,
 # Guete der Vine-Kanten an den gezeigten Parametern, Bootstrap-Intervalle von tail_covar und frueher Abbruch
 # unerfuellbarer Stress-Baender. Sollwerte aus Handrechnung und geschlossener Loesung (Herleitung je Test), ohne Blick
@@ -129,7 +129,8 @@ test_that("dependence_dcc: Likelihood-Quotient gegen konstante Korrelation von H
   expect_equal(fit$lr_stat, 2 * (fit$loglik - l0), tolerance = 1e-9)
   expect_equal(fit$p_value, stats::pchisq(fit$lr_stat, 2, lower.tail = FALSE), tolerance = 1e-10)
   expect_equal(fit$loglik, dcc_ll(z, rho, fit$a, fit$b), tolerance = 1e-10)
-  raster <- expand.grid(a = c(0.01, 0.03, 0.05, 0.1, 0.2, 0.3), b = c(0.5, 0.7, 0.8, 0.9, 0.95, 0.97))
+  raster <- expand.grid(a = c(0.003, 0.006, 0.01, 0.03, 0.05, 0.1, 0.2, 0.3),
+                        b = c(1e-6, 0.1, 0.2, 0.3, 0.4, 0.5, 0.7, 0.8, 0.9, 0.95, 0.97))
   raster <- raster[raster$a + raster$b < 0.999, ]
   best <- max(mapply(function(a, b) dcc_ll(z, rho, a, b), raster$a, raster$b))
   expect_gte(fit$loglik, best - 1e-9 * abs(best))
@@ -228,4 +229,137 @@ test_that("scenario_copula: unerfuellbare Stress-Baender brechen nach dem ersten
   e <- tryCatch(suppressMessages(scenario_copula(d, c("A", "B", "C"), families = "gaussian", stress = st, seed = 1)),
                 error = conditionMessage)
   expect_match(e, "bei 4e+04 Ziehungen", fixed = TRUE)
+})
+
+test_that("Frank: Umkehrung der h-Funktion ohne Ausloeschung bei grossem theta (seit 1.7.1)", {
+  # Sollwerte: u = -log1p(p expm1(-th) / (e^(-th v) (1 - p) + p)) / th mit Rmpfr auf 500 Bit (Gegenprobe der Codepruefung);
+  # bis 1.7.0 z. B. 0,9999999999 statt 0,98902 bei (0,99 | 0,9; 40). Rundlauf h1(h1^-1(p | v) | v) = p bis theta +-60.
+  soll <- data.frame(th = c(30, 34, 40, 40, 60, 60, 60), p = c(0.3, 0.9, 0.3, 0.99, 0.5, 0.01, 0.9),
+                     v = c(0.6, 0.2, 0.6, 0.9, 0.5, 0.95, 0.3),
+                     u = c(0.5717566513973005, 0.2646278918370538, 0.5788175522867881, 0.9890195018387150, 0.5,
+                           0.8734062896099432, 0.3366204096504740))
+  ist <- mapply(function(t, p, v) SimLev:::.cop_eval("frank", t, p, v, 3L), soll$th, soll$p, soll$v)
+  set.seed(3); p <- stats::runif(300); v <- stats::runif(300)
+  rl <- vapply(c(-60, -30, -1, 1, 10, 30, 45, 60), function(th) {
+    u <- SimLev:::.cop_eval("frank", th, p, v, 3L)
+    max(abs(SimLev:::.cop_eval("frank", th, u, v, 1L) - p))
+  }, 0)
+  tabelle("Frank h1^-1",
+    wert(ist, soll$u, tol = 1e-12, quelle = "Rmpfr 500 Bit"),
+    bed(all(rl < 1e-12), quelle = "Rundlauf h1(h1^-1(p | v) | v) = p"))
+})
+
+test_that("Tawn: Typ und Drehung wie VineCopula 104/114/124/134 und 204/214/224/234 (seit 1.7.1)", {
+  # Referenz: VineCopula 2.6.1, BiCopPDF, BiCopHfunc2 (= h1(u | v) = dC/dv) und BiCopHfunc1 (= h2(v | u) = dC/du) mit
+  # par = -theta bei 90/270 Grad; theta = 2,5, psi = 0,35. Bis 1.7.0 rechnete tawn1_90 wie 224, tawn2_90 wie 124 (270 ebenso).
+  u <- c(0.05, 0.3, 0.6, 0.9, 0.2); v <- c(0.7, 0.1, 0.55, 0.85, 0.95)
+  ref <- list(
+    tawn1 = list(logc = c(-0.952289702350831, 0.0355358269473616, -0.0327167598547461, 0.0484497577637013, -2.88807609274285),
+      h1 = c(0.0132541679551743, 0.447419899216138, 0.689205274439929, 0.918875745653099, 0.00577282051033336),
+      h2 = c(0.959546383735961, 0.101858596238469, 0.458750151366421, 0.605177323854478, 0.998912730798738)),
+    tawn1_90 = list(logc = c(0.213405693732352, -0.540752475480865, -0.104090694926095, -0.370600724855616, -0.32359374505854),
+      h1 = c(0.0260413315491244, 0.0634784886966276, 0.663989356895527, 0.931057767689298, 0.464169883169859),
+      h2 = c(0.181511626304252, 0.0375311081432112, 0.662040361390508, 0.899619673226501, 0.965986922106089)),
+    tawn1_180 = list(logc = c(-0.410660144185366, 0.759623198714744, 0.109401816152016, 0.441199071689273, -0.349484513813093),
+      h1 = c(0.0328193700829967, 0.566406774222411, 0.49625649336504, 0.807890170590316, 0.135185848544793),
+      h2 = c(0.801275571502407, 0.11620658579484, 0.559000162005443, 0.771844598339002, 0.964784978460746)),
+    tawn1_270 = list(logc = c(0.0188249803408344, -0.387623713404294, 0.226806480433569, -2.08758232035075, 0.600048604997495),
+      h1 = c(0.0504835114398157, 0.202892966490396, 0.589792801251191, 0.995263703256411, 0.375281690982463),
+      h2 = c(0.548820965817742, 0.066357708521107, 0.49418093658419, 0.989555987176487, 0.902240435137995)),
+    tawn2 = list(logc = c(-0.299735372473063, 0.441849744512633, 0.106174431387544, 0.808062106188051, -0.411621784391587),
+      h1 = c(0.0369742101067175, 0.462863606806961, 0.533145353503019, 0.73073052143288, 0.132437759859372),
+      h2 = c(0.792568697000122, 0.158140658035038, 0.624335001647038, 0.794079302968613, 0.96719322351004)),
+    tawn2_90 = list(logc = c(-0.382106900479156, -0.295830217510061, 0.214397500773422, -1.76371010723941, 1.00973205071853),
+      h1 = c(0.0331990530409784, 0.207750922765797, 0.531336217036433, 0.989522616570387, 0.629283037081923),
+      h2 = c(0.466020216080682, 0.0740962475336672, 0.558415693929596, 0.990404229973235, 0.933053583164171)),
+    tawn2_180 = list(logc = c(-2.30591468486756, -0.307632951583721, 0.00648623543423151, 0.291472081029715, -1.72274491430725),
+      h1 = c(0.00194977089915715, 0.519710172171379, 0.632777442695586, 0.868910023691807, 0.012949484233253),
+      h2 = c(0.986642042020367, 0.0685687279138595, 0.43313843186148, 0.727449187700513, 0.993992009995991)),
+    tawn2_270 = list(logc = c(0.501873102927817, -1.20835402204031, -0.124358806717586, -0.391368781476992, 0.168225504861585),
+      h1 = c(0.0776347998683168, 0.0406986979119039, 0.702136518527066, 0.933741248623578, 0.34179217519329),
+      h2 = c(0.450078905007528, 0.0115781095627752, 0.633332025773669, 0.898693889467688, 0.941510857533715)))
+  for (nm in names(ref)) for (w in 0:2) {
+    r <- ref[[nm]][[w + 1L]]
+    expect_equal(SimLev:::.cop_eval(nm, c(2.5, 0.35), u, v, w), r, tolerance = 1e-9, label = paste(nm, "Auswertung", w))
+  }
+  # Umkehrungen passen zu den h-Funktionen derselben Familie
+  for (nm in names(ref)) {
+    x <- SimLev:::.cop_eval(nm, c(2.5, 0.35), ref[[nm]]$h1, v, 3L)
+    expect_equal(x, u, tolerance = 1e-10, label = paste(nm, "h1^-1"))
+  }
+})
+
+# Copula-Standard seit 1.7.1: sechs Familien, Unabhaengigkeit nach dem BIC (keine Familie mit BIC unter 0), sonst die
+# Familie nach dem AIC; eigene Familienlisten wie bis 1.7.0; Galambos/Tawn nur mit Namen und Hinweis "experimentell".
+# Sollwerte aus der Definition: die Familienzeilen sind die von criterion = "aic", die Unabhaengigkeit folgt aus dem
+# kleinsten BIC der Tabelle mit criterion = "bic". Daten ohne Zufall (Weyl-Folgen), in R, Python und Julia gleich.
+cop_daten <- function() {
+  i <- 1:300
+  list(a = (i * 0.6180339887498949) %% 1, b = (i * i * 0.7548776662466927 + 0.3) %% 1,
+       w = (i * 0.41421356237 + 0.1) %% 1)
+}
+
+test_that("copula_fit: Standard bic_aic (Unabhaengigkeit nach BIC, sonst Familie nach AIC)", {
+  d <- cop_daten(); a <- d$a; b <- d$b; y <- 0.15 * a + d$w
+  F6 <- c("gaussian", "t", "clayton", "clayton_180", "gumbel", "gumbel_180", "frank", "joe", "joe_180")
+  F6n <- c("gaussian", "t", "clayton_90", "clayton_270", "gumbel_90", "gumbel_270", "frank", "joe_90", "joe_270")
+  # (a, b): Tau < 0, keine Familie mit BIC unter 0 -> Unabhaengigkeit; das AIC allein waehlte clayton_270 (AIC < 0)
+  plain <- function(x) { attr(x, "tau") <- NULL; attr(x, "n") <- NULL; rownames(x) <- NULL; x }
+  f <- suppressMessages(copula_fit(a, b)); fa <- suppressMessages(copula_fit(a, b, criterion = "aic"))
+  fb <- suppressMessages(copula_fit(a, b, criterion = "bic"))
+  expect_true(attr(f, "tau") < 0)
+  expect_identical(sort(fa$family), sort(F6n))
+  expect_true(min(fb$bic) >= 0)
+  expect_identical(fa$family[1], "clayton_270"); expect_true(fa$aic[1] < 0)
+  expect_identical(plain(f[1, ]), data.frame(family = "independence", par1 = NA_real_, par2 = NA_real_, loglik = 0, aic = 0, bic = 0,
+                                      lambda_lower = 0, lambda_upper = 0, stringsAsFactors = FALSE))
+  expect_identical(plain(f[-1, ]), plain(fa))
+  expect_identical(attributes(f)[c("tau", "n")], attributes(fa)[c("tau", "n")])
+  # (a, 0,15 a + w): kleinstes BIC unter 0 -> Familie nach AIC, keine Unabhaengigkeits-Zeile
+  g <- suppressMessages(copula_fit(a, y)); ga <- suppressMessages(copula_fit(a, y, criterion = "aic"))
+  expect_true(min(suppressMessages(copula_fit(a, y, criterion = "bic"))$bic) < 0)
+  expect_identical(g, ga); expect_identical(g$family[1], "gaussian")
+  expect_identical(sort(g$family), sort(F6))
+  # "all" = Standardliste; eigene Liste wie bis 1.7.0 (Standard dann "aic", keine Unabhaengigkeits-Zeile)
+  expect_identical(suppressMessages(copula_fit(a, b, families = "all")), f)
+  e <- copula_fit(a, b, families = F6n)
+  expect_identical(e, fa)
+  expect_identical(copula_fit(a, b, families = F6n, criterion = "bic_aic"), f)
+  expect_error(copula_fit(a, b, criterion = "aicc"), "criterion")
+})
+
+test_that("copula_vine_fit und scenario_copula: Standard bic_aic je Paar", {
+  d <- cop_daten(); X <- data.frame(a = d$a, b = d$b); Y <- data.frame(a = d$a, y = 0.15 * d$a + d$w)
+  v <- suppressMessages(copula_vine_fit(X)); va <- suppressMessages(copula_vine_fit(X, criterion = "aic"))
+  expect_identical(v$criterion, "bic_aic"); expect_identical(va$criterion, "aic")
+  expect_identical(v$pairs$family, "independence")          # wie copula_fit
+  expect_identical(va$pairs$family, "clayton_270")          # AIC mit der Unabhaengigkeit als Kandidat (AIC 0)
+  w <- suppressMessages(copula_vine_fit(Y))
+  expect_identical(w$pairs$family, "gaussian")
+  expect_identical(w$pairs$aic, suppressMessages(copula_fit(Y$a, Y$y))$aic[1])
+  expect_identical(suppressMessages(copula_vine_fit(X, families = c("gaussian", "t"))$criterion), "aic")   # eigene Liste
+  expect_true(any(grepl("Kriterium AIC, Unabhängigkeit nach BIC", capture.output(print(v)), fixed = TRUE)))
+  s <- suppressMessages(scenario_copula(X, c("a", "b"), n = 200, families = "all", seed = 1))
+  expect_identical(s$copula$family, "independence")
+})
+
+test_that("Galambos und Tawn experimentell: nur mit Namen, Hinweis einmal je Sitzung und Funktion", {
+  d <- cop_daten(); a <- d$a; b <- d$b; X <- data.frame(a = a, b = b)
+  SimLev:::.sl_experimentell_neu()
+  alt <- Sys.getenv("SIMLEV_EXPERIMENTAL", unset = NA)
+  on.exit(if (is.na(alt)) Sys.unsetenv("SIMLEV_EXPERIMENTAL") else Sys.setenv(SIMLEV_EXPERIMENTAL = alt), add = TRUE)
+  on.exit(SimLev:::.sl_experimentell_neu(), add = TRUE)
+  Sys.unsetenv("SIMLEV_EXPERIMENTAL")
+  expect_no_message(copula_fit(a, b, families = "all"))
+  expect_false(any(grepl("galambos|tawn", copula_fit(a, b)$family)))
+  expect_message(copula_fit(a, b, families = c("gaussian", "galambos_90")),
+                 "copula_fit(families: galambos, tawn1, tawn2) ist experimentell", fixed = TRUE)
+  expect_no_message(copula_fit(a, b, families = c("tawn2_270")))
+  expect_message(copula_vine_fit(X, families = c("gumbel", "tawn1")),
+                 "copula_vine_fit(families: galambos, tawn1, tawn2) ist experimentell", fixed = TRUE)
+  expect_message(scenario_copula(X, c("a", "b"), n = 50, families = "galambos", seed = 1),
+                 "scenario_copula(families: galambos, tawn1, tawn2) ist experimentell", fixed = TRUE)
+  SimLev:::.sl_experimentell_neu()
+  Sys.setenv(SIMLEV_EXPERIMENTAL = "0")
+  expect_no_message(copula_fit(a, b, families = "galambos"))
 })

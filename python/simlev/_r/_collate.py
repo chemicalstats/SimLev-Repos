@@ -34,7 +34,7 @@ import glob
 import os
 import re
 import warnings
-from .. import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
+from .. import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 
 from . import env as _env
 

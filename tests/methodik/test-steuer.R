@@ -528,7 +528,7 @@ test_that("Tarifdateien 2000 bis 2026: Auswahl mit year, neueste ohne Argument, 
 })
 
 test_that("Tarifdateien: veroeffentlichte Vergleichswerte (Recherche, 42 Werte)", {
-  # vz, zvE, Einheit, tarifliche ESt (Recherche p166, werkzeug/vergleich.csv): 2000 amtliche Grundtabelle (BGBl. I 1999
+  # vz, zvE, Einheit, tarifliche ESt (Recherche der veröffentlichten Werte): 2000 amtliche Grundtabelle (BGBl. I 1999
   # S. 421 ff.), sonst sekundaer (lohn-info.de, finanz.de); 2022a/2024a = Stand vor dem rueckwirkenden Gesetz
   v <- read.csv(text = c("vz,zve,einheit,est",
     "2000,13499,DM,0", "2000,13500,DM,12", "2000,13554,DM,24", "2000,19980,DM,1600", "2000,49950,DM,10497",
@@ -597,7 +597,7 @@ test_that("Tarifwaehrung DM, Tabellenstufen und Horner-Zwischenrundung (§ 32a A
     wert(n_diff(t00), c(3, -1), quelle = "§ 32a Abs. 3 EStG 2000: Zwischenergebnisse mit drei Dezimalstellen"),
     wert(n_diff(t01), c(2, -1), quelle = "§ 32a Abs. 3 EStG 2001"),
     wert(n_diff(t02), c(1, -1), quelle = "§ 32a Abs. 3 EStG 2002 (Euro-Betrag)"))
-  # Kern (core/tariff_core_impl.h) = R-Referenz, auch an Stufen- und Zonengrenzen und bei gebrochenen Betraegen
+  # Kern (core/slk_sim_tariff.h) = R-Referenz, auch an Stufen- und Zonengrenzen und bei gebrochenen Betraegen
   zs <- c(-5, 0, 0.5, 6000, 6901.93, 6901.94, 7235, 7235.999999, 7236, 7253.99, 7254, 9251, 9252, 13500 / .KURS,
           13554 / .KURS, 20000, 55007, 55008, 58642.7, 58643.2, 1e5, 3e5, 1234567.89)
   for (y in 2000:2004) {

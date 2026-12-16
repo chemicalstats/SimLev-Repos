@@ -140,12 +140,12 @@ dC <- data.frame(date = days("2020-01-01", "2021-02-03")); dC$A <- seq(100, 200,
 dK <- dC; dK$A <- 100
 d_one <- d2[1, ]
 dS <- d2; dS$b <- (seq_len(nrow(dS)) %% 50) < 20; dS$s <- (seq_len(nrow(dS)) %% 50) >= 35
-# seit 1.6.7: Kauf- und Verkaufssignal an einigen Tagen zugleich (mit und ohne Bestand)
+# seit 1.7.0: Kauf- und Verkaufssignal an einigen Tagen zugleich (mit und ohne Bestand)
 dSB <- dS; dSB$b[c(10, 11, 60, 61, 62, 140)] <- TRUE; dSB$s[c(10, 11, 60, 61, 62, 140)] <- TRUE
-# seit 1.6.7: B ohne Kurs am 01.10., 01.11., 01.12.2020, A ohne Kurs am 01.01., 01.02.2021 (verschiedene Handelstage)
+# seit 1.7.0: B ohne Kurs am 01.10., 01.11., 01.12.2020, A ohne Kurs am 01.01., 01.02.2021 (verschiedene Handelstage)
 dK3 <- d2; dK3$B[c(31, 62, 92)] <- NA; dK3$A[c(123, 154)] <- NA
 dSK3 <- dK3; dSK3$b <- dS$b; dSK3$s <- dS$s
-# seit 1.6.7: keine Zeilen vom 28. bis 31.12.2020 (Ernte vorgezogen)
+# seit 1.7.0: keine Zeilen vom 28. bis 31.12.2020 (Ernte vorgezogen)
 dV <- d2[!(d2$date >= as.Date("2020-12-28") & d2$date <= as.Date("2020-12-31")), ]; rownames(dV) <- NULL
 dsp <- data.frame(date = days("2020-06-01", "2021-01-31")); set.seed(5)
 dsp$A <- round(40 * exp(cumsum(rnorm(nrow(dsp), 8e-3, 0.01))), 4); dsp$B <- round(100 * exp(cumsum(rnorm(nrow(dsp), -5e-3, 0.01))), 4)
@@ -381,7 +381,7 @@ SZ("depotgebuehr_fest_aus_geld", "feste Depotgebühr aus dem Geldbestand (ganze 
    list(start_value = 5000, fractions = FALSE, details = TRUE, costs = BK("sim_costs", order_fee = 1, custody_fee = 45)))
 SZ("depotgebuehr_ungedeckt", "Depotgebühr größer als das Depot: offene Gebühr als negativer Geldbestand, negativer Endwert (Warnungen), details",
    list(start_value = 1000, details = TRUE, costs = BK("sim_costs", custody_fee = 20000)), d = "dT", s = "s1")
-# seit 1.6.7: Doppelsignale, Drawdown-Grundlage, Rebalancing mit Steuer und Tages-Batch
+# seit 1.7.0: Doppelsignale, Drawdown-Grundlage, Rebalancing mit Steuer und Tages-Batch
 SZ("signal_doppeltage", "Kauf- und Verkaufssignal am selben Tag gelten wie bei signal_state() nicht (Hinweis mit Zahl der Tage), Rebalancing, details",
    list(details = TRUE, rebalance = BK("rebalance_plan", unit = "quarter")), d = "dSB", s = "ssig")
 SZ("sparplan_drawdown_depotwert", "Sparplan mit Drawdowns auf dem Depotwert (dca_plan(drawdown = \"worth\")), Calmar mit cagr",
@@ -409,7 +409,7 @@ sFx <- create_strategy(A = asset_config(share = 0.95), B = asset_config(share = 
 SZ("rebalancing_fixpunkt_hoher_satz", "Rebalancing mit Steuersatz 100 % und Gewinnanteil 99 % (Steigung des Fixpunkts 0,94): Verkaufsziel V = TS - X(V) nach der Iterationsgrenze direkt gelöst",
    list(rebalance = BK("rebalance_plan", event_col = "ev", event_mode = "replace", skip = TRUE),
         tax = BK("tax_profile", rate = 100, sparer_pauschbetrag = 0, base_rate = 0)), d = "dFx", s = "sFx")
-# seit 1.6.7: Anlagen mit verschiedenen Handelstagen (NA an Monatsersten), Termine je Anlage, Geldzins
+# seit 1.7.0: Anlagen mit verschiedenen Handelstagen (NA an Monatsersten), Termine je Anlage, Geldzins
 SZ("kal3_sparplan_rebalancing", "Sparrate und Rebalancing an Tagen, an denen eine Anlage keinen Kurs hat: Kauf bzw. Verkauf am nächsten eigenen Handelstag, Anteil wartet als Geld (Hinweis), details",
    list(details = TRUE, dca = BK("dca_plan", value = 300, span = 1), rebalance = BK("rebalance_plan", unit = "month")), d = "dK3", s = "s2")
 SZ("kal3_signal_geldzins", "Signal-Anlage und Buy-and-Hold mit verschiedenen Handelstagen, Geldzins cash_rate = 3 auf wartendes Geld, Rebalancing",

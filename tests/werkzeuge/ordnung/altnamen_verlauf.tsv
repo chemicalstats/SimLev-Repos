@@ -1,0 +1,89 @@
+# Nennungen alter Dateinamen, die bleiben: Aussagen über frühere Stände und gleichnamige Quelldateien von R.
+# Gelesen von altnamen.py; eine Nennung gilt als erlaubt, wenn ihre Zeile mit dem Auszug bis zur Nennung übereinstimmt.
+datei	basis	auszug
+core/README.md	optimize.R	e eine Fassung in den früheren Dateien `optimize.R
+core/README.md	param_search.R	e eine Fassung in den früheren Dateien `param_search.R
+core/README.md	deep_analysis.R	e eine Fassung in den früheren Dateien `deep_analysis.R
+core/README.md	tactical.R	e eine Fassung in den früheren Dateien `tactical.R
+core/README.md	trigger.jl	`compute_rebal_trigger.R`/`trigger.py`/`trigger.jl
+core/README.md	trigger.py	eren Dateien `compute_rebal_trigger.R`/`trigger.py
+core/README.md	compute_rebal_trigger.R	e eine Fassung in den früheren Dateien `compute_rebal_trigger.R
+core/README.md	data_prep.R	igger.R`/`trigger.py`/`trigger.jl` und `data_prep.R
+core/README.md	withdrawal.R	e eine Fassung in den früheren Dateien `withdrawal.R
+core/README.md	analysis_tests.R	e eine Fassung in den früheren Dateien `analysis_tests.R
+core/README.md	overfitting.R	s_tests.R/.py/.jl`, `slc_linalg.R` und `overfitting.R
+core/README.md	slc_linalg.R	en Dateien `analysis_tests.R/.py/.jl`, `slc_linalg.R
+core/README.md	dependence.R	e eine Fassung in den früheren Dateien `dependence.R
+core/README.md	scenarios.R	ren Dateien `dependence.R/.py/.jl` und `scenarios.R
+core/slc_abh_dep.h	dependence.R	a (bis 1.6.6 je Sprache eine Fassung in dependence.R
+core/slc_abh_tcop.cpp	scenarios.R	t bis 1.6.6, ll_t in der früheren Datei r/R/scenarios.R
+core/slc_aus_da.h	deep_analysis.R	(bis 1.6.6 je Sprache eine Fassung in deep_analysis.R
+core/slc_boo_bootpath.cpp	bootstrap.R	eigener SimLev-Code (Regeln der Datei r/R/bootstrap.R
+core/slc_ent_wd.cpp	withdrawal.R	Rümpfe von SimLev 1.6.6 (damalige Datei withdrawal.R
+core/slc_ent_wd.h	withdrawal.R	a (bis 1.6.6 je Sprache eine Fassung in withdrawal.R
+core/slc_gka_rbase.cpp	slc_prep.cpp	cpp und als Kopie in der früheren Datei slc_prep.cpp
+core/slc_gmo_msgarch.cpp	ms_garch.R	gener SimLev-Code: die früheren Dateien r/R/ms_garch.R
+core/slc_gmo_msgarch.cpp	regimes.R	rch.R, davor r/src/ms_garch_impl.c, und r/R/regimes.R
+core/slc_gnu_rbase_num.cpp	_ext_slc_rbase.cpp	benfalls mit diesen Kernen (damals über python/src/_ext_slc_rbase.cpp
+core/slc_kon_backcast.cpp	backcast.R	fit, backcast und Helfer (frühere Datei r/R/backcast.R
+core/slc_por_pf.cpp	optimize.R	-Rümpfe von SimLev 1.6.6 (frühere Datei optimize.R
+core/slc_sim_chk.cpp	compute_rebal_trigger.R	1.6.6: rebalance_trigger (frühere Datei compute_rebal_trigger.R
+core/slc_ueb_ps.cpp	param_search.R	-Rümpfe von SimLev 1.6.6 (frühere Datei param_search.R
+core/slc_ueb_ps.h	param_search.R	a (bis 1.6.6 je Sprache eine Fassung in param_search.R
+core/slk_abh_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
+core/slk_aus_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
+core/slk_boo_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
+core/slk_dsh_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
+core/slk_ent_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
+core/slk_ent_withdrawal.h	withdrawal_core.cpp	// der damaligen R-Huelle withdrawal_core.cpp
+core/slk_gfe_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
+core/slk_gnu_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
+core/slk_iba_verteiler.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
+core/slk_ind_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
+core/slk_kon_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
+core/slk_pla_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
+core/slk_por_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
+core/slk_reg_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
+core/slk_sim_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
+core/slk_sim_wrapper.h	wrapper.R	uebersetzt aus SimLev 1.5.0, r/R/wrapper.R
+core/slk_sze_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
+core/slk_ueb_research.h	research_core.cpp	// der damaligen R-Huelle research_core.cpp
+core/slk_ueb_research.h	overfitting.R	prache die Fenster und Reihen selbst: R overfitting.R
+julia/src/por_util.jl	config.jl	och `match_arg` aus der damaligen Datei config.jl
+python/COPYRIGHTS.md	tactical.py	il`; bis 1.6.0 hatte die frühere Datei `simlev/tactical.py
+r/inst/COPYRIGHTS	optimize.R	cov, var), sd.R, optimize.R
+r/src/huelle_r.h	prep_r.cpp	mehreren damaligen Huellen (slc_r.cpp, prep_r.cpp
+r/src/huelle_r.h	slc_r.cpp	rtgleich in mehreren damaligen Huellen (slc_r.cpp
+r/src/huelle_r.h	slc_r_linalg.cpp	* slc_r_linalg.cpp
+r/src/huelle_r.h	slc_r_models.cpp	* slc_r_linalg.cpp, slc_r_models.cpp
+r/src/huelle_r.h	slc_r_opt.cpp	* slc_r_linalg.cpp, slc_r_models.cpp, slc_r_opt.cpp
+r/src/huelle_r.h	slc_r_opt.cpp	leich als int1 in den damaligen Huellen slc_r_opt.cpp
+r/src/huelle_r.h	slc_r_models.cpp	* slc_r_models.cpp
+r/src/huelle_r.h	slc_r.cpp	ier; bis 1.6.3 in den damaligen Huellen slc_r.cpp
+r/src/huelle_r.h	slc_r_models.cpp	* gleichwertig in slc_r_models.cpp
+core/slc_gnu_rbase_clust.cpp	stats_cluster.jl	 *                     und julia/src/r/stats_cluster.jl
+julia/COPYRIGHTS.md	stats_optim.jl	| `pz_irn_rstats.jl`, Teil `optimize` (vorher `stats_optim.jl
+julia/COPYRIGHTS.md	stats_cluster.jl	| `pz_irn_rstats.jl`, Teil `dist`, `as.dist`, `hclust` (vorher `stats_cluster.jl
+julia/COPYRIGHTS.md	stats_optim.jl	| `optimize` (`pz_irn_rstats.jl`, vorher `stats_optim.jl
+julia/COPYRIGHTS.md	stats_optim.jl	| `R_zeroin2` (seit 1.4.0 `.xirr_rate` über `sl_r_zeroin2` in `deps/core/slc_gop_rbase.cpp`; Port `uniroot` in `_optim.jl`, `stats_optim.jl
+julia/COPYRIGHTS.md	stats_cluster.jl	| `hclust` (`pz_irn_rstats.jl`, vorher `stats_cluster.jl
+julia/src/pz_abh_slib.jl	abh_slib_models.jl	# julia/src/pz_abh_slib.jl – Prüfzugang ABH im Modul SLib: Einheiten, die nur die Tests erreichen (aus abh_slib.jl, abh_slib_models.jl
+julia/src/pz_gop.jl	gop_slib_prep.jl	# julia/src/pz_gop.jl – Prüfzugang GOP im Modul SLib: Einheiten, die nur die Tests erreichen (aus gop_slib_opt.jl, gop_slib_prep.jl
+julia/src/pz_irn_slib.jl	irn_slib_prep.jl	# julia/src/pz_irn_slib.jl – Prüfzugang IRN im Modul SLib: Einheiten, die nur die Tests erreichen (aus irn_slib_prep.jl
+julia/src/pz_prn.jl	prn_slib_opt.jl	# julia/src/pz_prn.jl – Prüfzugang PRN im Modul SLib: Einheiten, die nur die Tests erreichen (aus prn_slib_opt.jl
+julia/src/r/pz_irn_rstats.jl	stats_optim.jl	# julia/src/r/pz_irn_rstats.jl – Prüfzugang IRN im Modul RStats: Einheiten, die nur die Tests erreichen (aus stats.jl, stats_sort.jl, stats_cor.jl, stats_smooth.jl, stats_optim.jl
+julia/src/r/pz_irn_rstats.jl	stats_cluster.jl	# julia/src/r/pz_irn_rstats.jl – Prüfzugang IRN im Modul RStats: Einheiten, die nur die Tests erreichen (aus stats.jl, stats_sort.jl, stats_cor.jl, stats_smooth.jl, stats_optim.jl, stats_models.jl, stats_cluster.jl
+julia/src/r/pz_irn_rstats.jl	stats_optim.jl	# Teil:               _num1, optimize (aus stats_optim.jl
+julia/src/r/pz_irn_rstats.jl	stats_cluster.jl	# Teil:               _DIST_METHODS, _mkdist, dist, _is_dist, as_dist, _HC_METHODS, hclust (aus stats_cluster.jl
+julia/src/pz_gfe_slib.jl	gfe_slib_models.jl	# julia/src/pz_gfe_slib.jl – Prüfzugang GFE im Modul SLib: Einheiten, die nur die Tests erreichen (aus gfe_slib_models.jl
+core/slc_ind_prep.cpp	tactical.R	eln der früheren Datei r/R/tactical.R
+core/slc_gnu_rbase.cpp	slc_rbase_fmt.cpp	rher in der damaligen Datei slc_rbase_fmt.cpp
+core/slc_gnu_rbase.h	slc_rbase_fmt.cpp	rher in der damaligen Datei slc_rbase_fmt.cpp
+core/slc_tak_tac.h	research_core_impl.h	6 in der damaligen Datei research_core_impl.h
+python/COPYRIGHTS.md	engine_core_impl.h	.0 in der damaligen Datei `engine_core_impl.h
+python/simlev/_ipr_pruefen.py	_tax_tariff	um (vorher in der damaligen Datei _tax_tariff
+python/simlev/_ipr_pruefen.py	_tax_tariff.py	(vorher in der damaligen Datei _tax_tariff.py
+r/inst/COPYRIGHTS	engine_core_impl.h	       damaligen Datei src/engine_core_impl.h
+tests/schnittstelle/CHANGES.md	indicators_persistence.R	igenen Dateien (`r/R/indicators_persistence.R
+tests/schnittstelle/CHANGES.md	indicators_persistence.jl	nce.py`, `julia/src/indicators_persistence.jl
+tests/schnittstelle/CHANGES.md	indicators_persistence.py	.R`, `python/simlev/indicators_persistence.py

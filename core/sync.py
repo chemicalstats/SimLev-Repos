@@ -1,139 +1,256 @@
 #!/usr/bin/env python3
-"""core/sync.py – Kopien der Kernquellen abgleichen (bis 1.4.0 ``core_sync.py``).
+"""core/sync.py – Bau-Tabelle ``core/dateien.tsv`` anwenden: Kopien der Kernquellen, erzeugte Baudateien, Prüfung.
 
-Kanonisch sind die Dateien in ``core/`` (nur dort ändern). Die Pakete bauen nur aus ihrem
-Teilbaum und bekommen daher Byte-für-Byte-Kopien:
+Kanonisch sind die Dateien in ``core/`` (nur dort ändern). Die Pakete bauen nur aus ihrem Teilbaum und bekommen
+daher Byte-für-Byte-Kopien. Welche Datei wohin geht, steht allein in ``core/dateien.tsv`` (eine Zeile je Quelldatei
+in ``core/``, ``r/src``, ``r/R``, ``python/src``, ``python/simlev``, ``julia/src``, ``julia/deps/core``; Kopien haben
+keine eigene Zeile, sondern die Spalten ``ziel_r``, ``ziel_py``, ``ziel_jl`` ihrer Kerndatei):
 
-* Bibliothek slc (``core/slc*.cpp``, ``core/slc*.h``; seit 1.6.0 C++, bis 1.5.2 ``slc*.c``) nach
+    datei, bereich, schicht (K|B|H), bauart (bib|kopf|bindung|huelle|erzeugt|werkzeug), rolle,
+    ziel_r (r/src/), ziel_py (python/src/core/), ziel_jl (julia/deps/core/), eingebunden_von, platz, zustand
 
-      r/src/             (flach; R übersetzt nur die oberste Ebene von src/)
-      python/src/core/
-      julia/deps/core/
+``platz`` ist die Reihenfolge: Regel in ``r/src/Makevars`` (Kern- und R-Bindungsdateien ``.cpp``), Quelle der
+Python-Erweiterung (``python/src/*.cpp``), Eintrag in ``Collate`` (``r/R/*.R``) und include-Stelle der Julia-Hüllen
+(mit ``eingebunden_von``). Die Tabelle geht selbst nach ``python/src/core/`` und ``julia/deps/core/``: ``setup.py``
+und ``deps/build.jl`` lesen dort ihre Quellen, auch im sdist.
 
-* geteilte C++-Kerne (``core/simlev_core.h`` und ``core/*_core_impl.h``: Tagesengine mit Vorbereitung
-  und Auswertung, Tarif, Research, Entnahme) nach ``r/src/``, ``python/src/core/`` und ``julia/deps/core/``;
-* die C-ABI-Hülle der geteilten Kerne für Julia (``core/simlev_cabi.cpp``) nur nach
-  ``julia/deps/core/``;
-* die Grundfunktionen mit R-Regeln (``core/slc_rbase*``) nur nach ``python/src/core/`` und
-  ``julia/deps/core/`` (R rechnet sie selbst); auch nach ``r/src/`` nur ``slc_rbase.cpp`` und ``slc_rbase.h``
-  (``sl_r_sum`` und ``sl_r_zeroin2`` für Tagesengine und Auswertung von ``simulation()``, seit 1.6.4 ``sl_r_approx``)
-  und seit 1.6.4 ``slc_rbase2.h``, ``slc_rbase_cov.cpp``, ``slc_rbase_smooth.cpp`` und
-  ``slc_rbase_clust.cpp`` (cov/cor/var/sd, filter, dist, hclust in R über die Kerne, ``r/R/slc_stats.R``), seit 1.6.7
-  ``slc_rbase_sort.cpp`` und ``slc_rbase_vec.cpp`` (order, rank, quantile, findInterval, .bincode, seq_len, median
-  für die Kerne, die R, Python und Julia gemeinsam rufen).
+Aus der Tabelle erzeugt (``--write`` schreibt, ``--check`` vergleicht):
+
+* ``r/src/Makevars`` und ``Makevars.win``: eine Regel je ``.cpp`` mit den Gleitkomma-Schaltern in ``SIMLEV_CXXFLAGS``,
+  in der Reihenfolge ``platz``; jede Regel hängt von allen Kopfdateien ab, die die Quelle mittelbar einbindet, so dass
+  die Änderung einer Kopfdatei jede einbindende Übersetzungseinheit neu übersetzt. Text vor der ersten und nach der
+  letzten Regel bleibt, wie er ist;
+* ``Collate`` in ``r/DESCRIPTION`` (Ladefolge der R-Dateien);
+* ``python/MANIFEST.in`` (Quellen des sdist).
+
+Nur geprüft (``--check``):
+
+* jede Datei der genannten Ordner steht in der Tabelle und jede Zeile der Tabelle hat ihre Datei;
+* jede Kopie ist gleich ihrer Kerndatei (SHA-256), im Ziel liegt keine Kopie ohne Zielspalte;
+* die abgeflachte Julia-Ladefolge (include ab ``julia/src/SimLev.jl``) ist die der Tabelle;
+* ``packages`` in ``python/pyproject.toml`` sind die Paketordner der Tabelle;
+* ``r/.Rbuildignore`` schließt keine Datei der Tabelle aus;
+* ``core/slc_constants.h`` (``gen_constants.py --check``), die Meldungstabellen (``gen_meldungen.py --check``) und die
+  Spezifikation der Indikatorbibliothek (``gen_indikatoren.py --check``) sind aktuell; ``--write`` schreibt die
+  beiden letzten vor dem Kopieren.
 
 Aufruf::
 
-    python3 core/sync.py --write   # kopieren (nur geänderte), veraltete slc*-Kopien entfernen (auch slc*.c bis 1.5.2)
-    python3 core/sync.py --check   # SHA-256-Vergleich; Ende 1 bei Abweichung
+    python3 core/sync.py --write   # erzeugen, kopieren (nur geänderte), Kopien ohne Zielspalte entfernen
+    python3 core/sync.py --check   # prüfen; Ende 1 bei Abweichung
 
-``--check`` prüft zusätzlich, dass ``core/slc_constants.h`` dem Stand von
-``core/gen_constants.py`` entspricht und (seit 1.6.0) die Meldungstabellen ``r/R/meldungen.R``,
-``python/simlev/_meldungen.py`` und ``julia/src/meldungen.jl`` dem Stand von ``core/meldungen.tsv``
-(``core/gen_meldungen.py --check``; ``--write`` schreibt sie) und (seit 1.6.1), dass ``r/src/Makevars`` und
-``Makevars.win`` für jede ``.cpp``-Datei in ``r/src/`` eine eigene Regel mit den Gleitkomma-Schaltern haben, und (seit
-1.6.6) die Spezifikation der Indikatorbibliothek dem Stand von ``core/indikatoren.tsv`` (``core/gen_indikatoren.py
---check``: ``core/indicator_ids.h``, ``r/R/indicators_spec.R``, ``python/simlev/_indicators_spec.py``,
-``julia/src/indicators_spec.jl`` und die Standardtabellen der Hilfe); die Teile ``core/indicator_*.h`` gehen wie die
-geteilten Kerne in alle drei Ziele. Nur Standardbibliothek.
+Nur Standardbibliothek.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 CORE = os.path.join(ROOT, "core")
-TARGETS = [os.path.join(ROOT, "r", "src"), os.path.join(ROOT, "python", "src", "core"),
-           os.path.join(ROOT, "julia", "deps", "core")]
-# geteilte Kerne (is_shared): alle drei Ziele; C-ABI-Hülle der geteilten Kerne: nur Julia
-CABI_TARGETS = TARGETS[2:]
-# früherer Ort der Python-Kopien der geteilten Kerne (vor 1.0.0 python/src/): dort darf keine mehr liegen
-OLD_SHARED = [os.path.join(ROOT, "python", "src")]
+TABELLE = "core/dateien.tsv"
+KOPF = ("datei", "bereich", "schicht", "bauart", "rolle", "ziel_r", "ziel_py", "ziel_jl", "eingebunden_von", "platz",
+        "zustand")
+ZIELE = (("ziel_r", "r/src"), ("ziel_py", "python/src/core"), ("ziel_jl", "julia/deps/core"))
+FLACH = ("r/R", "python/src")      # nur oberste Ebene; core/ und die Ziele der Kopien gesondert
+TIEF = ("python/simlev", "julia/src")
+BAUREST = (".o", ".so", ".dll", ".dylib", ".pyc", ".pyd")   # Bauergebnisse, keine Quellen
+REGEL = re.compile(r"^(\w+)\.o: \1\.cpp(?:[^\n\\]|\\\n)*\n\t[^\n]*\n", re.M)
+EINBINDUNG = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.M)
+REZEPT = "\t$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c {0}.cpp -o {0}.o\n"
+MANIFEST_KOPF = "# erzeugt von core/sync.py --write aus core/dateien.tsv - nicht von Hand ändern\ninclude COPYRIGHTS.md\n"
 
 
-def is_slc(f: str) -> bool:
-    return f.startswith("slc") and f.endswith((".cpp", ".h"))
+def pfad(*teile: str) -> str:
+    return os.path.join(ROOT, *teile)
 
 
-def is_old_c(f: str) -> bool:
-    """C-Quellen bis 1.5.2 (slc*.c): seit 1.6.0 C++ (slc*.cpp); im Ziel und in core/ veraltet."""
-    return f.startswith("slc") and f.endswith(".c")
+def lies(rel: str) -> str:
+    with open(pfad(rel), encoding="utf-8") as fh:
+        return fh.read()
 
 
-# rbase-Dateien, die auch nach r/src/ gehen: slc_rbase.cpp/.h (sl_r_sum für die Summen der Tagesengine,
-# core/engine_core_impl.h), seit 1.6.4 die Kerne der Statistikwege von R (r/R/slc_stats.R) und seit 1.6.7
-# slc_rbase_sort.cpp, slc_rbase_vec.cpp und slc_rbase_cor.cpp (Bausteine der gemeinsamen Kerne, cov2cor für
-# core/slc_pf.cpp)
-R_RBASE = ("slc_rbase.cpp", "slc_rbase.h", "slc_rbase2.h", "slc_rbase_cov.cpp", "slc_rbase_smooth.cpp",
-           "slc_rbase_clust.cpp", "slc_rbase_sort.cpp", "slc_rbase_vec.cpp", "slc_rbase_cor.cpp")
+def schreib(rel: str, text: str) -> None:
+    with open(pfad(rel), "w", encoding="utf-8", newline="") as fh:
+        fh.write(text)
 
 
-def is_rbase(f: str) -> bool:
-    """Grundfunktionen mit R-Regeln (slc_rbase*) nur für Python und Julia; R rechnet sie selbst.
-    Ausnahmen (auch nach r/src/): R_RBASE."""
-    return f.startswith("slc_rbase") and f not in R_RBASE
+def tabelle() -> list[dict]:
+    zeilen = lies(TABELLE).split("\n")
+    if zeilen[0].split("\t") != list(KOPF):
+        raise SystemExit("core_sync: %s: Kopfzeile ist nicht %s" % (TABELLE, "\t".join(KOPF)))
+    tab = [dict(zip(KOPF, z.split("\t"))) for z in zeilen[1:] if z]
+    for z in tab:
+        if len(z) != len(KOPF):
+            raise SystemExit("core_sync: %s: Zeile %s hat nicht %d Spalten" % (TABELLE, z.get("datei"), len(KOPF)))
+    return tab
 
 
-def is_shared(f: str) -> bool:
-    """Geteilter Kern (simlev_core.h, *_core_impl.h; seit 1.6.6 die Teile der Indikatorbibliothek indicator_*.h)."""
-    return f == "simlev_core.h" or f.endswith("_core_impl.h") or (f.startswith("indicator_") and f.endswith(".h"))
+def sha(p: str) -> str:
+    with open(p, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
 
 
-def is_cabi(f: str) -> bool:
-    """C-ABI-Hülle der geteilten Kerne (nur Julia)."""
-    return f == "simlev_cabi.cpp"
+def kern_namen() -> set[str]:
+    return {f for f in os.listdir(CORE) if os.path.isfile(os.path.join(CORE, f))}
 
 
-def canonical() -> list[str]:
-    return sorted(f for f in os.listdir(CORE)
-                  if (is_slc(f) or is_shared(f) or is_cabi(f)) and os.path.isfile(os.path.join(CORE, f)))
+def bestand() -> tuple[set[str], dict[str, set[str]]]:
+    """Quelldateien der Ordner (ohne Kopien) und je Ziel die vorhandenen Kopien (Name wie eine Datei in core/)."""
+    kern = kern_namen()
+    quellen = {"core/" + f for f in kern}
+    kopien = {}
+    for _, ziel in ZIELE:
+        d = pfad(ziel)
+        kopien[ziel] = set()
+        for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            if not os.path.isfile(os.path.join(d, f)) or f.endswith(BAUREST):
+                continue
+            if f in kern:
+                kopien[ziel].add(f)
+            else:
+                quellen.add(ziel + "/" + f)
+    for ordner in FLACH:
+        d = pfad(ordner)
+        for f in os.listdir(d):
+            if os.path.isfile(os.path.join(d, f)) and not f.endswith(BAUREST):
+                quellen.add(ordner + "/" + f)
+    for ordner in TIEF:
+        for wurzel, dirs, files in os.walk(pfad(ordner)):
+            dirs[:] = sorted(x for x in dirs if x != "__pycache__")
+            for f in files:
+                if not f.endswith(BAUREST):
+                    quellen.add(os.path.relpath(os.path.join(wurzel, f), ROOT).replace(os.sep, "/"))
+    return quellen, kopien
 
 
-def files_for(target: str, files: list[str]) -> list[str]:
-    return [f for f in files if (is_slc(f) and not (is_rbase(f) and target == TARGETS[0]))
-            or is_shared(f)
-            or (is_cabi(f) and target in CABI_TARGETS)]
+def ziel_soll(tab: list[dict]) -> dict[str, set[str]]:
+    return {ziel: {os.path.basename(z["datei"]) for z in tab if z["datei"].startswith("core/") and z[s] == "1"}
+            for s, ziel in ZIELE}
 
 
-def sha(path: str) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        h.update(fh.read())
-    return h.hexdigest()
+def kopfdateien(rel: str, quelle_von) -> list[str]:
+    """Alle Kopfdateien (Namen in r/src), die rel mittelbar einbindet."""
+    gesehen, offen = set(), [rel]
+    while offen:
+        text = quelle_von(offen.pop())
+        if text is None:
+            continue
+        for h in EINBINDUNG.findall(text):
+            if h not in gesehen and quelle_von(h) is not None:
+                gesehen.add(h)
+                offen.append(h)
+    return sorted(gesehen)
 
 
-def stale(target: str, files: list[str]) -> list[str]:
-    """slc*-Dateien bzw. geteilte Kerne im Ziel, die es in core/ nicht gibt (Hüllen wie slc_r.cpp
-    ausgenommen), und C-Quellen slc*.c bis 1.5.2."""
-    if not os.path.isdir(target):
-        return []
-    keep = set(files) | {"slc_r.cpp"}
-    keep |= {"slc_r_linalg.cpp"}  # R-Hülle der linearen Algebra (nur in r/src/)
-    keep |= {"slc_r_opt.cpp"}   # R-Hülle der Optimierer (nur in r/src/)
-    keep |= {"slc_r_models.cpp"}   # R-Hülle der Modelle (nur in r/src/)
-    keep |= {"slc_r_stats.cpp"}    # R-Hülle der Statistikwege (nur in r/src/, seit 1.6.4)
-    return sorted(f for f in os.listdir(target)
-                  if (is_slc(f) or is_old_c(f) or is_shared(f) or is_cabi(f)) and f not in keep)
+def makevars(tab: list[dict], name: str) -> str:
+    alt = lies("r/src/" + name)
+    ms = list(REGEL.finditer(alt))
+    if not ms:
+        raise SystemExit("core_sync: r/src/%s: keine Regel gefunden" % name)
+    kopf, fuss = alt[:ms[0].start()], alt[ms[-1].end():]
+    kern_r = {os.path.basename(z["datei"]) for z in tab if z["datei"].startswith("core/") and z["ziel_r"] == "1"}
+
+    def quelle_von(b):
+        if b in kern_r:
+            return lies("core/" + b)
+        return lies("r/src/" + b) if os.path.isfile(pfad("r", "src", b)) else None
+
+    reg = sorted((int(z["platz"]), os.path.basename(z["datei"])) for z in tab if z["datei"].endswith(".cpp")
+                 and (z["datei"].startswith("r/src/") or (z["datei"].startswith("core/") and z["ziel_r"] == "1")))
+    text = kopf
+    for _, b in reg:
+        s = b[:-4]
+        zeile, teile = "%s.o: %s.cpp" % (s, s), kopfdateien(b, quelle_von)
+        for h in teile:
+            if len(zeile) + 1 + len(h) > 116:
+                text += zeile + " \\\n"
+                zeile = "  " + h
+            else:
+                zeile += " " + h
+        text += zeile + "\n" + REZEPT.format(s)
+    return text + fuss
 
 
-def check_makevars() -> int:
-    """Je .cpp in r/src/ eine Regel ``x.o: x.cpp`` mit ``$(SIMLEV_CXXFLAGS)`` in Makevars und Makevars.win (seit 1.6.1)."""
-    d = os.path.join(ROOT, "r", "src")
-    srcs = sorted(f for f in os.listdir(d) if f.endswith(".cpp"))
-    bad = 0
-    for mk in ("Makevars", "Makevars.win"):
-        txt = open(os.path.join(d, mk), encoding="utf-8").read()
-        for f in srcs:
-            o = f[:-4] + ".o"
-            if "%s: %s\n\t$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c %s -o %s" % (o, f, f, o) not in txt:
-                print("core_sync: r/src/%s: keine Regel für %s" % (mk, f))
-                bad += 1
-    return bad
+def collate(tab: list[dict]) -> str:
+    rs = sorted((int(z["platz"]), os.path.basename(z["datei"])) for z in tab if z["datei"].startswith("r/R/"))
+    return "Collate:\n" + "".join("    '%s'\n" % b for _, b in rs)
+
+
+def description(tab: list[dict]) -> str:
+    alt = lies("r/DESCRIPTION")
+    alt = re.sub(r"^Collate:.*?(?=^\S|\Z)", "", alt, flags=re.M | re.S)
+    return alt + ("" if alt.endswith("\n") else "\n") + collate(tab)
+
+
+def manifest(tab: list[dict]) -> str:
+    teile = sorted("src/" + z["datei"][len("python/src/"):] for z in tab if z["datei"].startswith("python/src/"))
+    teile += sorted("src/core/" + os.path.basename(z["datei"]) for z in tab
+                    if z["datei"].startswith("core/") and z["ziel_py"] == "1")
+    return MANIFEST_KOPF + "".join("include %s\n" % t for t in teile)
+
+
+def julia_folge() -> list[tuple[str, str]]:
+    folge = []
+
+    def lauf(datei, eltern):
+        for m in re.finditer(r'^\s*include\("([^"]+)"\)', lies(datei), re.M):
+            kind = os.path.normpath(os.path.join(os.path.dirname(datei), m.group(1))).replace(os.sep, "/")
+            folge.append((kind, datei))
+            lauf(kind, datei)
+
+    lauf("julia/src/SimLev.jl", "")
+    return folge
+
+
+def pruefe_tabelle(tab: list[dict], quellen: set[str], kopien: dict[str, set[str]]) -> list[str]:
+    bef = []
+    in_tab = [z["datei"] for z in tab]
+    for d in sorted({x for x in in_tab if in_tab.count(x) > 1}):
+        bef.append("%s steht mehrfach in der Tabelle" % d)
+    for d in sorted(quellen - set(in_tab)):
+        bef.append("%s steht nicht in %s" % (d, TABELLE))
+    for d in sorted(set(in_tab) - quellen):
+        bef.append("%s steht in %s, fehlt aber" % (d, TABELLE))
+    soll = ziel_soll(tab)
+    for _, ziel in ZIELE:
+        for f in sorted(soll[ziel]):
+            dst = pfad(ziel, f)
+            if not os.path.isfile(dst):
+                bef.append("%s/%s fehlt" % (ziel, f))
+            elif sha(dst) != sha(pfad("core", f)):
+                bef.append("%s/%s weicht ab" % (ziel, f))
+        for f in sorted(kopien[ziel] - soll[ziel]):
+            bef.append("%s/%s ist eine Kopie ohne Zielspalte in %s" % (ziel, f, TABELLE))
+    folge = sorted((int(z["platz"]), z["datei"], z["eingebunden_von"]) for z in tab if z["eingebunden_von"])
+    if [(d, e) for _, d, e in folge] != julia_folge():
+        bef.append("Julia-Ladefolge weicht von %s ab" % TABELLE)
+    pk = re.search(r"^packages\s*=\s*\[([^\]]*)\]", lies("python/pyproject.toml"), re.M)
+    paket = {os.path.dirname(z["datei"]).replace("/", ".")[len("python."):] for z in tab
+             if z["datei"].startswith("python/simlev/")}
+    if not pk or set(re.findall(r'"([^"]+)"', pk.group(1))) != paket:
+        bef.append("python/pyproject.toml: packages ungleich den Paketordnern %s" % ", ".join(sorted(paket)))
+    muster = [re.compile(z, re.I) for z in lies("r/.Rbuildignore").split("\n") if z.strip()]
+    for z in tab:
+        if z["datei"].startswith("r/") and any(m.search(z["datei"][2:]) for m in muster):
+            bef.append("r/.Rbuildignore schließt %s aus" % z["datei"])
+    return bef
+
+
+def erzeugt(tab: list[dict]) -> dict[str, str]:
+    return {"r/src/Makevars": makevars(tab, "Makevars"), "r/src/Makevars.win": makevars(tab, "Makevars.win"),
+            "r/DESCRIPTION": description(tab), "python/MANIFEST.in": manifest(tab)}
+
+
+def erzeuger(name: str, check: bool) -> tuple[int, str]:
+    r = subprocess.run([sys.executable, os.path.join(CORE, name)] + (["--check"] if check else []),
+                       capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr
 
 
 def main(argv=None) -> int:
@@ -142,68 +259,53 @@ def main(argv=None) -> int:
     g.add_argument("--write", action="store_true")
     g.add_argument("--check", action="store_true")
     a = ap.parse_args(argv)
-    files = canonical()
     bad = 0
     if a.check:
-        r = subprocess.run([sys.executable, os.path.join(CORE, "gen_constants.py"), "--check"],
-                           capture_output=True, text=True)
-        if r.returncode != 0:
+        rc, _ = erzeuger("gen_constants.py", True)
+        if rc != 0:
             print("core_sync: core/slc_constants.h ist nicht aktuell (gen_constants.py --check)")
             bad += 1
-    r = subprocess.run([sys.executable, os.path.join(CORE, "gen_meldungen.py")] + (["--check"] if a.check else []),
-                       capture_output=True, text=True)
-    if a.write and r.stdout:
-        print(r.stdout, end="")
-    if r.returncode != 0:
-        print("core_sync: Meldungstabellen nicht aktuell (core/gen_meldungen.py; aus core/meldungen.tsv)")
-        print(r.stdout + r.stderr, end="")
+    for name, was in (("gen_meldungen.py", "Meldungstabellen nicht aktuell (core/gen_meldungen.py; aus core/meldungen.tsv)"),
+                      ("gen_indikatoren.py", "Spezifikation der Indikatoren nicht aktuell (core/gen_indikatoren.py; "
+                                             "aus core/indikatoren.tsv)")):
+        rc, aus = erzeuger(name, a.check)
+        if a.write and aus and rc == 0:
+            print(aus, end="")
+        if rc != 0:
+            print("core_sync: " + was)
+            print(aus, end="")
+            bad += 1
+    tab = tabelle()
+    if a.write:
+        soll = ziel_soll(tab)
+        for _, ziel in ZIELE:
+            os.makedirs(pfad(ziel), exist_ok=True)
+            for f in sorted(soll[ziel]):
+                src, dst = pfad("core", f), pfad(ziel, f)
+                if not (os.path.isfile(dst) and sha(src) == sha(dst)):
+                    shutil.copyfile(src, dst)
+                    print("core_sync: %s/%s kopiert" % (ziel, f))
+        _, kopien = bestand()
+        for _, ziel in ZIELE:
+            for f in sorted(kopien[ziel] - soll[ziel]):
+                os.remove(pfad(ziel, f))
+                print("core_sync: %s/%s entfernt (keine Zielspalte in %s)" % (ziel, f, TABELLE))
+        for rel, text in erzeugt(tab).items():
+            if lies(rel) != text:
+                schreib(rel, text)
+                print("core_sync: %s erzeugt" % rel)
+    quellen, kopien = bestand()
+    for b in pruefe_tabelle(tab, quellen, kopien):
+        print("core_sync: " + b)
         bad += 1
-    # seit 1.6.6: Spezifikation der Indikatorbibliothek (core/indicator_ids.h, Spezifikationen und Hilfetabellen der
-    # Sprachen) aus core/indikatoren.tsv; --write schreibt sie vor dem Kopieren
-    r = subprocess.run([sys.executable, os.path.join(CORE, "gen_indikatoren.py")] + (["--check"] if a.check else []),
-                       capture_output=True, text=True)
-    if a.write and r.stdout:
-        print(r.stdout, end="")
-    if r.returncode != 0:
-        print("core_sync: Spezifikation der Indikatoren nicht aktuell (core/gen_indikatoren.py; aus core/indikatoren.tsv)")
-        print(r.stdout + r.stderr, end="")
-        bad += 1
-    n = 0
-    for t in TARGETS:
-        rel = os.path.relpath(t, ROOT)
-        if a.write:
-            os.makedirs(t, exist_ok=True)
-        own = files_for(t, files)
-        n += len(own)
-        for f in own:
-            src, dst = os.path.join(CORE, f), os.path.join(t, f)
-            same = os.path.isfile(dst) and sha(src) == sha(dst)
-            if a.write and not same:
-                shutil.copyfile(src, dst)
-                print("core_sync: %s/%s kopiert" % (rel, f))
-            elif a.check and not same:
-                print("core_sync: %s/%s %s" % (rel, f, "weicht ab" if os.path.isfile(dst) else "fehlt"))
-                bad += 1
-        for f in stale(t, own):
-            if a.write:
-                os.remove(os.path.join(t, f))
-                print("core_sync: %s/%s entfernt (nicht in core/)" % (rel, f))
-            else:
-                print("core_sync: %s/%s ist nicht in core/" % (rel, f))
-                bad += 1
-    for t in OLD_SHARED:
-        rel = os.path.relpath(t, ROOT)
-        for f in sorted(os.listdir(t)) if os.path.isdir(t) else []:
-            if is_shared(f) and os.path.isfile(os.path.join(t, f)):
-                if a.write:
-                    os.remove(os.path.join(t, f))
-                    print("core_sync: %s/%s entfernt (alter Ort, jetzt python/src/core/)" % (rel, f))
-                else:
-                    print("core_sync: %s/%s am alten Ort (jetzt python/src/core/)" % (rel, f))
-                    bad += 1
     if a.check:
-        bad += check_makevars()
-        print("core_sync: %d Kopien geprüft, %s" % (n, "alle gleich" if bad == 0 else "%d Abweichungen" % bad))
+        for rel, text in erzeugt(tab).items():
+            if lies(rel) != text:
+                print("core_sync: %s ist nicht aus %s erzeugt (core/sync.py --write)" % (rel, TABELLE))
+                bad += 1
+        n = sum(len(v) for v in ziel_soll(tab).values())
+        print("core_sync: %d Tabellenzeilen, %d Kopien geprüft, %s"
+              % (len(tab), n, "alle gleich" if bad == 0 else "%d Abweichungen" % bad))
     return 1 if bad else 0
 
 

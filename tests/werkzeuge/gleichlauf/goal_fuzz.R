@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/goal_fuzz.R – Fuzz von planning_goal (seit 1.5.0: Rückwärtsrekursion im Kern goal_dp,
-# core/research_core_impl.h)
+# core/slk_por_research.h)
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/goal_fuzz.R <n> <seed>
 #
@@ -51,7 +51,7 @@ for (kk in seq_len(N)) {
   fuzz_case(sprintf("g%05d", kk),
     r = sprintf("planning_goal(%s, start_value = %s, goal = %s, horizon = %s, contributions = %s, n_grid = %s, n_sim = %s, seed = %d)",
                 xr, num(sv), num(goal), hs, cfr, num(ng), num(ns), kk),
-    py = sprintf("import simlev, simlev._r.fmt\nimport numpy as np, pandas as pd\nfrom simlev import planning as PL\nresult = PL.planning_goal(%s, start_value=%s, goal=%s, horizon=%s, contributions=%s, n_grid=%s, n_sim=%s, seed=%d)",
+    py = sprintf("import simlev, simlev._r.fmt\nimport numpy as np, pandas as pd\nfrom simlev import _pla_planning as PL\nresult = PL.planning_goal(%s, start_value=%s, goal=%s, horizon=%s, contributions=%s, n_grid=%s, n_sim=%s, seed=%d)",
                  xp, num(sv), num(goal), if (is.na(h)) "simlev._r.fmt.NA_REAL" else num(h), cfp, num(ng), num(ns), kk),
     jl = sprintf("PL = SL.Planning\nresult = PL.planning_goal(%s, %s, %s, %s; contributions = %s, n_grid = %s, n_sim = %s, seed = %d)",
                  xj, num(sv), num(goal), if (is.na(h)) "SL.NA" else num(h), cfj, num(ng), num(ns), kk),

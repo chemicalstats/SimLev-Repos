@@ -1,0 +1,93 @@
+name	R	Python	Julia
+__init__		ABH,GRX,IAU,ILS,IRN,POR,SIM,UEB	ABH,AUS,BOO,ENT,IRN,KON,PLA,POR,REG,STU,TAK,UEB
+_anniv_ends	ENT	ENT,STU	ENT
+_as_chr		GRX	GRX,STU
+_as_dates		KON,UEB	KON
+_as_frame		KON	GNU,IRN,KON,REG
+_as_int1		IND,IRN	IRN
+_as_lgl		GRX	BOO,GRX
+_as_matrix		ABH,ENT,IRN	ABH,ENT,PLA
+_as_numeric		KON,SIM	KON
+_bcs_rv	KON		ABH,KON
+_bincode		ABH,IRN	IRN
+_cagr_q	SIM	POR	offen
+_classify_values		KON	SIM
+_col		IAU,IDX,SIM,TAK	IAU,IDX,KON,TAK
+_colnames		GNU	GNU,SIM
+_column		KON	SIM
+_dates		TAK	AUS,KON
+_days		AUS,GNU,KON,UEB	AUS,ENT,GNU,IRN,KON,UEB
+_days_from_civil		GRX,IAU	GRX
+_f64		ABH,IDX,KON,SIM,UEB	AUS,IRN
+_factor_codes		UEB	IND,UEB
+_fill_na	IDX	IDX	IDX,SZE
+_first		GRX	AUS,GRX
+_fmat		GLA	ABH,GNU,IRN,PLA,REG
+_fmt1		ENT,POR	ABH,ENT,UEB
+_from_seq		GRX,IRN	IRN
+_geo_ann	SIM	POR	POR
+_geo_ret	SIM	POR	POR
+_get		DSH,ENT,GRX,IND	ENT
+_hinweise_ausgeben	UEB	STU	STU
+_hinweise_sammeln	UEB	KON	UEB
+_i32		ABH,TAK	ABH
+_is_numeric_col		KON,POR	KON
+_is_strategy		UEB	STU
+_is_true		DSH,SIM,UEB	SIM
+_isna_vec		GRX	GRX,SIM
+_ivec		KON	BOO
+_kurs		IND,SIM	IND
+_ldsum		TAK	POR
+_len		DSH	ABH,BOO,IRN
+_log1mr2	SIM	POR	POR
+_logb		GEL,GRX	GEL
+_logical_fill		STU,UEB	STU
+_mat		ENT,GLA,IRN,POR	BOO,ENT,IRN,POR,UEB
+_match		UEB	AUS,UEB
+_math1		GEL,GRX	GRX
+_message		AUS,KON,SIM,TAK	AUS,BOO,SIM,TAK
+_names		BOO,IPR,IRN,KON	BOO,KON
+_nan_warn		GEL,GRX	GRX
+_nrow		IDX,TAK	BOO,IDX,TAK
+_num		ABH,SIM,TAK,UEB	ABH,ENT,TAK
+_num1		ENT,IRN,STU	ABH,ENT,IRN
+_num_vec		ENT,IND,SIM	SIM
+_par_lapply	STU		STU,UEB
+_pmatch		POR	DSH
+_pow1m	SIM	POR	offen
+_py		IAU,UEB	IAU
+_quiet		BOO,IPR,UEB	ENT
+_r_round		UEB	GNU,UEB
+_rank_avg		ABH	ABH
+_regel_fang	TAK	TAK	GNU
+_replay		ILS,POR	ILS
+_rget		AUS	AUS,TAK
+_rlen		IRN	IRN,SIM
+_rmax		REG	IND,REG
+_round0		GRX	GNU,GRX
+_run		BOO,IND	IND
+_same		SIM	UEB
+_shape		SIM	ABH
+_sim_call	SIM	SIM,STU	SIM,STU
+_sim_study	STU	SIM	SIM
+_sim_study_end	STU	SIM	SIM
+_sp		AUS,ENT,SIM	AUS,ENT
+_sprintf		ABH,POR,UEB	ABH,KON,POR
+_stats		GNU,IND,UEB	KON
+_stop		DSH,ENT,SIM	AUS,ENT
+_summary_study		UEB	STU
+_to_date	KON	KON,SIM,UEB	KON,REG,TAK
+_vec		IRN,KON,STU	ABH,IRN,UEB
+_warn		GNU,GRX,IRN,POR,SIM,TAK	GNU,GRX,POR,TAK
+_wd_ppy	ENT	BOO,ENT	BOO,ENT
+_wrapper_assets_text	SIM	WRA	WRA
+attrs		WRA	IPR,IRN
+copy		GRX,SIM,WRA	GRX,IPR,IRN,SIM
+format		ABH,AUS,BOO,ENT,IND,IPR,IRN,KON,PLA,POR,REG,SIM,STU,SZE,UEB,WRA	IRN
+get		SIM	IPR,SIM
+keys		SIM	IPR,SIM
+length		IRN	IPR,IRN,POR,SIM
+nrow		SIM	IPR
+print		ENT,IPR,KON,SIM,UEB	IPR
+r_class		SIM	IPR
+summary		ABH,AUS,ENT,KON,SIM,STU,UEB	SIM

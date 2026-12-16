@@ -95,11 +95,11 @@ Anlagestrategie (3 Assets)
 ================================
 
 WORLD:
-  Klasse: etf | Anteil: 60% | Steuer: investment_fund
+  Klasse: etf | Anteil: 60.0% | Steuer: investment_fund
 BONDS:
-  Klasse: etf | Anteil: 30% | Steuer: investment_fund
+  Klasse: etf | Anteil: 30.0% | Steuer: investment_fund
 GOLD:
-  Klasse: etc | Anteil: 10% | Steuer: private_sale
+  Klasse: etc | Anteil: 10.0% | Steuer: private_sale
 True
 ```
 
@@ -161,9 +161,9 @@ print(result)
   Risiko
   ─────────────────────
   Max. Drawdown:    32.09%
-  Mittl. Drawdown:  9.55%
+  Mittl. DD je Tag: 9.55%
   Ulcer Index:      0.1244
-  Längster DD:      1329 Tage
+  Längster DD:      1329 Tage unter dem Hoch
   Mittl. Erholung:  50 Tage
 
   Kennzahlen
@@ -321,9 +321,9 @@ print(round(res_tax.tax_report["total_taxes_paid"], 2))
 
 ```text
    year  capital_income  abgeltung_burden  gain_p23  tax_p23  settlement
-8  2023         3154.01            882.97       0.0      0.0     -215.89
-9  2024        57302.81          16041.98       0.0      0.0        2.18
-16894.36
+8  2023         3136.41            878.04       0.0      0.0     -215.32
+9  2024        58098.78          16264.82       0.0      0.0        2.18
+17109.57
 ```
 
 `tariff_years` zeigt die Veranlagung je Jahr. SimLev projiziert die heutige
@@ -413,10 +413,10 @@ print(da)
   Sortino                                0.504             0.481
   Calmar                                 0.178             0.167
   Max. Drawdown                        32.09 %           32.84 %
-  Mittlerer Drawdown                    2.65 %            2.60 %
+  Mittl. Drawdown je Phase              2.65 %            2.60 %
   Ulcer Index                          12.44 %           12.72 %
   Ulcer Performance Index                0.297             0.275
-  Längster Drawdown                    1330 T.           1331 T.
+  Längster DD, Hoch bis Hoch           1330 T.           1331 T.
   Bestes Jahr                          25.96 %           25.46 %
   Schlechtestes Jahr                  -17.58 %          -18.41 %
   Schlechtester Monat                  -7.29 %           -7.37 %
@@ -436,7 +436,7 @@ print(da)
   Up-Capture                             0.991
   Down-Capture                           1.002
   Capture Spread                        -0.011
-  Aktive Rendite p. a.                 -0.20 %
+  CAGR-Differenz p. a.                 -0.20 %
   Tracking Error                        0.39 %
   Information Ratio                     -0.497
   M² (Modigliani)                       6.10 %
@@ -463,14 +463,14 @@ study = simlev.bootstrap_study(data, cfg, "stationary", n=100, params={"L": 250}
                                strategies={"mix": strategy}, seed=42,
                                keep_returns="year", progress=False)
 print(simlev.summary(study))
-print(simlev.bootstrap_probability(study, "cagr > 0.05 & max_drawdown <= 0.3"))
+print(simlev.bootstrap_probability(study, "cagr > 0.05 & max_drawdown <= 0.3").to_string())
 ```
 
 ```text
 ══════════════════════════════════════════════════════════════
                  SimLev Bootstrap-Studie
 ══════════════════════════════════════════════════════════════
-  Verfahren: stationary | Pfade: 100 | Pfadlänge: 3649 Tage
+  Verfahren: stationary | Pfade: 100 | Pfadlänge: 3649 Zeilen
 
   cagr (mit Sparplan geldgewichtet, XIRR)
   Strategie          Mittel        q05       q25       q50       q75       q95
@@ -496,8 +496,8 @@ print(simlev.bootstrap_probability(study, "cagr > 0.05 & max_drawdown <= 0.3"))
   Strategie          Mittel        q05       q25       q50       q75       q95
   mix                 21627       9110     14027     18292     24442     48541
 ══════════════════════════════════════════════════════════════
-  strategy                          condition  probability       se    n
-0      mix  cagr > 0.05 & max_drawdown <= 0.3         0.46  0.04984  100
+  strategy                          condition  probability       se    n     lower     upper
+0      mix  cagr > 0.05 & max_drawdown <= 0.3         0.46  0.04984  100  0.365608  0.557351
 ```
 
 Verfahren sind u. a. `block`, `stationary`, `regime`, `evt`, `garch`,
@@ -532,11 +532,8 @@ print(wd)
 
   real, in Startkaufkraft            q05       q25       q50       q75       q95
   Endvermögen                     222000    353561    471995    686609    991504
-  Entnahme Jahr 1                  25000     25000     25000     25000     25000
   Konsum Jahr 1                    25000     25000     25000     25000     25000
-  Konsum Jahr 10                       –         –         –         –         –
-  Konsum Jahr 20                       –         –         –         –         –
-  Konsum Jahr 30                       –         –         –         –         –
+  Konsum Jahr 8                    23096     23559     24509     29657     40263
   Konsum Durchschnitt              23921     24276     24694     26875     31834
   Konsum Minimum                   23096     23559     24509     25000     25000
   Sicherheitsäquiv. (g=2)          23902     24265     24689     26829     30909
@@ -591,7 +588,6 @@ print(simlev.sharpe_deflated(ps))
 
 ```text
 ...
-Zielgröße: sharpe
 
  id   n   cagr max_drawdown sharpe ulcer_index trades plateau
   5 250 6.95 %      32.33 %  0.528       0.188 11.311   0.519
@@ -606,12 +602,15 @@ Bestes Plateau: #5 (n = 250), sharpe = 0.528, Nachbarschaft = 0.519
 Deflated Sharpe Ratio
   Punkt #5, 522 Beobachtungen (week)
   Sharpe Ratio (p. a.):                 0.510
-  Versuche: 5 nominal, 1.5 effektiv (mittlere Korrelation 0.87), verwendet 1.5
-  Erwartetes Maximum ohne Können (p. a.):  0.005
+  Versuche: 5 nominal, 1.5 effektiv (mittlere Korrelation 0.87), verwendet 5.0
+  Erwartetes Maximum ohne Können (p. a.):  0.018
   PSR (SR > 0):                         94.8 %
-  DSR (SR > erwartetes Maximum):        94.6 %
+  DSR (SR > erwartetes Maximum):        94.2 %
   Lesart: DSR über 95 % = Ergebnis hält der Mehrfachtest-Korrektur stand.
 ```
+
+Hier liegt die DSR mit 94,2 % unter 95 %: Gemessen an fünf Versuchen ist der Vorsprung des besten Fensters
+nicht belastbar.
 
 Weitere Forschungsfunktionen: Abhängigkeiten und Tail-Risiko
 (`dependence_analysis()`, `copula_fit()`, `tail_covar()`), taktische
@@ -649,9 +648,9 @@ Anlagestrategie (2 Assets)
 ================================
 
 WORLD:
-  Klasse: etf | Anteil: 60% | Steuer: investment_fund
+  Klasse: etf | Anteil: 60.0% | Steuer: investment_fund
 BONDS:
-  Klasse: etf | Anteil: 40% | Steuer: investment_fund
+  Klasse: etf | Anteil: 40.0% | Steuer: investment_fund
 ```
 
 **Backcast.** Ein gehebeltes Produkt, das es erst seit 2020 gibt, wird aus
@@ -670,7 +669,7 @@ print(bc["source"].value_counts())
 ```
 
 ```text
-0.1999999975004011
+0.19999999750035674
 source
 backcast    1826
 product     1824
@@ -722,8 +721,8 @@ print(simlev.scenario_crisis(data, {"WORLD": 0.6, "BONDS": 0.4}, crises=crises)[
 
 ```text
       q     lower     upper
-0  0.05  0.032886  0.049329
-1  0.10  0.095917  0.095917
+0  0.05  0.032967  0.049451
+1  0.10  0.095890  0.095890
     crisis  portfolio  max_drawdown
 0  example -13.624182    -13.624182
 ```

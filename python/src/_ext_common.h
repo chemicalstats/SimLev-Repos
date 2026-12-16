@@ -5,7 +5,7 @@
  * Buffer-Protokoll entgegen (numpy-Arrays float64 bzw. int32, zusammenhaengend;
  * keine numpy-Header) und ruft die gemeinsame Kernfunktion (core/<datei>_impl.h,
  * Kopie in src/core/) mit den Sichten ext::Vec/ext::IVec/ext::Mat auf. Am Ende dieser Datei
- * steht Python als Host der Kerne (Schnittstelle in simlev_core.h; Gegenstueck zu
+ * steht Python als Host der Kerne (Schnittstelle in slk_iho_core.h; Gegenstueck zu
  * "R als Host der gemeinsamen Kerne" in r/src/simlev_capi.h):
  *
  *   SIMLEV_FAIL             -> ext::fail: KernelError, in ext::run() zu ValueError mit
@@ -20,10 +20,10 @@
  *
  * Die frueheren Kerne mit Zufallszahlen (Bootstrap, truncnorm mit der
  * C-Nachbildung von R's RNG in _rng_r.c) sind seit 1.0.0 entfallen; Zufall zieht nur
- * noch die C-Bibliothek slc (_ext_slc*.cpp).
+ * noch die C-Bibliothek slc (_ext_*.cpp).
  *
  * Ohne Abbruchpruefung geben die Huellen die GIL waehrend der Rechnung frei. Die
- * Tagesengine (_ext_engine.cpp, core/engine_core_impl.h) hat eigenen Zustand und braucht nur diese Makros.
+ * Tagesengine (_ext_sim.cpp, core/slk_sim_engine.h) hat eigenen Zustand und braucht nur diese Makros.
  *
  * Die Huellen pruefen Typ, Laenge und Beschreibbarkeit der Puffer (Schutz vor
  * Fehlaufrufen); fachliche Pruefungen und Umwandlungen wie in R macht die
@@ -44,8 +44,8 @@
 #include <cstring>
 #include <vector>
 
-#include "core/simlev_core.h"
-#include "core/slc_internal.h"   /* SlcCNum: Zahlen in Meldungen mit Dezimalpunkt (seit 1.6.7) */
+#include "core/slk_iho_core.h"
+#include "core/slc_gkx_internal.h"   /* SlcCNum: Zahlen in Meldungen mit Dezimalpunkt (seit 1.7.0) */
 
 namespace ext {
 
@@ -259,7 +259,7 @@ inline PyObject* new_doubles(Py_ssize_t n, double** ptr) {
 
 }  // namespace ext
 
-/* Python als Host der gemeinsamen Kerne (Schnittstelle in simlev_core.h; Gegenstueck
+/* Python als Host der gemeinsamen Kerne (Schnittstelle in slk_iho_core.h; Gegenstueck
  * zum Abschnitt "R als Host der gemeinsamen Kerne" in r/src/simlev_capi.h) */
 namespace simlev_host {
 typedef ext::Vec NumVec;
@@ -279,35 +279,33 @@ typedef ext::Mat NumMat;
 #define SIMLEV_LIST(...) std::make_tuple(__VA_ARGS__)
 
 /* Methodentabellen der Huellen (je Datei eine, zusammengefuehrt in _ext.cpp) */
-extern PyMethodDef simlev_ext_research_methods[];
-extern PyMethodDef simlev_ext_withdrawal_methods[];
-extern PyMethodDef simlev_ext_engine_methods[];
-extern PyMethodDef simlev_ext_indicator_methods[];   /* _ext_indicator.cpp (seit 1.6.6) */
-/* _ext_slc.cpp (C): Huellen der C-Bibliothek slc */
-extern "C" PyMethodDef simlev_ext_slc_methods[];
-/* _ext_slc_linalg.cpp (C): lineare Algebra, Matrixprodukt, kleinste Quadrate, Stineman, Spline, Kerndichte */
-extern "C" PyMethodDef simlev_ext_slc_linalg_methods[];
-
-/* _ext_slc_opt.cpp (C): Huellen der Optimierer der C-Bibliothek slc */
-extern "C" PyMethodDef simlev_ext_slc_opt_methods[];
-/* _ext_slc_models.cpp (C): Huellen der Modelle der C-Bibliothek slc */
-extern "C" PyMethodDef simlev_ext_slc_models_methods[];
-extern "C" PyMethodDef simlev_ext_slc_rbase_methods[];   /* _ext_slc_rbase.cpp */
-extern "C" PyMethodDef simlev_ext_slc_prep_methods[];    /* _ext_slc_prep.cpp (seit 1.6.0) */
-extern "C" PyMethodDef simlev_ext_slc_kal_methods[];     /* _ext_slc_kal.cpp (seit 1.6.7) */
-extern "C" PyMethodDef simlev_ext_slc_sig_methods[];     /* _ext_slc_sig.cpp (seit 1.6.7) */
-extern "C" PyMethodDef simlev_ext_slc_idx_methods[];     /* _ext_slc_idx.cpp (seit 1.6.7) */
-extern "C" PyMethodDef simlev_ext_slc_pf_methods[];      /* _ext_slc_pf.cpp (seit 1.6.7) */
-extern "C" PyMethodDef simlev_ext_slc_bst_methods[];     /* _ext_slc_bst.cpp (seit 1.6.7) */
-extern "C" PyMethodDef simlev_ext_slc_ps_methods[];      /* _ext_slc_ps.cpp (seit 1.6.7) */
-extern "C" PyMethodDef simlev_ext_slc_da_methods[];      /* _ext_slc_da.cpp (seit 1.6.7) */
-extern "C" PyMethodDef simlev_ext_slc_tac_methods[];     /* _ext_slc_tac.cpp (seit 1.6.7) */
-extern "C" PyMethodDef simlev_ext_slc_chk_methods[];     /* _ext_slc_chk.cpp (seit 1.6.7) */
-extern "C" PyMethodDef simlev_ext_slc_wd_methods[];      /* _ext_slc_wd.cpp (seit 1.6.7) */
-extern "C" PyMethodDef simlev_ext_slc_ana_methods[];     /* _ext_slc_ana.cpp (seit 1.6.7) */
-extern "C" PyMethodDef simlev_ext_slc_dep_methods[];     /* _ext_slc_dep.cpp (seit 1.6.7) */
-extern "C" PyMethodDef simlev_ext_slc_ret_methods[];     /* _ext_slc_ret.cpp (seit 1.6.7) */
-extern "C" PyMethodDef simlev_ext_slc_rbase2_methods[];  /* _ext_slc_rbase2.cpp (seit 1.6.0) */
-extern "C" PyMethodDef simlev_ext_slc_cop_methods[];     /* _ext_slc_cop.cpp (seit 1.6.6) */
+extern "C" PyMethodDef simlev_ext_gel_methods[];   /* _ext_gel.cpp */
+extern "C" PyMethodDef simlev_ext_gpa_methods[];   /* _ext_gpa.cpp */
+extern "C" PyMethodDef simlev_ext_gnu_methods[];   /* _ext_gnu.cpp */
+extern "C" PyMethodDef simlev_ext_gfe_methods[];   /* _ext_gfe.cpp */
+extern "C" PyMethodDef simlev_ext_gsp_methods[];   /* _ext_gsp.cpp */
+extern "C" PyMethodDef simlev_ext_gla_methods[];   /* _ext_gla.cpp */
+extern "C" PyMethodDef simlev_ext_gop_methods[];   /* _ext_gop.cpp */
+extern "C" PyMethodDef simlev_ext_gka_methods[];   /* _ext_gka.cpp */
+extern "C" PyMethodDef simlev_ext_gre_methods[];   /* _ext_gre.cpp */
+extern "C" PyMethodDef simlev_ext_gzu_methods[];   /* _ext_gzu.cpp */
+extern "C" PyMethodDef simlev_ext_gfm_methods[];   /* _ext_gfm.cpp */
+extern "C" PyMethodDef simlev_ext_kon_methods[];   /* _ext_kon.cpp */
+extern "C" PyMethodDef simlev_ext_idx_methods[];   /* _ext_idx.cpp */
+extern "C" PyMethodDef simlev_ext_ind_methods[];   /* _ext_ind.cpp */
+extern "C" PyMethodDef simlev_ext_sim_methods[];   /* _ext_sim.cpp */
+extern "C" PyMethodDef simlev_ext_aus_methods[];   /* _ext_aus.cpp */
+extern "C" PyMethodDef simlev_ext_gmo_methods[];   /* _ext_gmo.cpp */
+extern "C" PyMethodDef simlev_ext_boo_methods[];   /* _ext_boo.cpp */
+extern "C" PyMethodDef simlev_ext_abh_methods[];   /* _ext_abh.cpp */
+extern "C" PyMethodDef simlev_ext_reg_methods[];   /* _ext_reg.cpp */
+extern "C" PyMethodDef simlev_ext_por_methods[];   /* _ext_por.cpp */
+extern "C" PyMethodDef simlev_ext_tak_methods[];   /* _ext_tak.cpp */
+extern "C" PyMethodDef simlev_ext_ent_methods[];   /* _ext_ent.cpp */
+extern "C" PyMethodDef simlev_ext_pla_methods[];   /* _ext_pla.cpp */
+extern "C" PyMethodDef simlev_ext_sze_methods[];   /* _ext_sze.cpp */
+extern "C" PyMethodDef simlev_ext_ueb_methods[];   /* _ext_ueb.cpp */
+extern "C" PyMethodDef simlev_ext_iba_methods[];   /* _ext_iba.cpp */
+extern "C" PyMethodDef simlev_ext_prn_methods[];   /* _ext_prn.cpp */
 
 #endif

@@ -3,7 +3,7 @@
 # series_trading_days; seit 1.6.6 indicator_distance … indicator_stop, signal_threshold, signal_cross, momentum_score; seit 1.6.6
 # indicator_sar, _ichimoku, _aroon, _adx, _efficiency, _drawdown, _sharpe) mit Eingabeformen (Vektor,
 # Tabelle mit date und columns), Handelstagen (Attribut filled, Kalender, Wiederholung, Maske trading), Abschnitten nach
-# nicht endlichen Werten, Grenzfällen der Sonderfallliste (p166/I0/sonderfaelle.md) und den Meldungen (Gruppe fehler).
+# nicht endlichen Werten, Grenzfällen (Hilfe der Indikatoren) und den Meldungen (Gruppe fehler).
 #   Modul ind: je Fall ein Aufruf (Tabellen je Funktion; Kennungen in erzeugen/auswahl.txt), Fehler und Hinweise als
 #   Meldungen; Ergebnis bei Tabellen list(Tabelle, Attribut filled als Tabelle, Hinweise).
 # Herkunft der Erwartung: R. Aufruf (Repo-Wurzel): LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek mit SimLev> Rscript
@@ -39,6 +39,9 @@ xg <- as.numeric(1:15)
 xt <- c(1, 5, 3, 5, 2, 1, 1, 1, 1, 1, 4, 4, 2, 6, 6)
 I <- list(x = x, xr = xr, xz = xz, xk = xk, d = dkal, fl = fl, dw = dwd, d0 = dleer, mk = mk, dsa = dsa, x2 = x2, xg = xg,
           xt = xt)
+# Eingaben ergänzen; ein schon vorhandener Name wird ersetzt, die Fälle danach rechnen mit dem neuen Wert (wie die
+# R-Variable). Bis 1.8.0 hängte c(I, list(…)) einen zweiten Eintrag an, und die Fälle erhielten still den ersten.
+eingabe_dazu <- function(...) { neu <- list(...); I[names(neu)] <<- neu; invisible(NULL) }
 
 # ── Code je Sprache ─────────────────────────────────────────────────────────
 # C3(r, py, jl): Code je Sprache (Eingabe oder Argumentwert)
@@ -56,7 +59,8 @@ argtxt <- function(a, L) {
 }
 # Aufruf fn(ein, args); ein ist ein Eingabename; tabelle = TRUE: Ergebnis list(r, filled, Hinweise); filled = TRUE: d
 # erhält vorher das Attribut filled (Spalte spx aus fl)
-kase <- function(id, fn, ein, args = list(), tabelle = FALSE, filled = FALSE, pos = NULL) {
+# exp = TRUE (seit 1.7.1): Hinweise "experimentell" vorher wie in einer neuen Sitzung (jeder Fall zeigt den Hinweis)
+kase <- function(id, fn, ein, args = list(), tabelle = FALSE, filled = FALSE, pos = NULL, exp = FALSE) {
   e3 <- if (inherits(ein, "c3")) ein else C3(ein)
   pr <- if (filled) "attr(d, 'filled') <- matrix(fl, ncol = 1, dimnames = list(NULL, 'spx'))\n" else ""
   pp <- paste0("import io, contextlib\nimport numpy as np\nimport pandas as pd\n",
@@ -71,6 +75,11 @@ kase <- function(id, fn, ein, args = list(), tabelle = FALSE, filled = FALSE, po
                 if (tabelle) "[r, r.attrs['filled'], buf.getvalue().splitlines()]" else "[r, buf.getvalue().splitlines()]")
   rj <- sprintf("m = mktemp() do path, io\n    global r = redirect_stderr(io) do\n        %s\n    end\n    flush(io)\n    s = read(path, String)\n    isempty(s) ? String[] : String.(split(chomp(s), \"\\n\"))\nend\nresult = %s",
                 cj, if (tabelle) "Any[r, SL.attrs(r)[\"filled\"], m]" else "Any[r, m]")
+  if (exp) {
+    pr <- paste0("SimLev:::.sl_experimentell_neu()\n", pr)
+    pp <- paste0(pp, "simlev._pz_ipr._experimentell_neu()\n")
+    pj <- paste0("SL._experimentell_neu()\n", pj)
+  }
   ref_case(id, r = paste0(pr, rr), py = paste0(pp, rp), jl = paste0(pj, rj), inputs = I[intersect(names(I), c(if (filled) "fl", all.vars(parse(text = cr))))])
 }
 
@@ -243,7 +252,7 @@ kase("f_offset", "indicator_ma", "x", list(method = "alma", offset = 2))
 xq <- c(0, 0, 1, 0.5, 0, NA, 0.25, 2, 2, 1, -0, 3)          # Kurs 0, Hoch 0, NA, -0 (Drawdown)
 xs <- c(10, 10, 11, 12, 11, 10, 10, 9, 9, 11, 12, 12, 13)    # gleiche erste Kurse (SAR), Gleichstände
 xw <- 100 * 1.0001^(0:30)                                    # Sharpe ohne Schwankung (Rundungsrauschen)
-I <- c(I, list(xq = xq, xs = xs, xw = xw))
+eingabe_dazu(xq = xq, xs = xs, xw = xw)
 kase("sar_def", "indicator_sar", "x")
 kase("sar_par", "indicator_sar", "x", list(af_start = 0.03125, af_step = 0.0078125, af_max = 0.25))
 kase("sar_step0", "indicator_sar", "xr", list(af_step = 0))
@@ -416,7 +425,7 @@ kase("f_ms_weights", "momentum_score", "d", list(weights = C3("c(1, 2)", "[1, 2]
 kase("f_ms_tage", "momentum_score", "d", list(lookbacks = 40000, unit = "days"), pos = "spx")
 # ── seit 1.6.6: Handelstage bei unit = "days", Supertrend bei Gleichheit ───────────────────────────────────────────────────
 xe <- c(10, 12, 11, 10, 10, 10, 11, 13, 12, 12)            # Supertrend: Gleichheit mit ATR > 0, dann konstant (ATR 0)
-I <- c(I, list(xe = xe))
+eingabe_dazu(xe = xe)
 kase("stop_gleich", "indicator_stop", "xe", list(n = 1, k = 1, type = "supertrend"))
 kase("roc_tage_vektor", "indicator_roc", "x", list(n = 3, unit = "days"))
 kase("roc_tage_wie_zeilen", "indicator_roc", "d", list(n = 10, skip = 3, unit = "rows", columns = C3("c('spx', 'dax')", "['spx', 'dax']", "[\"spx\", \"dax\"]")), tabelle = TRUE, filled = TRUE)
@@ -431,7 +440,7 @@ xo <- c(1e308, 1e308, -1e308); xo2 <- c(1e308, 1e308, 1:30)                   # 
 xw <- c(1, 2, 1.5, rep(1.5, 1100), 1.6)                                        # lange Ruhe
 xq <- round(100 + 10 * sin(seq_len(2200) / 7) + seq_len(2200) %% 13, 2)       # beide Ordnungsverfahren
 set.seed(11); for (i in 1:99) { m <- sample(5:40, 1); xn0 <- c(sample(c(-1, 1), m, TRUE) * 10^runif(m, -8, 8), rep(0, 12)) }
-I <- c(I, list(xc = xc, xl = xl, xo = xo, xo2 = xo2, xw = xw, xq = xq, xn0 = xn0))
+eingabe_dazu(xc = xc, xl = xl, xo = xo, xo2 = xo2, xw = xw, xq = xq, xn0 = xn0)
 kase("bi_chaikin_pct", "indicator_volatility", "xc", list(n = 10, method = "chaikin", output = "percentile"))
 kase("bi_chaikin_pct_regime", "indicator_volatility", "xc", list(n = 10, method = "chaikin", output = "percentile", regime_n = 20))
 kase("bi_t_gerade", "indicator_regression", "xl", list(n = 10, output = "t"))
@@ -455,12 +464,12 @@ leer2 <- C3("structure(d0, filled = matrix(logical(0), ncol = 2, dimnames = list
             "(t -> (SL.attrs(t)[\"filled\"] = SL.RFrame(\"spx\" => Bool[], \"dax\" => Bool[]); t))(deepcopy(d0))")
 kase("bi_leer_filled", "indicator_ma", leer1, list(n = 3, columns = C3("'spx'", "'spx'", "\"spx\""), trading_days = "filled"), tabelle = TRUE)
 kase("bi_leer_filled_turb", "indicator_turbulence", leer2, list(n = 3, columns = C3("c('spx', 'dax')", "['spx', 'dax']", "[\"spx\", \"dax\"]"), trading_days = "filled"), tabelle = TRUE)
-# ── seit 1.6.7: Grenzfälle der Signale (Erwartung mit dem Stand vor dem Umzug der Signalrechnung in den gemeinsamen
+# ── seit 1.7.0: Grenzfälle der Signale (Erwartung mit dem Stand vor dem Umzug der Signalrechnung in den gemeinsamen
 # Kern erzeugt): Division durch null, Fenster ab der Länge, Handelstage mit lag, Schwellen genau getroffen, negative und
 # vorzeichenbehaftete Vergleichsreihe, konstante Kurse, NA mitten in der Reihe, Verknüpfung mit NA ───────────────────
 xm0 <- c(0, 1, 0, 0, 3, 0, 5, 6, 0, 2)
 xv <- c(100, 101, NA, 103, 102, NA, NA, 104, 105, 103, 104, 106, 105, 107)
-I <- c(I, list(xm0 = xm0, xv = xv))
+eingabe_dazu(xm0 = xm0, xv = xv)
 DS <- C3("d$spx", "d['spx']", "d[\"spx\"]")
 kase("sig_mom_null", "signal_momentum", "xm0", list(n = 2))
 kase("sig_mom_null_band", "signal_momentum", "xm0", list(n = 1, threshold = 5, band = 2))
@@ -502,4 +511,27 @@ kase("sig_comb_zahlen", "signal_combine", C3("list(buy = c(1, 0, NA, 1), sell = 
 kase("sig_comb_namen", "signal_combine", C3("list(buy = c(a = TRUE, b = FALSE, c = NA), sell = c(a = FALSE, b = TRUE, c = FALSE)), list(buy = c(TRUE, TRUE, TRUE), sell = c(FALSE, FALSE, TRUE))",
      "{'buy': pd.Series([True, False, None], index=['a', 'b', 'c'], dtype=object), 'sell': pd.Series([False, True, False], index=['a', 'b', 'c'])}, {'buy': np.array([True, True, True]), 'sell': np.array([False, False, True])}",
      "SL.RList(\"buy\" => SL.named(\"a\" => true, \"b\" => false, \"c\" => missing), \"sell\" => SL.named(\"a\" => false, \"b\" => true, \"c\" => false)), SL.RList(\"buy\" => [true, true, true], \"sell\" => [false, false, true])"))
+# ── seit 1.7.1: Beschleunigung (indicator_roc mit accel, smooth, ma; experimentell) ─────────────────────────────────
+dm <- data.frame(date = as.Date("2023-01-02") + 0:499, spx = round(100 * exp(cumsum(0.01 * sin((1:500) / 3) + 3e-4)), 4))
+eingabe_dazu(dm = dm)
+kase("roc_accel", "indicator_roc", "x", list(n = 5, type = "log", accel = 3), exp = TRUE)
+kase("roc_accel_glatt", "indicator_roc", "x", list(n = 4, accel = 4, smooth = 5), exp = TRUE)
+kase("roc_accel_ema", "indicator_roc", "x", list(n = 3, accel = 2, smooth = 3, ma = "ema"), exp = TRUE)
+kase("roc_accel_wilder", "indicator_roc", "x", list(n = 3, skip = 1, accel = 6, smooth = 4, ma = "wilder"), exp = TRUE)
+kase("roc_accel_diff_r", "indicator_roc", "xr", list(n = 2, type = "diff", accel = 2), exp = TRUE)
+kase("roc_accel_sign", "indicator_roc", "x", list(n = 3, type = "sign", accel = 1), exp = TRUE)
+kase("roc_accel_skip", "indicator_roc", "x", list(n = 6, skip = 2, accel = 4), exp = TRUE)
+kase("roc_accel_flach", "indicator_roc", "xk", list(n = 2, accel = 2, smooth = 2), exp = TRUE)
+kase("roc_accel_flach_diff", "indicator_roc", "xk", list(n = 2, type = "diff", accel = 2), exp = TRUE)
+kase("roc_accel_kurz", "indicator_roc", "xk", list(n = 8, accel = 8), exp = TRUE)
+kase("roc_accel_trading", "indicator_roc", C3("d$spx", "d['spx']", "d[\"spx\"]"), list(n = 2, accel = 2, trading = C3("mk")), exp = TRUE)
+kase("roc_accel_tage", "indicator_roc", "d", list(n = 3, accel = 2, unit = "days", columns = C3("c('spx', 'dax')", "['spx', 'dax']", "[\"spx\", \"dax\"]")), tabelle = TRUE, filled = TRUE, exp = TRUE)
+kase("roc_accel_monate", "indicator_roc", "dm", list(n = 6, accel = 6, unit = "months", columns = "spx"), tabelle = TRUE, exp = TRUE)
+kase("roc_accel_monate_skip", "indicator_roc", "dm", list(n = 12, skip = 6, accel = 6, unit = "months", columns = "spx"), tabelle = TRUE, exp = TRUE)
+kase("roc_accel_monate_glatt", "indicator_roc", "dm", list(n = 2, skip = 1, accel = 1, smooth = 5, ma = "ema", type = "log", unit = "months", columns = "spx"), tabelle = TRUE, exp = TRUE)
+kase("roc_accel_monate_kurz", "indicator_roc", "d", list(n = 1, accel = 1, unit = "months", columns = "spx"), tabelle = TRUE, exp = TRUE)
+kase("f_roc_smooth", "indicator_roc", "x", list(n = 2, smooth = 3))
+kase("f_roc_ma", "indicator_roc", "x", list(n = 2, accel = 2, ma = "ema"))
+kase("f_roc_accel", "indicator_roc", "x", list(n = 2, accel = 0))
+kase("f_roc_smooth_wert", "indicator_roc", "x", list(n = 2, accel = 1, smooth = 2.5))
 ref_done(); ref_schreiben()

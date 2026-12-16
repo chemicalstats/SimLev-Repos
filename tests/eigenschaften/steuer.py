@@ -58,7 +58,7 @@ def _jahre(k):
     "T-01", gesetz="Die Einkommensteuer ist 0 bis unter den Beginn der zweiten Tarifzone (Grundfreibetrag), in "
                    "jedem mitgelieferten Tarif 2000–2026.",
     quelle="Hilfe tax_tariff (Zonen, erste Zone ab 0); § 32a Abs. 1 EStG",
-    felder={"est": gleich()}, bausteine=["tariff_core_impl.h", "research_vec:tariff"])
+    felder={"est": gleich()}, bausteine=["slk_sim_tariff.h", "research_vec:tariff"])
 def _(k):
     rng = k.rng(k.startwerte(1, 1)[0])
     for j in _jahre(k):
@@ -76,7 +76,7 @@ def _(k):
     "T-02", gesetz="Die Einkommensteuer hängt nur vom auf volle Euro abgerundeten zvE ab und ist ein ganzer "
                    "Eurobetrag: T(x) = T(⌊x⌋) (Tarife ohne Fremdwährung).",
     quelle="Hilfe tax_tariff (Rechenregeln: x und Ergebnis auf volle Euro abrunden); § 32a Abs. 1 EStG",
-    felder={"est": gleich()}, bausteine=["tariff_core_impl.h"])
+    felder={"est": gleich()}, bausteine=["slk_sim_tariff.h"])
 def _(k):
     rng = k.rng(k.startwerte(1, 1)[0])
     for j in _jahre(k):
@@ -94,7 +94,7 @@ def _(k):
     "T-03", gesetz="Die Einkommensteuer steigt mit dem zvE: innerhalb jeder Zone nie fallend, an Zonengrenzen "
                    "höchstens 1 EUR Sprung nach unten (mitgelieferte Tarife).",
     quelle="Hilfe tax_tariff (Plausibilität: Grenzsteuersatz jeder Zone zwischen 0 und 1; Sprungwarnung über 1 EUR)",
-    felder={"anstieg": gleich()}, bausteine=["tariff_core_impl.h"])
+    felder={"anstieg": gleich()}, bausteine=["slk_sim_tariff.h"])
 def _(k):
     for j in _jahre(k):
         t = _tarif(j)
@@ -112,7 +112,7 @@ def _(k):
     "T-04", gesetz="Die Einkommensteuer übersteigt weder das zvE noch Spitzensteuersatz mal zvE: 0 ≤ T(x) ≤ "
                    "s_max · x.",
     quelle="Hilfe tax_tariff (Plausibilität T(x) ≤ x; Grenzsteuersatz höchstens der der letzten Zone)",
-    felder={"grenze": gleich()}, bausteine=["tariff_core_impl.h"])
+    felder={"grenze": gleich()}, bausteine=["slk_sim_tariff.h"])
 def _(k):
     rng = k.rng(k.startwerte(1, 1)[0])
     for j in _jahre(k):
@@ -128,7 +128,7 @@ def _(k):
     "T-05", gesetz="Soli: 0 bis zur Freigrenze, sonst min(Satz·E, Milderungssatz·(E − Freigrenze)) auf Cent "
                    "abgerundet; nie über Satz·E.",
     quelle="Hilfe tax_tariff (Rechenregeln Soli S(E)); §§ 3, 4 SolZG",
-    felder={"soli": toleranz(1e-9, bezug="eins")}, bausteine=["tariff_core_impl.h"])
+    felder={"soli": toleranz(1e-9, bezug="eins")}, bausteine=["slk_sim_tariff.h"])
 def _(k):
     rng = k.rng(k.startwerte(1, 1)[0])
     for j in _jahre(k):
@@ -208,8 +208,8 @@ def _zwei_fonds():
                    "Endwert mit Steuer = gezahlte Steuer (Abgeltungsteuer und § 23).",
     quelle="Strategie 5.2 (Bilanz); Hilfe simulation(liquidate, tax_report$total_taxes_paid)",
     felder={"bilanz": toleranz(c=16, bezug="eins")},
-    bausteine=["engine_core_impl.h:Engine::day_liquidate", "engine_core_impl.h:Engine::pay_tax",
-               "engine_core_impl.h:Engine::settle_p23"])
+    bausteine=["slk_sim_engine.h:Engine::day_liquidate", "slk_sim_engine.h:Engine::pay_tax",
+               "slk_sim_engine.h:Engine::settle_p23"])
 def _(k):
     for s in k.startwerte(5, 20):
         rng = k.rng(s)
@@ -235,7 +235,7 @@ def _lauf_liq(df, pe=0.0, rate=26.375, spb=0.0, church=0.0):
     "T-09", gesetz="Die Abgeltungsteuer eines Verkaufsgewinns ist linear im Satz: Satz 2r gibt die doppelte Steuer "
                    "von Satz r (ohne Pauschbetrag).",
     quelle="Hilfe simulation(open_lots: steuerpflichtiger Gewinn, danach Abgeltungsteuer); Hilfe tax_profile(rate)",
-    felder={"steuer": toleranz(c=8, bezug="eins")}, bausteine=["engine_core_impl.h:Engine::pay_tax"])
+    felder={"steuer": toleranz(c=8, bezug="eins")}, bausteine=["slk_sim_engine.h:Engine::pay_tax"])
 def _(k):
     for s in k.startwerte(5, 20):
         df = _eine(k.rng(s), k.anzahl(300, 700), drift=2e-3, vol=0.005)
@@ -250,7 +250,7 @@ def _(k):
     "T-10", gesetz="Teilfreistellung f mindert die Steuer eines Fondsgewinns auf (1 − f/100) der Steuer ohne "
                    "Teilfreistellung (ohne Pauschbetrag und Vorabpauschale).",
     quelle="Hilfe simulation(open_lots: steuerpflichtig (G − VP) · (1 − asset_bonus/100)); § 20 InvStG",
-    felder={"steuer": toleranz(c=8, bezug="eins")}, bausteine=["engine_core_impl.h:Engine::pay_tax"])
+    felder={"steuer": toleranz(c=8, bezug="eins")}, bausteine=["slk_sim_engine.h:Engine::pay_tax"])
 def _(k):
     for s in k.startwerte(5, 20):
         df = _eine(k.rng(s), k.anzahl(300, 700), drift=2e-3, vol=0.005)
@@ -268,7 +268,7 @@ def _(k):
     quelle="Hilfe simulation(tax_report: sparer_pauschbetrag_used, sparer_pauschbetrag_tax_saved); Hilfe "
            "tax_profile(sparer_pauschbetrag)",
     felder={"pauschbetrag": toleranz(c=16, bezug="eins")},
-    bausteine=["engine_core_impl.h:Engine::pay_tax", "engine_core_impl.h:Engine::year_change"])
+    bausteine=["slk_sim_engine.h:Engine::pay_tax", "slk_sim_engine.h:Engine::year_change"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -288,8 +288,8 @@ def _(k):
     "T-12", gesetz="Basiszins 0 oder negativ wirkt wie kein Basiszins (keine Vorabpauschale).",
     quelle="Hilfe tax_profile(base_rate: negativ erlaubt und wie 0 behandelt); Hilfe simulation(Vorabpauschale "
            "VP = Bestand · max(0, min(P_A · 0,7 · Basiszins, P_E − P_A)))",
-    felder={"ergebnis": gleich()}, bausteine=["engine_core_impl.h:Engine::day_assess_vp",
-                                              "engine_core_impl.h:Engine::settle_vp"])
+    felder={"ergebnis": gleich()}, bausteine=["slk_sim_engine.h:Engine::day_assess_vp",
+                                              "slk_sim_engine.h:Engine::settle_vp"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -307,7 +307,7 @@ def _(k):
     "T-13", gesetz="Ohne Wertzuwachs im Kalenderjahr keine Vorabpauschale: bei in jedem Jahr fallendem Kurs zahlt "
                    "Buy-and-Hold keine Steuer.",
     quelle="Hilfe simulation(Vorabpauschale: max(0, min(…, P_E − P_A)))",
-    felder={"steuer": gleich()}, bausteine=["engine_core_impl.h:Engine::day_assess_vp"])
+    felder={"steuer": gleich()}, bausteine=["slk_sim_engine.h:Engine::day_assess_vp"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -327,7 +327,7 @@ def _(k):
                    "Freigrenze ist der Jahressaldo steuerfrei.",
     quelle="Hilfe simulation(open_lots: private_sale nur innerhalb eines Jahres); Hilfe "
            "tax_profile(private_sale_threshold: Freigrenze § 23 Abs. 3 Satz 5 EStG)",
-    felder={"steuer": gleich()}, bausteine=["engine_core_impl.h:Engine::settle_p23"])
+    felder={"steuer": gleich()}, bausteine=["slk_sim_engine.h:Engine::settle_p23"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -347,7 +347,7 @@ def _(k):
                    "kleiner ist, und die Abrechnung trägt die kleinere Belastung (settlement + abgeltung_burden).",
     quelle="Hilfe simulation(Einkommensteuertarif, § 32d Abs. 6 EStG; tariff_years)",
     felder={"pruefung": gleich(), "belastung": toleranz(1e-9, bezug="eins")},
-    bausteine=["engine_core_impl.h:Engine::settle_gp", "engine_core_impl.h:Engine::tariff_book"])
+    bausteine=["slk_sim_engine.h:Engine::settle_gp", "slk_sim_engine.h:Engine::tariff_book"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -393,7 +393,7 @@ def _vp_reihenfolge(k, ohne_verlust):
                    "verrechnet (Buy-and-Hold, Zwangsverkäufe ohne Verlust und ohne Pauschbetrag).",
     quelle="Hilfe simulation(Steuer und Pauschbetrag anteilig, unabhängig von ihrer Reihenfolge in strategy)",
     felder={"werte": toleranz(c=8, bezug="feld")},
-    bausteine=["engine_core_impl.h:Engine::settle_vp", "engine_core_impl.h:Engine::vp_taxes"])
+    bausteine=["slk_sim_engine.h:Engine::settle_vp", "slk_sim_engine.h:Engine::vp_taxes"])
 def _(k):
     _vp_reihenfolge(k, True)
 
@@ -404,8 +404,8 @@ def _(k):
     quelle="Strategie 5.2 (Vertauschung); Hilfe simulation(Verteilung unabhängig von der Reihenfolge in strategy)",
     gilt="heute",
     felder={"werte": toleranz(c=8, bezug="feld")},
-    bausteine=["engine_core_impl.h:Engine::pay_vp", "engine_core_impl.h:Engine::pay_group",
-               "engine_core_impl.h:Engine::bt_add"])
+    bausteine=["slk_sim_engine.h:Engine::pay_vp", "slk_sim_engine.h:Engine::pay_group",
+               "slk_sim_engine.h:Engine::bt_add"])
 def _(k):
     _vp_reihenfolge(k, False)
 
@@ -415,8 +415,8 @@ def _(k):
                    "Steuern, genutzten Pauschbetrag und Verlustvorträge genau mit 2^k.",
     quelle="Strategie 5.2 (Skalierung, feste Beträge mitskaliert); Hilfe Bausteine (keine Cent-Rundung der "
            "Abgeltungsteuer)",
-    felder={"skaliert": gleich()}, bausteine=["engine_core_impl.h:Engine::pay_tax",
-                                              "engine_core_impl.h:Engine::settle_p23"])
+    felder={"skaliert": gleich()}, bausteine=["slk_sim_engine.h:Engine::pay_tax",
+                                              "slk_sim_engine.h:Engine::settle_p23"])
 def _(k):
     st = sl.create_strategy(A=sl.asset_config(share=0.5, spread=0.2, partial_exemption=30),
                             B=sl.asset_config(share=0.3, spread=0.1),
@@ -440,8 +440,8 @@ def _(k):
     "T-18", gesetz="Die gezahlten Steuern abzüglich Erstattungen sind nie negativ (Erstattung nur für zuvor im Jahr "
                    "versteuerte Gewinne), auch bei Verlusten.",
     quelle="Hilfe simulation(tax_report$total_taxes_paid; § 20-Erstattung bei Verlust nach versteuerten Gewinnen)",
-    felder={"steuer": gleich()}, bausteine=["engine_core_impl.h:Engine::year_change",
-                                            "engine_core_impl.h:Engine::refund_weights"])
+    felder={"steuer": gleich()}, bausteine=["slk_sim_engine.h:Engine::year_change",
+                                            "slk_sim_engine.h:Engine::refund_weights"])
 def _(k):
     for s in k.startwerte(5, 20):
         rng = k.rng(s)
@@ -457,7 +457,7 @@ def _(k):
                    "(ohne Kosten).",
     quelle="Hilfe tax_profile(harvest: Gewinne bis zum freien Sparer-Pauschbetrag realisieren und wieder anlegen)",
     felder={"pauschbetrag": gleich()},
-    bausteine=["engine_core_impl.h:Engine::harvest_group", "engine_core_impl.h:Engine::day_harvest"])
+    bausteine=["slk_sim_engine.h:Engine::harvest_group", "slk_sim_engine.h:Engine::day_harvest"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -474,7 +474,7 @@ def _(k):
     "T-20", gesetz="Übersteigen schon die Ordergebühren von Verkauf und Rückkauf die größtmögliche Ersparnis "
                    "(Steuersatz × Sparer-Pauschbetrag), wird nicht geerntet: Ergebnis gleich wie ohne harvest_rule.",
     quelle="Bündelplan B3, Abnahme (Ernteregel Steuersatz × Gewinn > Spread + Gebühren)",
-    felder={"ergebnis": gleich()}, bausteine=["engine_core_impl.h:Engine::harvest_group"])
+    felder={"ergebnis": gleich()}, bausteine=["slk_sim_engine.h:Engine::harvest_group"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -490,9 +490,9 @@ def _(k):
 @eigenschaft(
     "T-24", gesetz="Mit Ernte (harvest_rule) mehrerer Anlagen am selben Tag hängen Steuern, genutzter Pauschbetrag und "
                    "Endwert nicht von der Reihenfolge der Anlagen ab (Tages-Batch: Raum anteilig nach erntbarem Gewinn).",
-    quelle="Entscheidung 287 (Tax Harvesting gegen den übrigen Tages-Batch); Hilfe tax_profile(harvest)",
+    quelle="Festlegung (Tax Harvesting gegen den übrigen Tages-Batch); Hilfe tax_profile(harvest)",
     felder={"werte": toleranz(c=8, bezug="feld")},
-    bausteine=["engine_core_impl.h:Engine::harvest_group", "engine_core_impl.h:Engine::bt_eval"])
+    bausteine=["slk_sim_engine.h:Engine::harvest_group", "slk_sim_engine.h:Engine::bt_eval"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -514,7 +514,7 @@ def _(k):
     "T-21", gesetz="Kirchensteuer 0 wirkt wie der Standard; mit Kirchensteuer k ist der Satz der Abgeltungsteuer "
                    "25 %/(1 + 0,25 k) mal (1 + 5,5 % + k) und die Steuer eines Gewinns entsprechend.",
     quelle="Hilfe tax_profile(church_tax: § 32d Abs. 1 EStG, z. B. 27,99 % bei 9 %)",
-    felder={"steuer": toleranz(c=16, bezug="eins")}, bausteine=["engine_core_impl.h:Engine::pay_tax"])
+    felder={"steuer": toleranz(c=16, bezug="eins")}, bausteine=["slk_sim_engine.h:Engine::pay_tax"])
 def _(k):
     for s in k.startwerte(4, 12):
         df = _eine(k.rng(s), k.anzahl(300, 700), drift=2e-3, vol=0.005)
@@ -534,7 +534,7 @@ def _(k):
                    "Störung (abseits der Freigrenze).",
     quelle="Strategie 5.3 (Störungstest)",
     felder={"streuung": toleranz(c=1, bezug="element")},
-    bausteine=["engine_core_impl.h:Engine::pay_tax", "engine_core_impl.h:Engine::settle_vp"])
+    bausteine=["slk_sim_engine.h:Engine::pay_tax", "slk_sim_engine.h:Engine::settle_vp"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)

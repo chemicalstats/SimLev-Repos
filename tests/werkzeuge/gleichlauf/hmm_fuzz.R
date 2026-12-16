@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/hmm_fuzz.R – Fuzz von regime_hmm (seit 1.5.0: Baum-Welch-EM im Kern hmm_em,
-# core/research_core_impl.h)
+# core/slk_por_research.h)
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/hmm_fuzz.R <n> <seed>
 #
@@ -18,7 +18,7 @@ N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] els
 ref_bereich("hmm_fuzz", alle = TRUE); ref_init("hmm_fuzz")
 
 num <- function(v) sprintf("%.17g", v)
-PH <- "import simlev\nimport simlev._r.fmt\nfrom simlev import regimes as RG\n"
+PH <- "import simlev\nimport simlev._r.fmt\nfrom simlev import _reg_regimes as RG\n"
 JH <- "RG = SL.Regimes\n"
 cols_all <- c("a", "b", "c", "e")
 

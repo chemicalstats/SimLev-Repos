@@ -8,20 +8,20 @@
 # Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 # Änderungen:         Übertragung nach Python bzw. Julia (Julia nach der Python-Fassung) im von
 #                     SimLev genutzten Umfang: Datumsformat und -lesen rechnet der C-Kern
-#                     core/slc_rbase_date.cpp.
+#                     core/slc_gka_rbase_date.cpp.
 # ─────────────────────────────────────────────────────────────────────────────
 # Textausgabe wie R (Engine): sprintf() mit NA/NaN/Inf-Regeln, format() und
 # as.character() für Zahlen, deparse() für einfache Werte, round()/signif(). Seit 1.5.2
 # eine dünne Hülle: Runden (fround, fprec) und formatReal/encodeReal rechnet RFmt
 # (_fmt_core.jl, nach der Python-Fassung); r_sprintf ist seit 1.6.0 nur noch der skalare Zugang
-# zum C-Kern sl_r_sprintf (core/slc_rbase_fmt.cpp) wie RFmt.sprintf.
+# zum C-Kern sl_r_sprintf (core/slc_gfm_rbase_fmt.cpp) wie RFmt.sprintf.
 # ─────────────────────────────────────────────────────────────────────────────
 
 """Datumstext wie R as.character/format für Tage seit 1970-01-01: `"%d-%02d-%02d"` mit dem Jahr ohne Auffüllen
 (`"53-06-19"`, `"-1-01-01"`, `"12345-01-01"`). Seit 1.6.4; bis 1.6.3 `Dates.format` mit
 vierstelligem, abgeschnittenem Jahr."""
 function _r_date_text(z::Integer)
-    y, m, d = SimLev._rb_civil(z)   # seit 1.6.7 C-Kern sl_r_civil_from_days
+    y, m, d = SimLev._rb_civil(z)   # seit 1.7.0 C-Kern sl_r_civil_from_days
     return string(y) * "-" * lpad(m, 2, '0') * "-" * lpad(d, 2, '0')
 end
 
@@ -145,7 +145,7 @@ end
 
 # ── formatReal (R's format.c) ───────────────────────────────────────────────
 
-const _libm_log10 = RFmt._log10   # glibc log10 (dashboard.jl); seit 1.6.4 eine ccall-Zeile (r/_fmt_core.jl)
+const _libm_log10 = RFmt._log10   # glibc log10 (dsh_dashboard.jl); seit 1.6.4 eine ccall-Zeile (r/_fmt_core.jl)
 
 # Seit 1.5.2 rechnen formatReal und encodeReal die Funktionen von RFmt (_fmt_core.jl; bis 1.5.1 eine zweite Nachbildung
 # hier; Drop0 für as.character seit 1.6.4 im C-Kern sl_r_as_character_real); NA-Maske wie R (isna_strict).

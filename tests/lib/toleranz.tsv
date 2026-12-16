@@ -15,7 +15,7 @@ fall	pfad	funktion	toleranz
 engine/*	result$zusammenfassung	summary.SimLevResult	1e-12
 overfitting/sharpe_korrekturen	result$psr_def	sharpe_probabilistic	1e-12
 overfitting/psr_*	result	sharpe_probabilistic	1e-12
-# Sollwerte aus Basis-R (long double in R; der Kern rechnet seit 1.6.7 nach der Summenregel in double): Toleranz 1e-12
+# Sollwerte aus Basis-R (long double in R; der Kern rechnet seit 1.7.0 nach der Summenregel in double): Toleranz 1e-12
 # nach Kernvertrag Regel 7, freigegeben für die Fälle, deren Erwartung R mit Basis-R-Funktionen rechnet.
 r_stats/scale/scale_default	result	scale	1e-12
 r_stats/as.vector/filter_circ	result	filter	1e-12

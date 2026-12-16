@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/vine_fuzz.R – Zufallsfamilie vine (seit 1.6.6): Vine-Copulas im Kern
-# (core/slc_vine.cpp), copula_vine_fit und scenario_copula (neuer Weg); Werte als Hex (ref_tools.R), Meldungen
+# (core/slc_abh_vine.cpp), copula_vine_fit und scenario_copula (neuer Weg); Werte als Hex (ref_tools.R), Meldungen
 # zeichengleich (Skizze CO §8.4).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/vine_fuzz.R <n> <seed>
@@ -60,13 +60,19 @@ stress_code <- function(s) {
        sprintf("[%s]", paste(sprintf("\"%s\" => [%s, %s]", names(s), num(vapply(s, `[`, 0, 1)), num(vapply(s, `[`, 0, 2))), collapse = ", ")))
 }
 band <- function() { w <- pick(c(0.02, 0.1, 0.3, 0.6)); a <- if (coin(0.3)) pick(c(0, 1 - w)) else runif(1, 0, 1 - w); c(a, a + w) }
-PY <- "import io, contextlib\nimport simlev\nfrom simlev import vine as V\n"
+PY <- "import io, contextlib\nimport simlev\nfrom simlev import _pz_abh as V\n"
 wrap <- function(id, r, py, jl, inputs) {
   fuzz_case(id,
     r = sprintf("m <- character(0)\nr <- withCallingHandlers(tryCatch(%s, error = function(e) paste('FEHLER:', conditionMessage(e))), message = function(e) { m <<- c(m, sub('\\n$', '', conditionMessage(e))); invokeRestart('muffleMessage') })\nlist(r, m)", r),
     py = sprintf("%sbuf = io.StringIO()\nwith contextlib.redirect_stderr(buf):\n    try:\n        r = %s\n    except Exception as e:\n        r = 'FEHLER: ' + str(e)\nresult = [r, buf.getvalue().splitlines()]", PY, py),
     jl = sprintf("VN = SL.Vine\nm = mktemp() do path, io\n    global r = redirect_stderr(io) do\n        try\n            %s\n        catch e\n            \"FEHLER: \" * (e isa ErrorException ? e.msg : sprint(showerror, e))\n        end\n    end\n    flush(io)\n    s = read(path, String)\n    isempty(s) ? String[] : String.(split(chomp(s), \"\\n\"))\nend\nresult = Any[r, m]", jl),
     inputs = inputs)
+}
+# Aufruf für die Eigenschaftsprüfung ohne Meldungen; der Hinweis "experimentell" (einmal je Sitzung) bleibt für den
+# Fall selbst offen, sonst fehlte er im Bezug von R, während Python und Julia ihn zeigen
+ohne_hinweis <- function(expr) {
+  st <- SimLev:::.sl_state; alt <- st$experimentell; on.exit(st$experimentell <- alt)
+  suppressMessages(expr)
 }
 # Eigenschaften einer Anpassung (R)
 eig <- function(v, trunc, structure) {
@@ -97,7 +103,7 @@ for (kk in seq_len(N)) {
                arg("truncation", trunc), arg("criterion", crit), arg("independence", lev))
   if (art == "a") {
     a <- fmt_args(c(base, list(arg("order", ord))))
-    v <- tryCatch(suppressMessages(eval(parse(text = sprintf("copula_vine_fit(x%s)", a$r)))), error = function(e) NULL)
+    v <- tryCatch(ohne_hinweis(eval(parse(text = sprintf("copula_vine_fit(x%s)", a$r)))), error = function(e) NULL)
     if (!is.null(v)) { ne <- ne + 1; if (eig(v, trunc, structure)) ne_ok <- ne_ok + 1 else cat("eigenschaft:", id, "\n") }
     wrap(id, sprintf("copula_vine_fit(x%s)", a$r), sprintf("simlev.copula_vine_fit(x%s)", a$py), sprintf("SL.copula_vine_fit(x%s)", a$jl), list(x = x))
   } else if (art == "s") {
@@ -105,10 +111,12 @@ for (kk in seq_len(N)) {
     s <- if (ns) setNames(lapply(seq_len(ns), function(i) band()), sample(names(x), ns)) else NULL
     a <- fmt_args(c(list(arg("n", pick(c(50, 120, 300))), arg("seed", pick(1:1000)), stress_code(s)), base,
                     if (is.null(fl) && is.null(base[[2]])) list(arg("families", "all")) else NULL))
-    sc <- tryCatch(suppressMessages(eval(parse(text = sprintf("scenario_copula(x, %s%s)", q3(names(x))$r, a$r)))), error = function(e) NULL)
+    sc <- tryCatch(ohne_hinweis(eval(parse(text = sprintf("scenario_copula(x, %s%s)", q3(names(x))$r, a$r)))), error = function(e) NULL)
     if (!is.null(sc)) {
       ne <- ne + 1; okk <- all(is.finite(as.matrix(sc$scenarios)))
-      for (k in names(s)) { q <- stats::ecdf(x[[k]]); u <- q(sc$scenarios[[k]]); okk <- okk && all(u >= s[[k]][1] - 1 / n - 1e-12 & u <= s[[k]][2] + 1 / n + 1e-12) }
+      # Toleranz: größte Sprunghöhe der ecdf (bei Bindungen mehr als 1/n; ohne Bindungen 1/n wie bisher)
+      for (k in names(s)) { q <- stats::ecdf(x[[k]]); u <- q(sc$scenarios[[k]]); tol <- max(tabulate(match(x[[k]], unique(x[[k]])))) / n
+        okk <- okk && all(u >= s[[k]][1] - tol - 1e-12 & u <= s[[k]][2] + tol + 1e-12) }
       if (okk) ne_ok <- ne_ok + 1 else cat("eigenschaft:", id, "\n")
     }
     wrap(id, sprintf("scenario_copula(x, %s%s)", q3(names(x))$r, a$r), sprintf("simlev.scenario_copula(x, %s%s)", q3(names(x))$py, a$py),
@@ -121,7 +129,7 @@ for (kk in seq_len(N)) {
     lr <- paste(vapply(bands, function(s) stress_code(s)[[2]], ""), collapse = ", ")
     lp <- paste(vapply(bands, function(s) stress_code(s)[[3]], ""), collapse = ", ")
     lj <- paste(vapply(bands, function(s) stress_code(s)[[4]], ""), collapse = ", ")
-    v <- tryCatch(suppressMessages(eval(parse(text = sprintf("copula_vine_fit(x%s)", a$r)))), error = function(e) NULL)
+    v <- tryCatch(ohne_hinweis(eval(parse(text = sprintf("copula_vine_fit(x%s)", a$r)))), error = function(e) NULL)
     if (!is.null(v)) {
       ne <- ne + 1; okk <- TRUE
       for (s in bands) { o <- SimLev:::.vine_order_core(v, s); w <- vapply(s, function(b) b[2] - b[1], 0)
@@ -134,4 +142,5 @@ for (kk in seq_len(N)) {
   }
 }
 cat(sprintf("eigenschaften: %d von %d Fällen erfüllt\n", ne_ok, ne))
+if (ne_ok < ne) stop(sprintf("vine_fuzz: %d Fälle verletzen eine Eigenschaft (Zeilen eigenschaft: oben)", ne - ne_ok))
 ref_done(); ref_schreiben()

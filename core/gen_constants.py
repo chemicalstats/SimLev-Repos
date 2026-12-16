@@ -28,13 +28,13 @@ Hergeleitet werden:
 * rationale Näherungen für qnorm in drei Zonen, selbst angepasst an die eigene Referenz
   (kleinste Quadrate im relativen Fehler nach Sanathanan/Koerner 1963, Umgewichtung nach
   Lawson 1961; Einzelheiten bei ``qnorm_fits``), dazu sqrt(2 pi) als hi + lo und geteilt;
-* Elementarfunktionen exp und log (Verfahren nach Tang 1989, 1990; ``core/slc_elem.cpp``): Tabellen
+* Elementarfunktionen exp und log (Verfahren nach Tang 1989, 1990; ``core/slc_gel_elem.cpp``): Tabellen
   2^(j/128) (j = 0 ... 127) als hi + lo, ln(1 + j/128) (j = 0 ... 128) und ln 2 als hi (Vielfaches von 2^-42,
   damit m ln 2 + ln F exakt bleibt) + lo, ln(2)/128 als L1 (Vielfaches von 2^-42, k L1 exakt für |k| < 2^18) + L2,
   1/(1 + j/128), 128/ln 2, die Glieder der Reihen exp(r) - 1 = sum r^k/k!, ln(1 + u) = sum (-1)^(k+1) u^k/k und
   ln(1 + f) = sum U^(2k+1)/((2k+1) 4^k) mit U = 2f/(2 + f) als Brüche, und die Grenzen von exp: größtes x mit endlichem Ergebnis (exp(x) unter
   2^1024 - 2^970, Mitte zwischen größter Zahl und 2^1024) und kleinstes x mit Ergebnis ungleich 0 (exp(x) über 2^-1075);
-* die übrigen Elementarfunktionen (``core/slc_elem.cpp``): pi/2 als hi + lo; die Glieder 1/k! von expm1 (k <= 10);
+* die übrigen Elementarfunktionen (``core/slc_gel_elem.cpp``): pi/2 als hi + lo; die Glieder 1/k! von expm1 (k <= 10);
   1/ln 2 und 1/ln 10 als ein Wert und als hi (29 Bit) + lo, log10 2 als hi (Vielfaches von 2^-42) + lo, Tabellen
   log2(1 + j/128) und log10(1 + j/128) (hi Vielfaches von 2^-42); für sin, cos, tan 64/pi, pi/64 in drei Teilen
   (33 + 33 + 53 Bit, Cody, Waite 1980) und als hi + lo, die Bits von 2/pi in 40 Teilen zu 32 Bit (Payne, Hanek 1983;
@@ -253,7 +253,7 @@ def taylor_poly(c: Fraction, k: Fraction, hmax: Fraction = Fraction(1, 16), nmax
 #      Funktion von q; G = (x/s - 1)/w ist daher eine Funktion von w mit G(0) = pi/3. Ihre nächste
 #      Singularität liegt bei w = 1/4 (p = 0 bzw. 1); in der Variablen z = 1/4 - w liegen die Pole
 #      der angepassten rationalen Funktion bei z < 0, alle Koeffizienten werden positiv (Horner ohne
-#      Auslöschung). G = P_7(z)/Q_8(z), Q(0) = 1. Diese Zone braucht in slc_normal.cpp keinen
+#      Auslöschung). G = P_7(z)/Q_8(z), Q(0) = 1. Diese Zone braucht in slc_gsp_normal.cpp keinen
 #      Korrekturschritt (s als Doppelwort; der Rest x - s ist höchstens 28 % von x).
 #   B  Phi(-1.5) > p >= 2.8e-7 (5.0034 > -x > 1.5): -x = P_4(t)/Q_4(t), t = sqrt(-2 ln p);
 #      danach ein Halley-Schritt (Startfehler < 1e-11 relativ).
@@ -584,8 +584,8 @@ def first_above(t: Decimal) -> float:
 
 
 def elem_build(w):
-    """Konstanten und Tabellen von sl_exp und sl_log (core/slc_elem.cpp)."""
-    w("/* ── Elementarfunktionen exp und log (core/slc_elem.cpp; Tang 1989, 1990) ── */")
+    """Konstanten und Tabellen von sl_exp und sl_log (core/slc_gel_elem.cpp)."""
+    w("/* ── Elementarfunktionen exp und log (core/slc_gel_elem.cpp; Tang 1989, 1990) ── */")
     w("#define SLC_EXP_N 128")
     w("#define SLC_LOG_N 128")
     c = lambda name, x, note: w("#define %-22s %s  /* %s; %s */" % (name, fmt(x), x.hex(), note))
@@ -668,9 +668,9 @@ def pi_lang(prec: int) -> Decimal:
 
 
 def elem_build2(w):
-    """Konstanten und Tabellen der übrigen eigenen Elementarfunktionen (core/slc_elem.cpp)."""
+    """Konstanten und Tabellen der übrigen eigenen Elementarfunktionen (core/slc_gel_elem.cpp)."""
     c = lambda name, x, note: w("#define %-22s %s  /* %s; %s */" % (name, fmt(x), x.hex(), note))
-    w("/* ── übrige Elementarfunktionen (core/slc_elem.cpp): log1p, log2, log10, expm1, tanh, pow, hypot, atan, asin,")
+    w("/* ── übrige Elementarfunktionen (core/slc_gel_elem.cpp): log1p, log2, log10, expm1, tanh, pow, hypot, atan, asin,")
     w(" *    sin, cos, tan ── */")
     pio2 = PI / 2
     hi, lo = hi_lo(pio2)
@@ -769,7 +769,7 @@ def elem_build2(w):
 
 
 def veltkamp(a: float):
-    """Teilung a = h + l wie split_ in core/slc_elem.cpp (2^27 + 1; h, l je höchstens 26 Bit)."""
+    """Teilung a = h + l wie split_ in core/slc_gel_elem.cpp (2^27 + 1; h, l je höchstens 26 Bit)."""
     c = 134217729.0 * a
     h = c - (c - a)
     return h, a - h

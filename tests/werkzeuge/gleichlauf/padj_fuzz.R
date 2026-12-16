@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/padj_fuzz.R – Fuzz von p.adjust und ecdf (seit 1.6.0 in Python und Julia im C-Kern
-# core/slc_rbase_models.cpp: sl_r_p_adjust; Julia auch ecdf über sl_r_ecdf)
+# core/slc_gmo_rbase_models.cpp: sl_r_p_adjust; Julia auch ecdf über sl_r_ecdf)
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/padj_fuzz.R <n> <seed>
 #

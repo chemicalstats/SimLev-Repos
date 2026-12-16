@@ -1,7 +1,7 @@
 # =============================================================================
 # simulation(), Phase 6: Auswertung und Ergebnisobjekt
 # =============================================================================
-# rechnet der C++-Kern core/evaluate_core_impl.h die Auswertung: Depotwert und Zufluesse je
+# rechnet der C++-Kern core/slk_sim_evaluate.h die Auswertung: Depotwert und Zufluesse je
 # Tag, CAGR (mit Einzahlungen geldgewichtet ueber XIRR), TTWROR, zeitgewichteter Wertindex, Drawdowns,
 # Tagesrenditen, Performance- und Risikokennzahlen, Kaeufe/Verkaeufe je Jahr und die Ursachen nicht definierter
 # Kennzahlen (bis R 1.3.0 .sim_compact_trades, .sim_returns, .sim_risk_stats, .sim_undefined_metrics). Warnungen,
@@ -46,7 +46,7 @@
   } else rep(as.numeric(risk_free), n_days_sim)
 }
 
-# Namen der Kennzahlen und Ursachen (enum Stat, Metric, Reason in core/evaluate_core_impl.h)
+# Namen der Kennzahlen und Ursachen (enum Stat, Metric, Reason in core/slk_sim_evaluate.h)
 .SIM_EVAL_STATS <- c("mean", "sd", "cv", "risk_free", "skewness", "kurtosis", "lpm", "hpm", "sharpe", "sortino",
                      "calmar", "omega", "gain_to_pain", "serenity", "martin_ratio", "max_drawdown",
                      "average_drawdown", "ulcer_index", "longest_drawdown", "avg_recovery_time")
@@ -55,7 +55,7 @@
                        "nonpositive_twr_index", "not_finite", "zero_mean_return", "zero_volatility",
                        "no_negative_returns", "no_drawdown", "no_recovery")
 
-#' Klartext einer Ursache (enum Detail in core/evaluate_core_impl.h); Texte aus .MELD_EVAL_DETAIL (R/meldungen.R)
+#' Klartext einer Ursache (enum Detail in core/slk_sim_evaluate.h); Texte aus .MELD_EVAL_DETAIL (R/meldungen.R)
 #' @keywords internal
 #' @noRd
 .sim_eval_detail <- function(d, v, why_text) {
@@ -111,7 +111,7 @@
 #' Phase 6 von simulation(): Auswertung im Kern
 #'
 #' Zweck: Wertreihen, Renditen, Drawdowns, Kennzahlen und Ursachen nicht definierter Kennzahlen ueber
-#' core/evaluate_core_impl.h; Meldungen in der Reihenfolge von R 1.3.0 (Warnungen von .sim_returns, dann die von
+#' core/slk_sim_evaluate.h; Meldungen in der Reihenfolge von R 1.3.0 (Warnungen von .sim_returns, dann die von
 #' risk_free, dann ein Abbruch in .sim_risk_stats).
 #' Eingabe: sim_mem (nach dem Lauf), fl (Flags), cfg (risk_free, start_value), data (Spalte fuer risk_free),
 #' prep (start_date, stopp_date), tax_unpaid (nicht gedeckte Steuerzahlungen in EUR).
@@ -199,7 +199,7 @@
   open_tax_debt <- ev$open_tax_debt; statistics <- ev$statistics
   buys <- ev$buys; sells <- ev$sells; undefined_metrics <- ev$undefined_metrics
 
-  # Zahlen des Steuerberichts im Kern (seit 1.6.7, research_vec op 64 Art 0): 100 * bonus je Asset (nur tax_mode =
+  # Zahlen des Steuerberichts im Kern (seit 1.7.0, research_vec op 64 Art 0): 100 * bonus je Asset (nur tax_mode =
   # "person"), Ersparnis des Pauschbetrags, im Folgejahr genutzter Pauschbetrag, Saldo der privaten Veraeusserungen
   tt <- sim_mem[["totals"]]
   bon <- if (tax_mode == "person")
@@ -224,7 +224,7 @@
   #--------> Berechnung der Handelsaktionen:
 
   results <- list(
-    dates = flag_date,                 # ABGLEICH: von plot_dashboard.R (x$dates) benoetigt
+    dates = flag_date,                 # ABGLEICH: von dsh_plot_dashboard.R (x$dates) benoetigt
     filled = flag_filled,              # TRUE = LOCF-Tag (aus Risikometriken ausgeschlossen)
     worth = total_worth,
     twr_index = twr_index,             # zeitgewichteter Wertindex (Start = 1)
@@ -279,7 +279,7 @@
   if (fees_on || !is.null(cfg$fee_cust)) results$fees_paid <- .fee_env$paid   # seit 1.6.5 auch mit Depotgebuehr
   if (isTRUE(harvest_mode)) results$harvest_days <- flag_date[flag_harvest]
   if (length(cfg$wrappers)) results$wrappers <- cfg$wrappers   # nur mit details = TRUE und Wrapper-Assets
-  # seit 1.6.7 Buchungen je Asset (flache Felder des Kerns) fuer res$trades wie in Python und Julia; kein Listenfeld,
+  # seit 1.7.0 Buchungen je Asset (flache Felder des Kerns) fuer res$trades wie in Python und Julia; kein Listenfeld,
   # damit die Elemente des Ergebnisses in allen drei Sprachen gleich bleiben
   attr(results, "trades") <- stats::setNames(lapply(flag_assets, function(a) sim_mem[["trades"]][[a]][["raw"]]),
                                              flag_assets)
@@ -289,13 +289,14 @@
 
 #' Buchungsliste eines Ergebnisses
 #'
-#' \code{res$trades} (seit 1.6.7, wie \code{result.trades} in Python und Julia): je Asset die Liste \code{buys} (Lots:
+#' \code{res$trades} (seit 1.7.0, wie \code{result.trades} in Python und Julia): je Asset die Liste \code{buys} (Lots:
 #' \code{date}, \code{type}, \code{count}, \code{price}, \code{remaining}, \code{original}, ab der ersten Festsetzung
 #' \code{vp}), \code{sells} (\code{event_date}, \code{event_type}, \code{asset_count}, \code{asset_price},
 #' \code{event_gain}, \code{event_taxes}, \code{tax_regime}, \code{tax_deferred}, \code{holding_exempt}) und
 #' \code{taxes} (Vorabpauschale bzw. Steuer auf private Veraeusserungen), gebaut aus den flachen Feldern des Kerns
 #' (Attribut \code{trades}). Andere Namen wie bei einer Liste.
 #' @keywords internal
+#' @export
 #' @noRd
 `$.SimLevResult` <- function(x, name) {
   v <- .subset2(x, name)                     # schneller Weg fuer vorhandene Elemente (ohne NextMethod)

@@ -127,7 +127,7 @@ def _zahlen_text(text: str) -> list:
 @eigenschaft(
     "A-01", gesetz="Wiederholung: print und summary desselben Objekts sind zweimal hintereinander zeichengleich.",
     quelle="Strategie 5.1 (Reliabilität)",
-    felder={"druck": gleich()}, bausteine=["print-/summary-Methoden", "core/slc_rbase_fmt.cpp"])
+    felder={"druck": gleich()}, bausteine=["print-/summary-Methoden", "core/slc_gfm_rbase_fmt.cpp"])
 def _(k):
     for s in k.startwerte(2, 6):
         for name, obj in _objekte(k, s).items():
@@ -171,7 +171,7 @@ def _(k):
                    "und, mit compare, die zweite Reihe deren worth.",
     quelle="Hilfe plot (dargestellte Werte je Panel in data)",
     felder={"wert": gleich(), "drawdown": gleich(), "einzahlung": gleich(), "tage": gleich()},
-    bausteine=["plot", "export_dashboard", "svg.py"])
+    bausteine=["plot", "export_dashboard", "_iau_svg.py"])
 def _(k):
     for s in k.startwerte(3, 8):
         faelle = _faelle(k, s)
@@ -431,7 +431,7 @@ def _(k):
                    "Läufen mit „(n-mal)“, und legen sie mit der Anzahl im Attribut warnings ab.",
     quelle="Bündelplan B0, Abnahme (WARN-1: der Sammler gibt jede Warnung einmal mit Anzahl aus)",
     felder={"anzahl": gleich(), "text": gleich()},
-    bausteine=["_util._lauf_sammeln", "_util._warnungen_ausgeben", "sensitivity_grid", "param_search"])
+    bausteine=["_stu_util._lauf_sammeln", "_ueb_util._warnungen_ausgeben", "sensitivity_grid", "param_search"])
 def _(k):
     for s in k.startwerte(1, 3):
         rng = k.rng(s)
@@ -470,7 +470,7 @@ def _druck_unter(lokal: str, r) -> tuple[str, str]:
                    "C.UTF-8; ohne SIMLEV_LOCPATH MANGEL.",
     quelle="Bündelplan B9, Abnahme (E-LOCALE); Kernvertrag (gedruckte Ausgaben zeichengleich)",
     gilt="heute",
-    felder={"druck": gleich(), "grafik": gleich()}, bausteine=["core/slc_rbase_fmt.cpp", "dashboard.py"])
+    felder={"druck": gleich(), "grafik": gleich()}, bausteine=["core/slc_gfm_rbase_fmt.cpp", "_dsh_dashboard.py"])
 def _(k):
     pfad = k.umgebung("SIMLEV_LOCPATH")
     alt_pfad = os.environ.get("LOCPATH")
@@ -516,7 +516,7 @@ def _(k):
     "A-11", gesetz="Grafik läuft unter Python vor 3.13 (ohne math.fma), und liefert dasselbe Bild wie mit math.fma.",
     quelle="Bündelplan B9, Abnahme (E-PYVER)",
     gilt="heute",
-    felder={"laeuft": gleich(), "bild": gleich()}, bausteine=["svg.py:_fma"])
+    felder={"laeuft": gleich(), "bild": gleich()}, bausteine=["_iau_svg.py:_fma"])
 def _(k):
     # Läuft Python ohne math.fma, gilt es unmittelbar; sonst wird das Fehlen nachgestellt (Attribut entfernen) und
     # danach zurückgesetzt.
@@ -556,10 +556,10 @@ def _(k):
     "A-12", gesetz="Dashboard: das Fenster der rollierenden Renditen ist wählbar, Standard 1 Jahr.",
     quelle="Bündelplan B9 (Antwort zu E-DASH)",
     gilt="heute",
-    felder={"fenster": gleich()}, bausteine=["plot", "export_dashboard", "dashboard.py"])
+    felder={"fenster": gleich()}, bausteine=["plot", "export_dashboard", "_dsh_dashboard.py"])
 def _(k):
     # Standard 1 Jahr: die rollierende Reihe beginnt rund ein Jahr nach dem Start (Kalendertage).
-    kennwort = [p for p in inspect.signature(sl.dashboard.plot_dashboard).parameters
+    kennwort = [p for p in inspect.signature(sl._dsh_dashboard.plot_dashboard).parameters
                 if re.search(r"roll|window|fenster", p, re.I)]
     k.pruefe(bool(kennwort), "fenster", "plot/plot_dashboard hat kein Argument für das Fenster der rollierenden "
                                         "Renditen")
@@ -641,7 +641,7 @@ def _rundungsgrenze(r1, r2, d: int) -> bool:
     "A-14", gesetz="Störungstest: der Druck ist unter einer Störung von 1e-13 zeichengleich, außer bei Zahlen, die "
                    "näher als die Störung an einer Rundungsgrenze liegen.",
     quelle="Strategie 5.3 (Störungstest: sonst weniger gedruckte Stellen)",
-    felder={"druck": gleich()}, bausteine=["print-Methoden", "core/slc_rbase_fmt.cpp"])
+    felder={"druck": gleich()}, bausteine=["print-Methoden", "core/slc_gfm_rbase_fmt.cpp"])
 def _(k):
     for s in k.startwerte(3, 10):
         for name in ("kaufen", "sparplan", "steuer"):

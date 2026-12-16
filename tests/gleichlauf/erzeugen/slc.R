@@ -10,13 +10,13 @@ ref_bereich("slc")
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Zusatzfaelle der Gleichlaufpruefung (seit 1.0.0): Exporte und interne Huellen ohne
 # Fall in den Generatoren tests/gleichlauf/erzeugen/*.R. Modul "slc": simlev_seed() und die Ziehungen und
-# Verteilungen der C-Bibliothek slc (.sl_* in R, simlev._lib in Python, SimLev.SLib in Julia).
+# Verteilungen der C-Bibliothek slc (.sl_* in R, simlev._gzu_lib in Python, SimLev.SLib in Julia).
 #
 # Die Faelle werden immer vollstaendig erzeugt (SIMLEV_GEN_SUBSET gilt hier nicht).
 Sys.setenv(SIMLEV_GEN_SUBSET = "1")
 ref_init("slc")
 
-P <- "import numpy as np\nimport simlev._lib as L\n"
+P <- "import numpy as np\nfrom namensraum import namensraum\nL = namensraum('_gzu_lib', '_pz_gzu', '_ils_lib', '_abh_lib', '_gla_lib_linalg', '_pz_gla', '_gmo_lib_linalg', '_prn_lib_opt', '_pz_prn', '_gop_lib_opt', '_gmo_lib_models', '_pz_gmo', '_pz_abh', '_boo_lib_models', '_pz_boo', '_pz_gfe', '_kon_lib_models')\n"
 J <- "const L = SL.SLib\n"
 cs <- function(id, r, py, jl, inputs = list())
   ref_case(id, r = paste0("sl <- asNamespace('SimLev')\n", r), py = paste0(P, py), jl = paste0(J, jl), inputs = inputs)
@@ -151,7 +151,7 @@ ref_done()
 # Modul slc_linalg
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Zusatzfaelle der Gleichlaufpruefung (seit 1.0.0): Modul "slc_linalg" mit den
-# Huellen der Kerne (seit 1.0.0) (.sl_* in R, simlev._lib in Python, SimLev.SLib in Julia): Cholesky,
+# Huellen der Kerne (seit 1.0.0) (.sl_* in R, simlev._gzu_lib in Python, SimLev.SLib in Julia): Cholesky,
 # Band-Cholesky, Dreiecksloeser, SPD-Loeser, log det, Eigenwerte, Matrixprodukt, kleinste
 # Quadrate, Logit-IRLS, Stineman, Glaettungsspline, Kerndichte; je mit Randfaellen (singulaer,
 # rangdefizient, fast singulaer, 1x1, leer, NA) und Fehlertexten.
@@ -160,7 +160,7 @@ ref_done()
 Sys.setenv(SIMLEV_GEN_SUBSET = "1")
 ref_init("slc_linalg")
 
-P <- "import numpy as np\nimport simlev._lib as L\n"
+P <- "import numpy as np\nfrom namensraum import namensraum\nL = namensraum('_gzu_lib', '_pz_gzu', '_ils_lib', '_abh_lib', '_gla_lib_linalg', '_pz_gla', '_gmo_lib_linalg', '_prn_lib_opt', '_pz_prn', '_gop_lib_opt', '_gmo_lib_models', '_pz_gmo', '_pz_abh', '_boo_lib_models', '_pz_boo', '_pz_gfe', '_kon_lib_models')\n"
 J <- "const L = SL.SLib\n"
 cs <- function(id, r, py, jl, inputs = list())
   ref_case(id, r = paste0("sl <- asNamespace('SimLev')\n", r), py = paste0(P, "result = ", py),
@@ -333,7 +333,7 @@ ref_done()
 # Modul slc_opt
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Zusatzfaelle der Gleichlaufpruefung (seit 1.0.0): Optimierer der C-Bibliothek
-# slc. Modul "slc_opt": .sl_optim in R, simlev._lib.optim in Python, SimLev.SLib.optim in Julia,
+# slc. Modul "slc_opt": .sl_optim in R, simlev._pz_gop.optim in Python, SimLev.SLib.optim in Julia,
 # jeweils mit derselben C-Zielfunktion (.sl_opt_testfn) ueber die Rueckfrage an den Host, dazu der
 # direkte C-Weg (sl_minimize), der numerische Gradient und die Fehlertexte. Mit trace = TRUE
 # werden alle Auswertungspunkte und Funktionswerte verglichen (Hex-Vergleich der Iterationsfolge).
@@ -342,7 +342,7 @@ ref_done()
 Sys.setenv(SIMLEV_GEN_SUBSET = "1")
 ref_init("slc_opt")
 
-P <- "import math\nimport numpy as np\nimport simlev._lib as L\n"
+P <- "import math\nimport numpy as np\nfrom namensraum import namensraum\nL = namensraum('_gzu_lib', '_pz_gzu', '_ils_lib', '_abh_lib', '_gla_lib_linalg', '_pz_gla', '_gmo_lib_linalg', '_prn_lib_opt', '_pz_prn', '_gop_lib_opt', '_pz_gop', '_gmo_lib_models', '_pz_gmo', '_pz_abh', '_boo_lib_models', '_pz_boo', '_pz_gfe', '_kon_lib_models')\n"
 J <- "const L = SL.SLib\n"
 cs <- function(id, r, py, jl, inputs = list())
   ref_case(id, r = paste0("sl <- asNamespace('SimLev')\n", r), py = paste0(P, py), jl = paste0(J, jl), inputs = inputs)
@@ -498,14 +498,14 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Zusatzfaelle der Gleichlaufpruefung (seit 1.0.0): Modelle der C-Bibliothek
 # slc. Modul "slc_models": GARCH/GJR, GPD, DCC, MS-GARCH und HMM, Bootstrap-Kerne in R
-# (.sl_*), Python (simlev._lib) und Julia (SimLev.SLib), jeweils mit denselben Eingaben; die
+# (.sl_*), Python (simlev._gzu_lib) und Julia (SimLev.SLib), jeweils mit denselben Eingaben; die
 # Bootstrap-Kerne ziehen aus Stroemen bzw. dem globalen Zustand (Hex-Vergleich der Zustaende).
 #
 # Die Faelle werden immer vollstaendig erzeugt (SIMLEV_GEN_SUBSET gilt hier nicht).
 Sys.setenv(SIMLEV_GEN_SUBSET = "1")
 ref_init("slc_models")
 
-P <- "import math\nimport numpy as np\nimport simlev\nimport simlev._lib as L\n"
+P <- "import math\nimport numpy as np\nimport simlev\nfrom namensraum import namensraum\nL = namensraum('_gzu_lib', '_pz_gzu', '_ils_lib', '_abh_lib', '_gla_lib_linalg', '_pz_gla', '_gmo_lib_linalg', '_prn_lib_opt', '_pz_prn', '_gop_lib_opt', '_gmo_lib_models', '_pz_gmo', '_pz_abh', '_boo_lib_models', '_pz_boo', '_pz_gfe', '_kon_lib_models')\n"
 J <- "const L = SL.SLib\n"
 cs <- function(id, r, py, jl, inputs = list())
   ref_case(id, r = paste0("sl <- asNamespace('SimLev')\n", r), py = paste0(P, py), jl = paste0(J, jl), inputs = inputs)
@@ -773,16 +773,16 @@ case3("n5_backcast_err_pos", "sl$.sl_backcast_obj(list(bx, bc1, bc2, 2, bsp, bdr
       "L.backcast_obj((bx, bc1, bc2, 2.0, bsp, bdr, bpos[::-1], blogp, (1, 1, 1), 0.5), [0.0, 0.0, 1.0], [1], True)",
       "L.backcast_obj((bx, bc1, bc2, 2.0, bsp, bdr, reverse(bpos), blogp, (1, 1, 1), 0.5), [0.0, 0.0, 1.0], [1]; grad = true)", bin)
 cs("n5_kendall", r = "c(sl$.kendall_tau_core(kx, ky), sl$.kendall_tau_core(kx, rev(ky)), sl$.kendall_tau_core(c(1, 1, 1), c(1, 2, 3)), sl$.kendall_tau_core(1:2 + 0, c(2, 1)), sl$.kendall_tau_core(xg[1:200], xg[51:250]))",
-   py = "import simlev._dependence_core as DC\nresult = [DC.kendall_tau_core(kx, ky), DC.kendall_tau_core(kx, ky[::-1]), DC.kendall_tau_core(np.array([1.0, 1, 1]), np.array([1.0, 2, 3])), DC.kendall_tau_core(np.array([1.0, 2]), np.array([2.0, 1])), DC.kendall_tau_core(xg[:200], xg[50:250])]",
+   py = "import simlev._abh_dependence_core as DC\nresult = [DC.kendall_tau_core(kx, ky), DC.kendall_tau_core(kx, ky[::-1]), DC.kendall_tau_core(np.array([1.0, 1, 1]), np.array([1.0, 2, 3])), DC.kendall_tau_core(np.array([1.0, 2]), np.array([2.0, 1])), DC.kendall_tau_core(xg[:200], xg[50:250])]",
    jl = "DC = SL.DependenceCore\nresult = Any[DC.kendall_tau_core(kx, ky), DC.kendall_tau_core(kx, reverse(ky)), DC.kendall_tau_core([1.0, 1, 1], [1.0, 2, 3]), DC.kendall_tau_core([1.0, 2], [2.0, 1]), DC.kendall_tau_core(xg[1:200], xg[51:250])]",
    inputs = I[c("kx", "ky", "xg")])
 
-# ── seit 1.6.7: backcast mit Produktkursen <= 0 (als NA) und Wechselkurs als Zahl (research_vec op 63) ──
+# ── seit 1.7.0: backcast mit Produktkursen <= 0 (als NA) und Wechselkurs als Zahl (research_vec op 63) ──
 set.seed(13); nb <- 700; db <- seq.Date(as.Date("2010-01-01"), by = "day", length.out = nb)
 ib <- 100 * cumprod(1 + c(0, rnorm(nb - 1, 2e-4, 0.01))); eb <- 40 * cumprod(1 + c(0, 2 * diff(ib) / head(ib, -1)))
 eb[seq_len(300)] <- NA; eb[c(400, 450, 451)] <- c(0, -2, NA)
 cs("bc_produkt_nichtpositiv", "sl$backcast(data = d, product = 'etf', index = 'idx', fx = 1.25, leverage = 2, params = list(drag = 0.3))",
-   "import simlev.backcast as BC\nresult = BC.backcast(data=d, product='etf', index='idx', fx=1.25, leverage=2, params={'drag': 0.3})",
+   "import simlev._kon_backcast as BC\nresult = BC.backcast(data=d, product='etf', index='idx', fx=1.25, leverage=2, params={'drag': 0.3})",
    "result = SL.Backcast.backcast(; data = d, product = \"etf\", index = \"idx\", fx = 1.25, leverage = 2, params = SL.RList(\"drag\" => 0.3))",
    inputs = list(d = data.frame(date = db, etf = round(eb, 6), idx = round(ib, 6))))
 

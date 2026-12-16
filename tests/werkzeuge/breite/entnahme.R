@@ -10,12 +10,12 @@ ref_bereich("breite_entnahme", alle = TRUE)
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul withdrawal
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für r/R/withdrawal.R und r/src/withdrawal_core.cpp
-# (Python: simlev/withdrawal.py, simlev/_withdrawal_core.py).
+# Referenzfälle für r/R/ent_withdrawal.R und r/src/b_ent.cpp und r/src/b_sim.cpp
+# (Python: simlev/_ent_withdrawal.py, simlev/_ent_withdrawal_core.py).
 # Aufruf aus der Repo-Wurzel:
 ref_init("withdrawal")
 
-P <- "from simlev.bootstrap import *\nfrom simlev.withdrawal import *\nimport simlev.withdrawal as W\nimport simlev._withdrawal_core as WC\n"
+P <- "from simlev._boo_bootstrap import *\nfrom simlev._stu_bootstrap import *\nfrom simlev._sim_bootstrap import *\nfrom simlev._iau_bootstrap import *\nfrom simlev._aus_withdrawal import *\nfrom simlev._ent_withdrawal import *\nimport simlev._ent_withdrawal as W\nimport simlev._ent_withdrawal_core as WC\n"
 JP <- "using SimLev.Bootstrap, SimLev.Withdrawal\nconst B = SimLev.Bootstrap\nconst W = SimLev.Withdrawal\nconst WC = SimLev.WithdrawalCore\n"
 case <- function(id, r, py, inputs = list(), jl = NULL, ...) ref_case(id, r = r, py = paste0(P, py), inputs = inputs,
                                                                    jl = if (is.null(jl)) NULL else paste0(JP, jl), ...)
@@ -505,10 +505,10 @@ case("hz_draw_walker", "SimLev:::.draw_horizon(withdrawal_horizon('discrete', ye
      "result = W._draw_horizon(withdrawal_horizon(type='discrete', years=np.arange(1, 251), prob=np.arange(1, 251) ** 2.0), 50)",
      jl = 'result = W._draw_horizon(withdrawal_horizon("discrete"; years = 1:250, prob = Float64.(1:250) .* (1:250)), 50)')
 case("hz_seed_null", "simlev_seed(9); a <- SimLev:::.draw_horizon(withdrawal_horizon('uniform', min = 1, max = 50, seed = NULL), 5); list(a, SimLev:::.sl_runif(1))",
-     "simlev.simlev_seed(9); a = W._draw_horizon(withdrawal_horizon(type='uniform', min=1, max=50, seed=None), 5); result = [a, simlev._lib.runif(1)]",
+     "simlev.simlev_seed(9); a = W._draw_horizon(withdrawal_horizon(type='uniform', min=1, max=50, seed=None), 5); result = [a, simlev._pz_gzu.runif(1)]",
      jl = 'SL.simlev_seed(9); a = W._draw_horizon(withdrawal_horizon("uniform"; min = 1, max = 50, seed = nothing), 5); result = [a, SL.SLib.runif(1)]')
 case("hz_keeps_state", "simlev_seed(9); a <- SimLev:::.draw_horizon(withdrawal_horizon('uniform', min = 1, max = 50), 5); list(a, SimLev:::.sl_runif(1))",
-     "simlev.simlev_seed(9); a = W._draw_horizon(withdrawal_horizon(type='uniform', min=1, max=50), 5); result = [a, simlev._lib.runif(1)]",
+     "simlev.simlev_seed(9); a = W._draw_horizon(withdrawal_horizon(type='uniform', min=1, max=50), 5); result = [a, simlev._pz_gzu.runif(1)]",
      jl = 'SL.simlev_seed(9); a = W._draw_horizon(withdrawal_horizon("uniform"; min = 1, max = 50), 5); result = [a, SL.SLib.runif(1)]')
 HE <- list(           min0 = c("withdrawal_horizon('uniform', min = 0, max = 30)", "withdrawal_horizon(type='uniform', min=0, max=30)",
     'withdrawal_horizon("uniform"; min = 0, max = 30)'),

@@ -5,14 +5,14 @@
 # Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 # Änderungen:         Übertragung nach Python bzw. Julia (Julia nach der Python-Fassung) im von
 #                     SimLev genutzten Umfang; seit 1.6.0 rechnen regularize.values und filter im C-Kern
-#                     core/slc_rbase_smooth.cpp (sl_r_regularize, sl_r_filter_conv, sl_r_filter_rec).
+#                     core/slc_gnu_rbase_smooth.cpp (sl_r_regularize, sl_r_filter_conv, sl_r_filter_rec).
 """Interpolation und Filter (``approx``, ``filter``), nachgebildet aus R 4.3.3
 ``stats/R/approx.R``, ``filter.R`` und ``stats/src/approx.c``, ``filter.c``. Die Interpolation je Punkt
-(``approx.c``) rechnet seit 1.5.0 der C-Kern ``sl_r_approx`` (core/slc_rbase.cpp).
+(``approx.c``) rechnet seit 1.5.0 der C-Kern ``sl_r_approx`` (core/slc_gla_rbase.cpp).
 
 Seit 1.0.0 entfallen ``fft``, ``bw.nrd0``, ``density``, ``smooth.spline`` und
 ``predict.smooth.spline``: SimLev nutzt die eigene Gauß-Kerndichte und den eigenen
-Glättungsspline der C-Bibliothek slc (:mod:`simlev._lib`).
+Glättungsspline der C-Bibliothek slc (:mod:`simlev._gzu_lib`).
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ import math
 import numpy as np
 import pandas as pd
 
-from .. import _ext   # C-Kerne sl_r_approx (core/slc_rbase.cpp), slc_rbase_smooth.cpp (seit 1.6.0)
+from .. import _ext   # C-Kerne sl_r_approx (core/slc_gla_rbase.cpp), slc_gnu_rbase_smooth.cpp (seit 1.6.0)
 from .linalg import RError
 from .rlist import RList
 from .rnum import NA_REAL
@@ -70,7 +70,7 @@ def _regularize(x, y, ties, warn_collapsing, na_rm):
 
 
 def _approx_core(x, y, v, method, yleft, yright, f):
-    """R_approxfun: Interpolation je Punkt im C-Kern ``sl_r_approx`` (core/slc_rbase.cpp, seit 1.5.0)."""
+    """R_approxfun: Interpolation je Punkt im C-Kern ``sl_r_approx`` (core/slc_gla_rbase.cpp, seit 1.5.0)."""
     out = np.empty(v.size)
     _ext.slc_r_approx(np.ascontiguousarray(x, dtype=np.float64), np.ascontiguousarray(y, dtype=np.float64),
                       np.ascontiguousarray(v, dtype=np.float64), int(method), float(yleft), float(yright),
@@ -307,6 +307,6 @@ def filter(x, filter, method="convolution", sides=2, circular=False, init=None):
     return Y[:, 0]
 
 
-from .base import quiet_fp  # noqa: E402
+from .._ipr_pruefen import quiet_fp  # noqa: E402
 
 quiet_fp(globals(), __all__)

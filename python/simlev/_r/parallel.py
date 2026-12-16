@@ -5,7 +5,7 @@
 # Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 # Änderungen:         Übertragung nach Python bzw. Julia (Julia nach der Python-Fassung) im von
 #                     SimLev genutzten Umfang.
-"""Nachbildung von SimLev's ``.par_lapply`` (``r/R/bootstrap.R``): ``parallel::mclapply``
+"""Nachbildung von SimLev's ``.par_lapply`` (``r/R/stu_bootstrap.R``): ``parallel::mclapply``
 mit ``mc.preschedule = FALSE`` und ``mc.set.seed = FALSE``.
 
 Verhalten (siehe ``python/DEVELOPING.md``; Zufall seit 1.0.0):
@@ -13,7 +13,7 @@ Verhalten (siehe ``python/DEVELOPING.md``; Zufall seit 1.0.0):
 - ``cores`` wird wie in ``mclapply`` ganzzahlig abgeschnitten; bei weniger als zwei Kernen
   oder höchstens einem Element ist es ``lapply``.
 - Zufall: Jede Einheit läuft als parallele Einheit
-  (:func:`simlev._lib.in_unit`): der globale Zufallszustand von SimLev ist darin gesperrt, auch
+  (:func:`simlev._ils_lib.in_unit`): der globale Zufallszustand von SimLev ist darin gesperrt, auch
   bei ``cores = 1``. Zufällige Einheiten bekommen ihren Strom als Argument; das Ergebnis hängt
   damit nicht von ``cores`` ab. Die frühere Sicherung und Wiederherstellung des
   R-Zufallszustands je Element entfällt.
@@ -57,8 +57,8 @@ def fork_available() -> bool:
 
 def _unit(FUN, x):
     """``FUN(x)`` als parallele Einheit (globaler Zustand G gesperrt)."""
-    from .. import _lib
-    with _lib.in_unit():
+    from .. import _ils_lib
+    with _ils_lib.in_unit():
         return FUN(x)
 
 
@@ -92,10 +92,10 @@ def _auto(X, FUN, max_runs=None):
     Warnungen und Fehler wie ``cores = 1``:
 
     - Messen: die ersten Einheiten laufen nacheinander im Elternprozess, bis die Startzeit eines weiteren Laufs
-      (:func:`simlev._lib.par_probe`) vergangen ist (mindestens zwei Einheiten); Rechenzeit je Einheit = Mittel ohne
+      (:func:`simlev._gpa_lib.par_probe`) vergangen ist (mindestens zwei Einheiten); Rechenzeit je Einheit = Mittel ohne
       die erste (Anlaufkosten), bei nur einer Einheit deren Zeit; Ergebnisgröße je Einheit aus ``pickle`` von
       höchstens 8 gleichmäßig verteilten gemessenen Einheiten.
-    - Planen: :func:`simlev._lib.par_plan` (Kern ``sl_par_plan``) wählt Läufe c und Kern-Threads je Lauf; c = 1: der
+    - Planen: :func:`simlev._gpa_lib.par_plan` (Kern ``sl_par_plan``) wählt Läufe c und Kern-Threads je Lauf; c = 1: der
       Rest nacheinander.
     - Verteilen (c > 1, nur mit ``fork``): :func:`_forked` mit Mitschnitt der Warnungen; die Kinder
       zeigen Warnungen nicht, der Elternprozess gibt sie mit Ausgaben in Elementreihenfolge wieder
@@ -104,12 +104,12 @@ def _auto(X, FUN, max_runs=None):
     - Ohne ``fork`` (Windows, macOS) oder mit einem Prozessor: nacheinander.
     """
     import time
-    from .. import _lib
+    from .. import _gpa_lib
     n = len(X)
     _PAR_LAST[0] = (n, 1, None)            # letzter Plan (gemessene Elemente, Läufe, Threads; intern, für Proben)
-    if n <= 1 or _lib.nprocs() < 2 or not fork_available():
+    if n <= 1 or _gpa_lib.nprocs() < 2 or not fork_available():
         return [_unit(FUN, x) for x in X]
-    probe = _lib.par_probe(1)
+    probe = _gpa_lib.par_probe(1)
     res = []
     k, t_first, t_rest = 0, 0.0, 0.0
     while True:
@@ -133,8 +133,8 @@ def _auto(X, FUN, max_runs=None):
         ub = len(pickle.dumps(sel, protocol=pickle.HIGHEST_PROTOCOL)) / len(sel)
     except Exception:  # noqa: BLE001 - nicht pickelbar: Größe unbekannt
         ub = 0.0
-    np_ = _lib.nprocs()
-    c, cap = _lib.par_plan(n - k, u, ub, 1, nprocs_=np_, max_runs=np_ if max_runs is None else min(np_, int(max_runs)))
+    np_ = _gpa_lib.nprocs()
+    c, cap = _gpa_lib.par_plan(n - k, u, ub, 1, nprocs_=np_, max_runs=np_ if max_runs is None else min(np_, int(max_runs)))
     _PAR_LAST[0] = (k, c, cap)
     if c < 2:
         res.extend(_unit(FUN, x) for x in X[k:])
@@ -186,8 +186,8 @@ class _Stream(io.TextIOBase):
 
 
 def _warn_again(w) -> None:
-    """Warnung eines Kinds im Elternprozess auslösen wie am Ort im Kind: Modul aus der Datei (seit 1.6.4); seit 1.6.7
-    ohne Register der Wiederholungen (jede Warnung wie nacheinander, ``simlev._warnung``)."""
+    """Warnung eines Kinds im Elternprozess auslösen wie am Ort im Kind: Modul aus der Datei (seit 1.6.4); seit 1.7.0
+    ohne Register der Wiederholungen (jede Warnung wie nacheinander, ``simlev._irn_warnung``)."""
     message, category, filename, lineno = w
     mod = None
     for m in list(sys.modules.values()):
@@ -288,7 +288,7 @@ def _worker(conn, parent, others) -> None:
             pass
     _ext.slc_child_guard(int(parent))
     X, FUN = _JOB
-    from .. import _lib
+    from .. import _abh_lib
     try:
         while True:
             blk = conn.recv()
@@ -297,9 +297,9 @@ def _worker(conn, parent, others) -> None:
             i0, m = blk
             parts = []
             for i in range(i0, i0 + m):
-                hint0 = _lib._THREADS_HINT[0]
+                hint0 = _abh_lib._THREADS_HINT[0]
                 ok, val, chunks = _run_one(X, FUN, i)
-                if not hint0 and _lib._THREADS_HINT[0]:
+                if not hint0 and _abh_lib._THREADS_HINT[0]:
                     chunks = chunks + [(4, "")]       # Merker: Hinweis zu SIMLEV_THREADS in diesem Element
                 parts.append(_dumps(i, ok, val, chunks))
                 if not ok:
@@ -321,7 +321,7 @@ def _forked(X, FUN, n, cap=None):
     import multiprocessing as mp
     from multiprocessing.connection import wait as _wait
 
-    from .. import _lib
+    from .. import _ils_lib, _abh_lib
     from .._meldungen import EINGABE
     ctx = mp.get_context("fork")
     prev = _JOB
@@ -329,8 +329,8 @@ def _forked(X, FUN, n, cap=None):
     # Kern-Threads je Kind (seit 1.6.4): Prozessoren // Kinder, mindestens 1 (cores = "auto": aus dem
     # Plan); der Hinweis zu SIMLEV_THREADS erscheint höchstens einmal je Sitzung, bei der Wiedergabe an der Stelle wie
     # nacheinander (_replay_unit)
-    prev_cap = _lib._THREAD_CAP[0]
-    _lib._THREAD_CAP[0] = _lib.unit_threads(n) if cap is None else int(cap)
+    prev_cap = _abh_lib._THREAD_CAP[0]
+    _abh_lib._THREAD_CAP[0] = _ils_lib.unit_threads(n) if cap is None else int(cap)
     procs, active = [], {}
     nx = len(X)
     nxt = 0
@@ -405,7 +405,7 @@ def _forked(X, FUN, n, cap=None):
         return res
     finally:
         _JOB = prev
-        _lib._THREAD_CAP[0] = prev_cap
+        _abh_lib._THREAD_CAP[0] = prev_cap
         for p, pc in procs:
             try:
                 pc.close()
@@ -426,11 +426,11 @@ def _replay_unit(chunks) -> None:
     """Ausgaben eines Elements wiedergeben; der Hinweis zu SIMLEV_THREADS (Merker 4 des Kinds) höchstens einmal je
     Sitzung wie nacheinander."""
     if chunks and chunks[-1][0] == 4:
-        from .. import _lib
+        from .. import _gpa_lib, _abh_lib
         from .._meldungen import EINGABE
         chunks = chunks[:-1]
-        if _lib._THREADS_HINT[0]:
-            hint = EINGABE["hinweis.prozessoren"] % ("SIMLEV_THREADS", _lib.nprocs()) + "\n"
+        if _abh_lib._THREADS_HINT[0]:
+            hint = EINGABE["hinweis.prozessoren"] % ("SIMLEV_THREADS", _gpa_lib.nprocs()) + "\n"
             out, done = [], False
             for k, s in chunks:
                 if not done and k == 2 and hint in s:
@@ -438,5 +438,5 @@ def _replay_unit(chunks) -> None:
                 out.append((k, s))
             chunks = out
         else:
-            _lib._THREADS_HINT[0] = True
+            _abh_lib._THREADS_HINT[0] = True
     _replay(chunks)

@@ -14,11 +14,12 @@
 # | SIMLEV_SKIP_PRECOMPILE_EXT   | 1: Arbeitslast ohne die Erweiterungsmodule                     | Entwicklung |
 # | SIMLEV_CXX                   | C++-Compiler für Pkg.build (deps/build.jl; seit 1.6.0, bis 1.5.2 SIMLEV_CC) | Bau |
 # | SIMLEV_THREADS               | Threads der elementweisen Kerne (qt, pt; seit 1.6.0), höchstens und sonst Zahl der Prozessoren | Nutzer |
+# | SIMLEV_EXPERIMENTAL          | 0: kein Hinweis „experimentell“ (seit 1.7.1)                   | Nutzer      |
 #
 # Seit 1.0.0 entfallen SIMLEV_LAPACK (keine System-LAPACK) und
 # SIMLEV_R_SYS_TIME (feste Uhr für gosolnp), SIMLEV_LEGACY_TESTS (Tests neu aufgebaut), seit 1.4.2
 # SIMLEV_FULL_TESTS, SIMLEV_GOLDEN_DIR und SIMLEV_MODULE_DIR (Fälle bis 1.4.0; die Tests lesen SIMLEV_FAELLE_DIR).
-# Seit 1.6.3 ohne die Konstante `SWITCHES` (ohne Leser; die Tabelle oben ist die Übersicht, wie in Python). Seit 1.6.7
+# Seit 1.6.3 ohne die Konstante `SWITCHES` (ohne Leser; die Tabelle oben ist die Übersicht, wie in Python). Seit 1.7.0
 # entfällt SIMLEV_LAX_NA (fehlende Werte sind ein Zustand, die Vergleiche setzen NA = NaN immer).
 module REnv
 
@@ -28,11 +29,9 @@ collate() = get(ENV, "SIMLEV_COLLATE", "")
 "`SIMLEV_ICU` (leer, wenn nicht gesetzt)."
 icu_path() = get(ENV, "SIMLEV_ICU", "")
 
-# ── Prüfung ─────────────────────────────────────────────────────────────────
-"`SIMLEV_STRICT_ZERO` ungleich `0`: Vorzeichen der Null wird verglichen (Voreinstellung)."
-strict_zero() = get(ENV, "SIMLEV_STRICT_ZERO", "1") != "0"
-"Setzt `SIMLEV_COLLATE = value`, falls nicht gesetzt; `true`, wenn gesetzt wurde."
-set_collate_default!(value = "icu:root") = haskey(ENV, "SIMLEV_COLLATE") ? false : (ENV["SIMLEV_COLLATE"] = value; true)
+"""`SIMLEV_EXPERIMENTAL` ungleich `0` (Leerraum am Rand zählt nicht): Hinweis „experimentell“ einmal je Sitzung
+(Voreinstellung; seit 1.7.1)."""
+experimental() = strip(get(ENV, "SIMLEV_EXPERIMENTAL", ""), [' ', '\t', '\r', '\n']) != "0"
 
 # ── Entwicklung ─────────────────────────────────────────────────────────────
 "`SIMLEV_SKIP_PRECOMPILE=1`: keine Arbeitslast beim Vorkompilieren."
@@ -49,4 +48,5 @@ function threads()
     return n === nothing || n < 1 || n >= 2^31 ? 0 : n
 end
 
+include("pz_ipr.jl")   # Prüfzugang: Einheiten, die nur die Tests erreichen
 end # module

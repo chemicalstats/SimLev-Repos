@@ -8,7 +8,7 @@ nur Kurse (Pfade, Hebelreihen) oder Signale (Signalparameter einer Suche). Inner
 Vorlage (``_capture``: Eingabe der Tagesengine, Zustand vor der Engine, Kalender, Bausteine und die Teile der
 Auswertung ohne den Lauf). Spätere Aufrufe tauschen nur die Kurs- und Signalspalten (aufgefüllt wie in
 ``_sim_prepare_data``) und rechnen Engine und Auswertung in einem Kernaufruf (``_ext.sim_run_prepared``,
-``core/evaluate_core_impl.h`` ``simlev_run::run_prepared``); Meldungen der Engine und der Auswertung, Ergebnis und
+``core/slk_sim_evaluate.h`` ``simlev_run::run_prepared``); Meldungen der Engine und der Auswertung, Ergebnis und
 Fehler entstehen mit denselben Funktionen wie in ``simulation()``.
 
 Bitgleich zu ``simulation()``: dieselben Kernaufrufe in derselben Reihenfolge. Eine Vorlage entsteht nur, wenn die
@@ -33,7 +33,8 @@ import numpy as np
 import pandas as pd
 
 from . import _ext
-from ._sim_base import _FEE, _Frame, _StudyCache, _column, _isna
+from ._sim_base import _FEE, _Frame, _StudyCache, _isna
+from ._kon_sim_base import _column
 
 _MAX = 16          # gemerkte Vorlagen bzw. Schlüssel je Studie (älteste fällt heraus)
 _UNSTABLE = object()
@@ -206,7 +207,7 @@ def _prep_run(P: dict, data):
         if not (math.isfinite(lo) and math.isfinite(hi) and lo >= 1e-100 and hi <= 1e100):
             return None
         cols[a] = (k, v)
-    # seit 1.6.7: Signale mit NA (Hinweis in simulation()) rechnet simulation(), 0/1 als True/False wie dort
+    # seit 1.7.0: Signale mit NA (Hinweis in simulation()) rechnet simulation(), 0/1 als True/False wie dort
     for c, kind in P["sig"]:
         k, v = _colof(data, c)
         if k == "numeric":
@@ -220,7 +221,7 @@ def _prep_run(P: dict, data):
         if k != kind:
             return None
         cols[c] = (k, v)
-    # seit 1.6.7: Zeilen ohne Handel nach der Regel auto (Hinweis in simulation()) rechnet simulation()
+    # seit 1.7.0: Zeilen ohne Handel nach der Regel auto (Hinweis in simulation()) rechnet simulation()
     if raw.size > 1 and not bool(np.all(_sim_handel_auto([cols[a][1] for a in P["price"]], _colof(data, "date")[1]))):
         return None
     src = P["src"]
@@ -285,7 +286,7 @@ def _push(lst: list, e) -> None:
 def _sim_call_study(data, strategy, args: dict):
     """``simulation()`` in einer Studie: Vorlage nutzen, sonst vollständig rechnen (ab dem zweiten Aufruf mit
     derselben Strategie und denselben Argumenten als Vorlage merken)."""
-    from .engine import simulation
+    from ._sim_simulation import simulation
     C = _StudyCache
     i = _find(C.prep, strategy, args)
     if i >= 0:

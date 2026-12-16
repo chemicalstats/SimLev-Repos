@@ -1,5 +1,5 @@
-"""Vergleich der Kerne core/slc_rbase*.cpp (über simlev._ext) mit den R-Ergebnissen aus rbase_fuzz.R;
-seit 1.3.0 auch slc_rbase_num.cpp über seine Nutzer (R_strtod in RExpr, %% und %/%, format mit scientific()).
+"""Vergleich der Kerne core/slc_g*_rbase*.cpp (über simlev._ext) mit den R-Ergebnissen aus rbase_fuzz.R;
+seit 1.3.0 auch slc_gnu_rbase_num.cpp über seine Nutzer (R_strtod in RExpr, %% und %/%, format mit scientific()).
 
     Rscript tests/werkzeuge/gleichlauf/rbase_fuzz.R <ordner> [fälle]      # R als Orakel
     python3 tests/werkzeuge/gleichlauf/rbase_fuzz_cmp.py <ordner>         # Python (simlev._ext)
@@ -7,7 +7,7 @@ seit 1.3.0 auch slc_rbase_num.cpp über seine Nutzer (R_strtod in RExpr, %% und 
 Bitgleich heißt: gleiche 64 Bit; fehlende Ergebnisse gelten als gleich, wenn beide fehlen (ein Zustand, NA = NaN;
 Spalte nan_vz zählt fehlende Werte mit verschiedenen Bits).
 
-Erwartete Abweichungen (seit 1.6.7; wie tests/werkzeuge/gleichlauf/erwartet.tsv, Spalte „erwartet“, zählen nicht als
+Erwartete Abweichungen (seit 1.7.0; wie tests/werkzeuge/gleichlauf/erwartet.tsv, Spalte „erwartet“, zählen nicht als
 Abweichung): Summen, Mittel, Varianz, Kovarianz und Randsummen (Kernvertrag Regel 3: Summenregel in double, R long
 double) sowie Produkte (Regel 5) mit |x - r| <= 1e-12 * max(1, |r|) bei gleichen fehlenden Stellen; ohne Grenze bei
 Eingaben mit Beträgen über 1e300 oder unter 1e-300 (Über- und Unterlauf in double, nicht im Exponentenbereich von long
@@ -141,12 +141,6 @@ while not done():
         o = np.empty(nr if rows else nc)
         _ext.slc_r_margsums(x, nr, nc, narm, bool(mean), bool(rows), o)
         check(nm, o, rs[i], (nr, nc, x, narm), gross(x))
-nxt, done = reader("pow")
-while not done():
-    x, y, r = nxt(), nxt()[0], nxt()
-    o = np.empty(x.size)
-    _ext.slc_r_pow(x, float(y), o)
-    check("pow", o, r, (x, y))
 nxt, done = reader("order")
 while not done():
     nk = int(nxt()[0]); keys = nxt(); dec = nxt(); nl = int(nxt()[0]); r = nxt()
@@ -200,7 +194,7 @@ while not done():
             got = None
     check("cov" + ("_kendall" if kend else "") + ("_cor" if cr else ""), got, r, (n, ncx, x, ncy, y, use), gross(x, y))
 
-# 12 (seit 1.3.0) Nutzer von slc_rbase_num.cpp: R_strtod (as.numeric), %% und %/%, format (scientific())
+# 12 (seit 1.3.0) Nutzer von slc_gnu_rbase_num.cpp: R_strtod (as.numeric), %% und %/%, format (scientific())
 if os.path.exists(os.path.join(D, "strtod.bin")):
     import warnings
     from simlev._r import fmt as _fmt, rexpr as _rexpr, rformat as _rformat

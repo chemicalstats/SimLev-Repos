@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/vec_fuzz.R – Fuzz von Einteilen, Folgen, Median und Sortieren (seit 1.6.0 in Python und
-# Julia im C-Kern core/slc_rbase_vec.cpp: sl_r_bincode, sl_r_seq_len, sl_r_median; sort über sl_r_order)
+# Julia im C-Kern core/slc_gnu_rbase_vec.cpp: sl_r_bincode, sl_r_seq_len, sl_r_median; sort über sl_r_order)
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/vec_fuzz.R <n> <seed>
 #

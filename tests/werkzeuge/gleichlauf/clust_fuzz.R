@@ -1,6 +1,6 @@
 # tests/werkzeuge/gleichlauf/clust_fuzz.R – Fuzz von dist und hclust (seit 1.6.0 in Python und Julia im C-Kern
-# core/slc_rbase_clust.cpp: sl_r_dist, sl_r_hclust; bis 1.5.2 je eine Nachbildung in python/simlev/_r/stats_cluster.py
-# und julia/src/r/stats_cluster.jl)
+# core/slc_gnu_rbase_clust.cpp: sl_r_dist, sl_r_hclust; bis 1.5.2 je eine Nachbildung in python/simlev/_r/stats_cluster.py
+# und julia/src/r/pz_irn_rstats.jl)
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/clust_fuzz.R <n> <seed>
 #

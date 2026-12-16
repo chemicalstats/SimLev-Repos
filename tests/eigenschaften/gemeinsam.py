@@ -9,7 +9,7 @@ Zielerreichung, Störung). Jede Gruppe ist ein Modul ``tests/eigenschaften/<grup
 und Eigenschaften, die mit dem Dekorator ``eigenschaft`` angemeldet werden:
 
     @eigenschaft("E-03", gesetz="...", quelle="Strategie 5.2 (Skalierung)", gilt="heute",
-                 felder={"worth": toleranz(c=16)}, bausteine=["engine_core_impl.h:Engine"])
+                 felder={"worth": toleranz(c=16)}, bausteine=["slk_sim_engine.h:Engine"])
     def _(k):                       # k: Kontext
         for s in k.startwerte():
             ...

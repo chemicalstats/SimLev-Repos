@@ -1,4 +1,4 @@
-# tests/werkzeuge/gleichlauf/mom_fuzz.R – Fuzz der Momentum-Scores (seit 1.6.0 im Kern, core/slc_prep.cpp sl_mom_back,
+# tests/werkzeuge/gleichlauf/mom_fuzz.R – Fuzz der Momentum-Scores (seit 1.6.0 im Kern, core/slc_ind_prep.cpp sl_mom_back,
 # sl_mom_score; bis 1.5.2 je Sprache: Rückblick über Datumstext in R, Schleifen in Python und Julia).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/mom_fuzz.R <n> <seed>

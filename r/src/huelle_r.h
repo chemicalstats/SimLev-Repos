@@ -1,7 +1,7 @@
 /*
  * src/huelle_r.h -- gemeinsame Hilfen der R-Huellen (.Call) der C-Bibliothek slc (seit 1.6.3)
  *
- * Bis 1.6.2 stand jede dieser Funktionen wortgleich in mehreren Huellen (slc_r.cpp, prep_r.cpp,
+ * Bis 1.6.2 stand jede dieser Funktionen wortgleich in mehreren damaligen Huellen (slc_r.cpp, prep_r.cpp,
  * slc_r_linalg.cpp, slc_r_models.cpp, slc_r_opt.cpp). Einbinden innerhalb von extern "C" { ... }, nach
  * R.h, Rinternals.h, string.h und slc.h. Der Name beginnt bewusst nicht mit "slc": core/sync.py haelt
  * slc*-Dateien in r/src/ ohne Gegenstueck in core/ fuer veraltete Kernkopien.
@@ -9,7 +9,7 @@
  * Rueckmeldungen: der Kern springt nie; finish() gibt die gesammelten Warnungen in Reihenfolge mit
  * Rf_warningcall(R_NilValue, ...) aus (wie warning(call. = FALSE)) und einen Fehler mit
  * Rf_errorcall(R_NilValue, ...) (wie stop(call. = FALSE)). Benutzerabbruch: Rueckruf mit R_CheckUserInterrupt()
- * unter R_UnwindProtect (seit 1.6.7; kein longjmp im Kern): springt R dort (Strg-C oder ein Fehler wie ein abgelaufenes
+ * unter R_UnwindProtect (seit 1.7.0; kein longjmp im Kern): springt R dort (Strg-C oder ein Fehler wie ein abgelaufenes
  * Zeitlimit von setTimeLimit()), wird der Sprung angehalten und der Kern bricht mit SL_EINTR ab; finish() setzt den
  * Sprung danach mit R_ContinueUnwind fort, Strg-C bleibt so eine Unterbrechung und ein Zeitlimit wird ein Fehler.
  * 1.6.5 bis 1.6.6 ueber R_ToplevelExec mit anschliessendem Rf_onintr() (auch ein Zeitlimit wurde eine Unterbrechung);
@@ -22,7 +22,7 @@
 
 /* ── Kontext und Rueckmeldungen ── */
 
-/* Angehaltener Sprung aus dem Rueckruf (seit 1.6.7; gesichert mit R_PreserveObject), NULL ohne. R ruft die Kerne nur
+/* Angehaltener Sprung aus dem Rueckruf (seit 1.7.0; gesichert mit R_PreserveObject), NULL ohne. R ruft die Kerne nur
  * aus einem Thread; ctx_init gibt einen alten Sprung frei, den kein finish() fortgesetzt hat. */
 static SEXP r_abbruch = NULL;
 
@@ -68,7 +68,7 @@ static inline void finish(sl_ctx *cx, int st, int nprot)
     char msg[SL_MSG_LEN];
     for (i = 0; i < cx->n_warn; i++) Rf_warningcall(R_NilValue, "%s", cx->warn[i]);
     if (r_abbruch != NULL) {
-        /* seit 1.6.7: angehaltenen Sprung fortsetzen (Unterbrechung bzw. Fehler, etwa das Zeitlimit) statt des Fehlers
+        /* seit 1.7.0: angehaltenen Sprung fortsetzen (Unterbrechung bzw. Fehler, etwa das Zeitlimit) statt des Fehlers
          * "Benutzerabbruch", den tryCatch(error = ) verschluckte (1.6.5 bis 1.6.6 Rf_onintr()) */
         SEXP token = r_abbruch;
         r_abbruch = NULL;
@@ -111,8 +111,8 @@ static inline void need_real(SEXP x, const char *what)
     if (TYPEOF(x) != REALSXP) Rf_errorcall(R_NilValue, "interner Fehler: %s muss double sein", what);
 }
 
-/* integer der Laenge 1 ohne NA (seit 1.6.4 hier; bis 1.6.3 wortgleich als int1 in slc_r_opt.cpp und i1 in
- * slc_r_models.cpp; prep_r.cpp und slc_r_linalg.cpp haben eigene int1 mit anderen Regeln) */
+/* integer der Laenge 1 ohne NA (seit 1.6.4 hier; bis 1.6.3 wortgleich als int1 in den damaligen Huellen slc_r_opt.cpp und i1 in
+ * slc_r_models.cpp; b_gka.cpp, b_gpa.cpp, b_gsp.cpp, b_ind.cpp, b_gla.cpp und b_gmo.cpp haben eigene int1 mit anderen Regeln) */
 static inline int int1_strict(SEXP x, const char *what)
 {
     if (TYPEOF(x) != INTSXP || XLENGTH(x) != 1 || INTEGER(x)[0] == NA_INTEGER)
@@ -120,7 +120,7 @@ static inline int int1_strict(SEXP x, const char *what)
     return INTEGER(x)[0];
 }
 
-/* Zufallszustand als raw(32) bzw. Paar list(Ergebnis, Zustand) (seit 1.6.4 hier; bis 1.6.3 in slc_r.cpp und
+/* Zufallszustand als raw(32) bzw. Paar list(Ergebnis, Zustand) (seit 1.6.4 hier; bis 1.6.3 in den damaligen Huellen slc_r.cpp und
  * gleichwertig in slc_r_models.cpp) */
 static inline SEXP new_state(const sl_rng *r)
 {

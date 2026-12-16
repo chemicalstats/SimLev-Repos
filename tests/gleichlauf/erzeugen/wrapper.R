@@ -377,7 +377,7 @@ TB("create_strategy", "Druckausgabe von create_strategy je Zeile", vor = VOR, ze
     r"(summary(SL.create_strategy("A" => SL.asset_config("etf"; share = 0.6), "B" => SL.asset_config("etc", "signal", 0.4; signal_buy = "b", signal_sell = "s", spread = 0.1))); result = nothing)", inp = ein("wrapper/st_summary", c()))))
 ref_done()
 
-# seit 1.6.7: Auslöser mit Referenz 0 und UND-Verknüpfung über drei Auslöser (Erwartung mit dem Stand vor dem Umzug der
+# seit 1.7.0: Auslöser mit Referenz 0 und UND-Verknüpfung über drei Auslöser (Erwartung mit dem Stand vor dem Umzug der
 # Rechnung in den gemeinsamen Kern erzeugt)
 VOR <- list(r = r"()", py = r"()", jl = r"()")
 tdf0 <- data.frame(target_leverage = c(NA, 0, 0, 0.05, 0.2, 0.2, 0, 0.3, NA, 0.35), sigma_ewma = c(NA, NA, 0, 0, 0.1, 0.12, 0.3, 0.3, 0.31, 0))
@@ -394,7 +394,7 @@ SZ("umschicht_ausloeser_raender", "rebalance_trigger mit Referenz 0 (rel_leverag
   inp = list(tdf0 = tdf0))
 ref_done()
 
-# seit 1.6.7: Auslöser als Baum (or mit verschachteltem and und or, Teil mit eigenem df), Abweichung genau auf der
+# seit 1.7.0: Auslöser als Baum (or mit verschachteltem and und or, Teil mit eigenem df), Abweichung genau auf der
 # Schwelle, NaN, Spalte nur aus NA, Schwelle 0; Meldungen der Teilaufrufe in ihrer Reihenfolge (Erwartung mit dem Stand
 # vor dem Umzug der Rechnung in den gemeinsamen Kern erzeugt)
 set.seed(1571)

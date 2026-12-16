@@ -1,4 +1,4 @@
-/* python/src/_ext_slc_hull.h – gemeinsame Hilfen der slc-Hüllen _ext_slc*.cpp (seit 1.6.3; bis 1.6.2 je Datei
+/* python/src/_ext_slc_hull.h – gemeinsame Hilfen der slc-Hüllen _ext_*.cpp (seit 1.6.3; bis 1.6.2 je Datei
  * eine Kopie): Abbruchhaken und Abschluss eines slc-Aufrufs (Warnungen, Fehler), Puffer mit Typ- und
  * Längenprüfung. Innerhalb von extern "C" { ... } einbinden; static inline, damit Dateien ohne einzelne Hilfen
  * keine Warnung bekommen. Meldungen wortgleich wie bisher. */
@@ -27,14 +27,14 @@ static inline void ctx_init(sl_ctx *cx)
     cx->interrupted = py_interrupted;
 }
 
-/* Warnung an Python (seit 1.6.7) ueber simlev._warnung.warn: Klasse SimLevWarning, bei jedem Aufruf wie in R; Ort wie
+/* Warnung an Python (seit 1.7.0) ueber simlev._irn_warnung.warn: Klasse SimLevWarning, bei jedem Aufruf wie in R; Ort wie
  * PyErr_WarnEx(..., 1) die Python-Funktion, die den Kern aufrief. 0 = ok, -1 = Ausnahme gesetzt */
 static inline int py_warn(const char *msg)
 {
     static PyObject *fn = NULL;
     PyObject *r;
     if (!fn) {
-        PyObject *m = PyImport_ImportModule("simlev._warnung");
+        PyObject *m = PyImport_ImportModule("simlev._irn_warnung");
         if (!m) return -1;
         fn = PyObject_GetAttrString(m, "warn");
         Py_DECREF(m);

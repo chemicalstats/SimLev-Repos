@@ -1,6 +1,6 @@
 # tests/werkzeuge/gleichlauf/cor_fuzz.R – Fuzz von cor/cov (alle use, pearson/kendall/spearman), cov2cor und scale
-# (seit 1.6.0 in Python und Julia im C-Kern core/slc_rbase_cor.cpp: sl_r_cor, sl_r_cov2cor, sl_r_scale; pearson und
-# kendall über sl_r_cov in core/slc_rbase_cov.cpp)
+# (seit 1.6.0 in Python und Julia im C-Kern core/slc_gnu_rbase_cor.cpp: sl_r_cor, sl_r_cov2cor, sl_r_scale; pearson und
+# kendall über sl_r_cov in core/slc_gnu_rbase_cov.cpp)
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/cor_fuzz.R <n> <seed>
 #

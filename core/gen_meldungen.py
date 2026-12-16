@@ -162,7 +162,7 @@ def text_py(tab) -> str:
 
 def text_jl(tab) -> str:
     z = ["# julia/src/meldungen.jl – Meldungstabellen der Kerne (seit 1.6.0); " + KOPF + ".",
-         "# Nutzung: sim_engine.jl (Tagesengine), sim_evaluate.jl und engine.jl (Auswertung); Gegenstücke",
+         "# Nutzung: sim_engine.jl (Tagesengine), sim_evaluate.jl und sim_simulation.jl (Auswertung); Gegenstücke",
          "# r/R/meldungen.R und python/simlev/_meldungen.py.", ""]
     for t, liste in tab.items():
         z.append("const _MELD_%s = Dict{String,String}(" % name(t))

@@ -8,9 +8,9 @@
 # Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 # Änderungen:         Übertragung nach Python bzw. Julia (Julia nach der Python-Fassung) im von
 #                     SimLev genutzten Umfang: Datumsformat und -lesen rechnet der C-Kern
-#                     core/slc_rbase_date.cpp; seit 1.6.0 round/signif, formatReal/encodeReal,
+#                     core/slc_gka_rbase_date.cpp; seit 1.6.0 round/signif, formatReal/encodeReal,
 #                     as.character für Zahlen, formatC (str_signif) und sprintf der C-Kern
-#                     core/slc_rbase_fmt.cpp (eine Fassung für Python und Julia).
+#                     core/slc_gfm_rbase_fmt.cpp (eine Fassung für Python und Julia).
 """Formatierung und Druckausgabe wie R 4.3.3.
 
 Zeichengenaue Nachbildung von R's ``format``, ``formatC``,
@@ -56,7 +56,7 @@ Alle ``print_*``-Funktionen liefern den Text, den R mit
 abschließenden Zeilenumbruch).
 """
 from __future__ import annotations
-from .. import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
+from .. import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 
 import bisect
 import datetime as _dt
@@ -1585,7 +1585,7 @@ def sprintf(fmt, *args):
 
 
 # ── Datum ──────────────────────────────────────────────────────────────────
-# format.Date/strftime (C-Locale) rechnet der gemeinsame Kern core/slc_rbase_date.cpp (wie Julia).
+# format.Date/strftime (C-Locale) rechnet der gemeinsame Kern core/slc_gka_rbase_date.cpp (wie Julia).
 
 
 def _format_date_list(days, fmts):

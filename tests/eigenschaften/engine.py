@@ -82,7 +82,7 @@ def _mit_spalten(df, rng, ev):
                    "erste Sparplan-Zufluss erst nach t kommt.",
     quelle="Strategie 5.2 (Abschneidetest); Hilfe simulation(), Feld drawdowns",
     gilt="heute",
-    felder={"drawdowns": gleich()}, bausteine=["evaluate_core_impl.h:evaluate"])
+    felder={"drawdowns": gleich()}, bausteine=["slk_sim_evaluate.h:evaluate"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -100,8 +100,8 @@ def _(k):
                    "bis zum Vortag von t bitgleich (Termine, Signale, Steuer, Kosten, Ereignisse).",
     quelle="Strategie 5.2 (Abschneidetest)",
     felder={"reihen": gleich()},
-    bausteine=["engine_core_impl.h:Engine::run_days", "prepare_core_impl.h:prepare", "prepare_core_impl.h:sched_of",
-               "evaluate_core_impl.h:evaluate"])
+    bausteine=["slk_sim_engine.h:Engine::run_days", "slk_sim_prepare.h:prepare", "slk_sim_prepare.h:sched_of",
+               "slk_sim_evaluate.h:evaluate"])
 def _(k):
     for s in k.startwerte(4, 16):
         rng = k.rng(s)
@@ -120,7 +120,7 @@ def _(k):
                    "bis zum Vortag von t bitgleich.",
     quelle="Strategie 5.2 (Abschneidetest: Daten nach t geändert)",
     felder={"reihen": gleich()},
-    bausteine=["engine_core_impl.h:Engine::run_days", "evaluate_core_impl.h:evaluate"])
+    bausteine=["slk_sim_engine.h:Engine::run_days", "slk_sim_evaluate.h:evaluate"])
 def _(k):
     for s in k.startwerte(4, 16):
         rng = k.rng(s)
@@ -171,8 +171,8 @@ def _strat_steuer():
     quelle="Strategie 5.2 (Skalierung: Beträge mal Konstante, feste Beträge mitskaliert)",
     gilt="erwartet", verweis="Phase 2a (feste Schwelle 0,005 EUR bei Zahlung der Depotgebühr; Kernvertrag "
                              "Regel 7, benannte relative Schwellen)",
-    felder={"skaliert": gleich()}, bausteine=["engine_core_impl.h:Engine::day_custody",
-                                              "engine_core_impl.h:Engine::pay_one"])
+    felder={"skaliert": gleich()}, bausteine=["slk_sim_engine.h:Engine::day_custody",
+                                              "slk_sim_engine.h:Engine::pay_one"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -190,7 +190,7 @@ def _(k):
                    "und Drawdowns bleiben bitgleich.",
     quelle="Strategie 5.2 (Skalierung); Hilfe Bausteine: keine Cent-Rundung der Abgeltungsteuer",
     felder={"skaliert": gleich()},
-    bausteine=["engine_core_impl.h:Engine", "evaluate_core_impl.h:evaluate"])
+    bausteine=["slk_sim_engine.h:Engine", "slk_sim_evaluate.h:evaluate"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -207,7 +207,7 @@ def _(k):
                    "(Schranke c·κ·eps, κ = Zahl der Tage).",
     quelle="Strategie 5.2 (Skalierung)",
     felder={"skaliert": toleranz(c=8, bezug="feld")},
-    bausteine=["engine_core_impl.h:Engine", "evaluate_core_impl.h:evaluate"])
+    bausteine=["slk_sim_engine.h:Engine", "slk_sim_evaluate.h:evaluate"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -229,8 +229,8 @@ def _(k):
     "E-07", gesetz="Kurse je Anlage mal 2^k (Bruchteile erlaubt, ohne Splits) lassen worth, twr_index, drawdowns, "
                    "report und Steuern bitgleich.",
     quelle="Strategie 5.2 (Skalierung: Kurse mal Konstante lassen Renditen und Gewichte gleich)",
-    felder={"werte": gleich()}, bausteine=["engine_core_impl.h:Engine::market_update",
-                                           "engine_core_impl.h:Engine::perform_buy"])
+    felder={"werte": gleich()}, bausteine=["slk_sim_engine.h:Engine::market_update",
+                                           "slk_sim_engine.h:Engine::perform_buy"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -252,7 +252,7 @@ def _(k):
                    "(Schranke c·κ·eps, κ = Zahl der Tage).",
     quelle="Strategie 5.2 (Skalierung)",
     felder={"werte": toleranz(c=8, bezug="feld")},
-    bausteine=["engine_core_impl.h:Engine::market_update", "engine_core_impl.h:Engine::perform_buy"])
+    bausteine=["slk_sim_engine.h:Engine::market_update", "slk_sim_engine.h:Engine::perform_buy"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -278,7 +278,7 @@ def _(k):
                    "Rundung (Bruchteile erlaubt).",
     quelle="Hilfe split_rule (Bestand, Lots und Kurshistorie werden umgerechnet)",
     felder={"werte": toleranz(c=16, bezug="feld")},
-    bausteine=["engine_core_impl.h:Engine::day_split", "engine_core_impl.h:Engine::asset_split"])
+    bausteine=["slk_sim_engine.h:Engine::day_split", "slk_sim_engine.h:Engine::asset_split"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -301,7 +301,7 @@ def _(k):
                    "P_t / P_0 und twr_index = P_t / P_0 (reine Verzinsung).",
     quelle="Strategie 5.2 (Grenzfälle: Kosten und Steuer null ergibt reine Verzinsung)",
     felder={"verlauf": toleranz(c=4, bezug="element")},
-    bausteine=["engine_core_impl.h:Engine::market_update", "evaluate_core_impl.h:evaluate"])
+    bausteine=["slk_sim_engine.h:Engine::market_update", "slk_sim_evaluate.h:evaluate"])
 def _(k):
     for s in k.startwerte(5, 20):
         rng = k.rng(s)
@@ -320,7 +320,7 @@ def _(k):
     quelle="Strategie 5.2 (Grenzfälle: eine Anlage mit Gewicht null ändert nichts; Gewicht 0 lehnt asset_config ab, "
            "geprüft wird daher die ungenutzte Spalte)",
     felder={"reihen": gleich()},
-    bausteine=["prepare_core_impl.h:prepare", "engine_core_impl.h:Engine::run_days"])
+    bausteine=["slk_sim_prepare.h:prepare", "slk_sim_engine.h:Engine::run_days"])
 def _(k):
     for s in k.startwerte(3, 8):
         rng = k.rng(s)
@@ -339,7 +339,7 @@ def _(k):
     "E-12", gesetz="Kosten null wirken wie keine Kosten: sim_costs(order_fee = 0, dca_fee = 0, custody_fee = 0) "
                    "gibt dasselbe Ergebnis wie costs = None.",
     quelle="Strategie 5.2 (Grenzfälle); Hilfe simulation(costs = None: keine Kosten)",
-    felder={"ergebnis": gleich()}, bausteine=["engine_core_impl.h:Engine::fee_amount"])
+    felder={"ergebnis": gleich()}, bausteine=["slk_sim_engine.h:Engine::fee_amount"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -361,7 +361,7 @@ def _(k):
                    "(bis auf Rundung).",
     quelle="Strategie 5.2 (Grenzfälle: Kosten und Steuer gleich null)",
     felder={"ergebnis": toleranz(c=4, bezug="feld")},
-    bausteine=["engine_core_impl.h:Engine::pay_tax", "engine_core_impl.h:Engine::settle_vp"])
+    bausteine=["slk_sim_engine.h:Engine::pay_tax", "slk_sim_engine.h:Engine::settle_vp"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -407,7 +407,7 @@ def _vertauscht(k, nur_steuer):
                    "twr_index und report je Anlage bleiben bis auf Rundung gleich (ohne Steuer).",
     quelle="Strategie 5.2 (Vertauschung)",
     felder={"werte": toleranz(c=8, bezug="feld")},
-    bausteine=["engine_core_impl.h:Engine::pay_order", "engine_core_impl.h:Engine::day_rebalance"])
+    bausteine=["slk_sim_engine.h:Engine::pay_order", "slk_sim_engine.h:Engine::day_rebalance"])
 def _(k):
     _vertauscht(k, False)
 
@@ -419,8 +419,8 @@ def _(k):
            "Reihenfolge in strategy)",
     gilt="heute",
     felder={"werte": toleranz(c=8, bezug="feld")},
-    bausteine=["engine_core_impl.h:Engine::day_rebalance", "engine_core_impl.h:Engine::reb_fixpoint",
-               "engine_core_impl.h:Engine::bt_add"])
+    bausteine=["slk_sim_engine.h:Engine::day_rebalance", "slk_sim_engine.h:Engine::reb_fixpoint",
+               "slk_sim_engine.h:Engine::bt_add"])
 def _(k):
     _vertauscht(k, True)
 
@@ -448,8 +448,8 @@ def _luecken(rng, df, namen, anteil=0.06):
                    "worth = Σ report.total, report.total = report.worth + report.money.",
     quelle="Bündelplan B3, Abnahme (Bilanz geht auf, auch mit wartendem Geld)",
     felder={"bilanz": toleranz(c=8, bezug="feld")},
-    bausteine=["engine_core_impl.h:Engine::day_pending", "engine_core_impl.h:Engine::day_rebalance",
-               "engine_core_impl.h:Engine::day_trade", "prepare_core_impl.h:prepare"])
+    bausteine=["slk_sim_engine.h:Engine::day_pending", "slk_sim_engine.h:Engine::day_rebalance",
+               "slk_sim_engine.h:Engine::day_trade", "slk_sim_prepare.h:prepare"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -484,7 +484,7 @@ def _(k):
                    "Zeilen.",
     quelle="Bündelplan B3, Abnahme (bei gleichen Kalendern ändert KAL-3 nichts)",
     felder={"ergebnis": gleich()},
-    bausteine=["prepare_core_impl.h:prepare", "engine_core_impl.h:Engine::day_pending"])
+    bausteine=["slk_sim_prepare.h:prepare", "slk_sim_engine.h:Engine::day_pending"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -511,7 +511,7 @@ def _(k):
                    "Angabe, auch mit verschiedenen Handelstagen je Anlage.",
     quelle="Bündelplan B3, Abnahme (E-CASH mit Standard 0 ändert nichts)",
     felder={"ergebnis": gleich()},
-    bausteine=["engine_core_impl.h:Engine::accrue", "engine_core_impl.h:Engine::batch_market_update"])
+    bausteine=["slk_sim_engine.h:Engine::accrue", "slk_sim_engine.h:Engine::batch_market_update"])
 def _(k):
     for s in k.startwerte(3, 10):
         rng = k.rng(s)
@@ -531,7 +531,7 @@ def _(k):
     "E-15", gesetz="Die Reihenfolge der Spalten in data (bei gleicher strategy) ändert nichts; Kursspalten werden "
                    "über den Namen gefunden.",
     quelle="Hilfe simulation(data: je eine Kursspalte pro Asset, Name wie in strategy)",
-    felder={"ergebnis": gleich()}, bausteine=["prepare_core_impl.h:prepare"])
+    felder={"ergebnis": gleich()}, bausteine=["slk_sim_prepare.h:prepare"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -554,8 +554,8 @@ def _(k):
                    "Einzahlungen (Order-, Sparplan- und Depotgebühr, Steuer ohne Gewinn null).",
     quelle="Strategie 5.2 (Bilanz: Einzahlungen, Kosten, Steuern und Endwert gehen auf); Hilfe simulation(fees_paid)",
     felder={"bilanz": toleranz(c=8, bezug="element")},
-    bausteine=["engine_core_impl.h:Engine::fee_amount", "engine_core_impl.h:Engine::day_custody",
-               "engine_core_impl.h:Engine::dca_flows"])
+    bausteine=["slk_sim_engine.h:Engine::fee_amount", "slk_sim_engine.h:Engine::day_custody",
+               "slk_sim_engine.h:Engine::dca_flows"])
 def _(k):
     for s in k.startwerte(5, 20):
         rng = k.rng(s)
@@ -577,7 +577,7 @@ def _(k):
                    "report.money, invested = start_value + kumulierte Zuflüsse aus report.flows.",
     quelle="Hilfe simulation() (Felder worth, invested, report)",
     felder={"bilanz": toleranz(c=8, bezug="feld")},
-    bausteine=["engine_core_impl.h:Engine::total_report", "engine_core_impl.h:Engine::dca_flows"])
+    bausteine=["slk_sim_engine.h:Engine::total_report", "slk_sim_engine.h:Engine::dca_flows"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -600,7 +600,7 @@ def _(k):
     "E-18", gesetz="Mit Sparplan erfüllt cagr die XIRR-Gleichung S(1+r)^T + Σ F_i (1+r)^(T−t_i) = W_n (Jahre = "
                    "Kalendertage/365,25, S = start_value plus Rate am Starttag).",
     quelle="Hilfe simulation(), Feld cagr",
-    felder={"xirr": toleranz(c=64, bezug="element")}, bausteine=["evaluate_core_impl.h:xirr"])
+    felder={"xirr": toleranz(c=64, bezug="element")}, bausteine=["slk_sim_evaluate.h:xirr"])
 def _(k):
     for s in k.startwerte(5, 20):
         rng = k.rng(s)
@@ -626,7 +626,7 @@ def _(k):
                    "ohne Zuflüsse cagr = (W_n/S)^(1/T) − 1 und ulcer_index = Wurzel des mittleren quadrierten "
                    "Drawdowns.",
     quelle="Hilfe simulation(), Felder cagr, drawdowns, statistics",
-    felder={"kennzahl": toleranz(c=64, bezug="element")}, bausteine=["evaluate_core_impl.h:evaluate"])
+    felder={"kennzahl": toleranz(c=64, bezug="element")}, bausteine=["slk_sim_evaluate.h:evaluate"])
 def _(k):
     for s in k.startwerte(5, 20):
         rng = k.rng(s)
@@ -649,7 +649,7 @@ def _(k):
 @eigenschaft(
     "E-20", gesetz="Mit liquidate = TRUE hält am letzten Tag keine Anlage mehr Bestand (report.worth = 0).",
     quelle="Hilfe simulation(liquidate)",
-    felder={"bestand": gleich()}, bausteine=["engine_core_impl.h:Engine::day_liquidate"])
+    felder={"bestand": gleich()}, bausteine=["slk_sim_engine.h:Engine::day_liquidate"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -665,8 +665,8 @@ def _(k):
 @eigenschaft(
     "E-21", gesetz="Ohne Bruchteile (fractions = FALSE) hält jede Anlage nur ganze Stücke (offene Lots).",
     quelle="Hilfe simulation(fractions)",
-    felder={"stuecke": gleich()}, bausteine=["engine_core_impl.h:Engine::calculate_sell_count",
-                                             "engine_core_impl.h:Engine::pay_one"])
+    felder={"stuecke": gleich()}, bausteine=["slk_sim_engine.h:Engine::calculate_sell_count",
+                                             "slk_sim_engine.h:Engine::pay_one"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -705,7 +705,7 @@ def _ziel_lauf(rng, n, steuer):
     "E-22", gesetz="Nach einem Rebalancing ohne Steuer und Kosten stimmen die Ist-Gewichte am Rebalancing-Tag mit "
                    "den Zielgewichten überein.",
     quelle="Strategie 5.2 (Zielerreichung)",
-    felder={"gewicht": toleranz(c=16, bezug="eins")}, bausteine=["engine_core_impl.h:Engine::day_rebalance"])
+    felder={"gewicht": toleranz(c=16, bezug="eins")}, bausteine=["slk_sim_engine.h:Engine::day_rebalance"])
 def _(k):
     for s in k.startwerte(5, 20):
         ist, ziel = _ziel_lauf(k.rng(s), k.anzahl(500, 1000), False)
@@ -718,8 +718,8 @@ def _(k):
     quelle="Strategie 5.2 (Zielerreichung, Abnahme für S-3)",
     gilt="heute",
     felder={"gewicht": toleranz(c=16, bezug="eins")},
-    bausteine=["engine_core_impl.h:Engine::day_rebalance", "engine_core_impl.h:Engine::reb_fixpoint",
-               "engine_core_impl.h:Engine::bt_add"])
+    bausteine=["slk_sim_engine.h:Engine::day_rebalance", "slk_sim_engine.h:Engine::reb_fixpoint",
+               "slk_sim_engine.h:Engine::bt_add"])
 def _(k):
     for s in k.startwerte(5, 20):
         ist, ziel = _ziel_lauf(k.rng(s), k.anzahl(500, 1000), True)
@@ -742,7 +742,7 @@ def _kalender(df, namen=("A", "B")):
                    "dasselbe Ergebnis an den echten Handelstagen und dieselben Kennzahlen.",
     quelle="Bündelplan B1, Abnahme (gleiches Ergebnis für jede Tabellenform)",
     felder={"ergebnis": toleranz(c=8, bezug="feld")},
-    bausteine=["prepare_core_impl.h:dates_flags", "prepare_core_impl.h:sched_of", "evaluate_core_impl.h:evaluate"])
+    bausteine=["slk_sim_prepare.h:dates_flags", "slk_sim_prepare.h:sched_of", "slk_sim_evaluate.h:evaluate"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -767,7 +767,7 @@ def _(k):
     "E-25", gesetz="Eine Kalendertabelle ohne Attribut filled gibt dasselbe Ergebnis wie mit filled (Wochenenden und "
                    "Feiertage werden erkannt).",
     quelle="Bündelplan B1, Abnahme (gleiches Ergebnis für Kalendertabelle mit und ohne filled)",
-    felder={"kennzahl": toleranz(c=8, bezug="element")}, bausteine=["prepare_core_impl.h:dates_flags"])
+    felder={"kennzahl": toleranz(c=8, bezug="element")}, bausteine=["slk_sim_prepare.h:dates_flags"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -787,9 +787,9 @@ def _(k):
                    "ohne Signal).",
     quelle="Hilfe signal_state (beide TRUE ändern den Zustand nicht); Bündelplan B3, Abnahme",
     gilt="heute",
-    felder={"ergebnis": gleich()}, bausteine=["engine_core_impl.h:Engine::buy_signal",
-                                              "engine_core_impl.h:Engine::sell_signal",
-                                              "engine_core_impl.h:Engine::day_trade"])
+    felder={"ergebnis": gleich()}, bausteine=["slk_sim_engine.h:Engine::buy_signal",
+                                              "slk_sim_engine.h:Engine::sell_signal",
+                                              "slk_sim_engine.h:Engine::day_trade"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -818,7 +818,7 @@ def _(k):
                    "Rahmen der Störung (Schranke c·κ·1e-13, mindestens 1e-12).",
     quelle="Strategie 5.3 (Störungstest)",
     felder={"streuung": toleranz(c=1, bezug="feld")},
-    bausteine=["engine_core_impl.h:Engine", "evaluate_core_impl.h:evaluate"])
+    bausteine=["slk_sim_engine.h:Engine", "slk_sim_evaluate.h:evaluate"])
 def _(k):
     for s in k.startwerte(4, 12):
         rng = k.rng(s)
@@ -842,7 +842,7 @@ def _(k):
 @eigenschaft(
     "E-28", gesetz="Derselbe Aufruf zweimal gibt bitgleiche Ergebnisse.",
     quelle="Strategie 5.1 (Reliabilität: bei gleicher Lage dasselbe Ergebnis)",
-    felder={"ergebnis": gleich()}, bausteine=["engine_core_impl.h:Engine"])
+    felder={"ergebnis": gleich()}, bausteine=["slk_sim_engine.h:Engine"])
 def _(k):
     rng = k.rng(k.startwerte(1, 1)[0])
     n = 400

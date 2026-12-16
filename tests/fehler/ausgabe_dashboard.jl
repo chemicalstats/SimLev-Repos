@@ -93,14 +93,22 @@
     end
     @test SimLev.Optimize._lw_hint() === true
 
-    # Zahltexte unter deutscher Spracheinstellung (LC_NUMERIC de_DE.UTF-8 im Prozess): Punkt wie unter C
+    # Zahltexte unter deutscher Spracheinstellung (LC_NUMERIC de_DE.UTF-8 im Prozess): Punkt wie unter C.
+    # Ohne SIMLEV_LOCPATH (glibc-Ordner mit übersetzter Locale de_DE.UTF-8) bzw. wenn setlocale scheitert:
+    # als übersprungen gezählt (wie pytest.skip in Python), nicht stillschweigend weggelassen
     pfad = get(ENV, "SIMLEV_LOCPATH", "")
-    if Sys.islinux() && !isempty(pfad)
+    if !(Sys.islinux() && !isempty(pfad))
+        @test_skip SimLev.r_sprintf("%.2f", 7.5) == "7.50"
+    else
         alt_lp = get(ENV, "LOCPATH", nothing); ENV["LOCPATH"] = pfad
         alt = unsafe_string(ccall(:setlocale, Cstring, (Cint, Ptr{Cchar}), 1, C_NULL))
         ok = ccall(:setlocale, Cstring, (Cint, Cstring), 1, "de_DE.UTF-8") != C_NULL
         try
-            ok && @test SimLev.r_sprintf("%.2f", 7.5) == "7.50"
+            if ok
+                @test SimLev.r_sprintf("%.2f", 7.5) == "7.50"
+            else
+                @test_skip SimLev.r_sprintf("%.2f", 7.5) == "7.50"
+            end
         finally
             ccall(:setlocale, Cstring, (Cint, Cstring), 1, alt)
             alt_lp === nothing ? delete!(ENV, "LOCPATH") : (ENV["LOCPATH"] = alt_lp)

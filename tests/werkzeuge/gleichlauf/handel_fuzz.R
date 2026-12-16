@@ -1,6 +1,6 @@
-# tests/werkzeuge/gleichlauf/handel_fuzz.R – Fuzz der Handelstag-Regeln (seit 1.6.7 an einer Stelle im Kern:
-# trading_mask mit Zusatzregel und Mehrspaltenmaske in core/indicator_core_impl.h, Ausführungszeilen sl_kal_termin in
-# core/slc_kal.cpp; bis 1.6.6 standen die Zusatzregeln neben der Maske in den Sprachen).
+# tests/werkzeuge/gleichlauf/handel_fuzz.R – Fuzz der Handelstag-Regeln (seit 1.7.0 an einer Stelle im Kern:
+# trading_mask mit Zusatzregel und Mehrspaltenmaske in core/slk_ind_core.h, Ausführungszeilen sl_kal_termin in
+# core/slc_gka_kal.cpp; bis 1.6.6 standen die Zusatzregeln neben der Maske in den Sprachen).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/handel_fuzz.R <n> <seed>
 #
@@ -26,7 +26,7 @@ args <- commandArgs(TRUE)
 N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] else 20261126)
 ref_bereich("handel_fuzz", alle = TRUE); ref_init("handel_fuzz")
 
-PY <- paste0("from simlev import tactical as T, dependence as DEP, indicators as IN, analysis_tests as AT\n",
+PY <- paste0("from simlev import _pz_ind as IN, _ind_analysis_tests as AT\nfrom namensraum import namensraum\nT = namensraum('_ind_tactical', '_tak_tactical')\nfrom namensraum import namensraum\nDEP = namensraum('_por_dependence', '_gnu_dependence')\n",
              "vek = lambda x: x if isinstance(x, pd.DataFrame) else np.atleast_1d(x)\n")
 JL <- "T = SL.Tactical; DEP = SL.Dependence; IN = SL.Indicators; AT = SL.AnalysisTests; vek(x) = x isa AbstractVector ? x : [x]\n"
 qr <- function(x) sprintf("c(%s)", paste0("'", x, "'", collapse = ", "))

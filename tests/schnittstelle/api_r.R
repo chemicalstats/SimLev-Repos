@@ -68,7 +68,7 @@ for (f in sort(list.files(file.path(root, "r", "R"), pattern = "[.][Rr]$", full.
   }
 }
 
-# Argumente, die der Rumpf mit match.arg(<arg>, ...) auswertet (seit 1.6.7 auch ueber .sl_arg(<arg>, ...), match.arg mit
+# Argumente, die der Rumpf mit match.arg(<arg>, ...) auswertet (seit 1.7.0 auch ueber .sl_arg(<arg>, ...), match.arg mit
 # Paketmeldung): Ihr Standardwert c("a", "b", ...) ist die Auswahl, wirksam ist das erste Element.
 match_arg_names <- function(fun) {
   found <- character()

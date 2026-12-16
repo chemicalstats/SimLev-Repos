@@ -2,7 +2,7 @@
 # simulation(), Phase 6: Auswertung (sim_evaluate.R) und Hauptfunktion
 # ─────────────────────────────────────────────────────────────────────────────
 
-# rechnet der C++-Kern core/evaluate_core_impl.h (simlev_c_eval_*) Wertreihen, Renditen, XIRR,
+# rechnet der C++-Kern core/slk_sim_evaluate.h (simlev_c_eval_*) Wertreihen, Renditen, XIRR,
 # Drawdowns, Kennzahlen und die Ursachen nicht definierter Kennzahlen; Warnungen, Abbrüche und Ursachen kommen als
 # Codes mit Werten, die Texte setzt dieses Modul wortgleich zu R. Hier bleiben risk_free (Spalte von data), die
 # Texte und das Ergebnisobjekt.
@@ -48,7 +48,7 @@ function _sim_risk_free(risk_free, fr::_Frame, n_days_sim::Int)
     return fill(Float64(risk_free), n_days_sim)
 end
 
-# Namen der Kennzahlen und Ursachen (enum Stat, Metric, Reason in core/evaluate_core_impl.h)
+# Namen der Kennzahlen und Ursachen (enum Stat, Metric, Reason in core/slk_sim_evaluate.h)
 const _EVAL_STATS = ("mean", "sd", "cv", "risk_free", "skewness", "kurtosis", "lpm", "hpm", "sharpe", "sortino",
                      "calmar", "omega", "gain_to_pain", "serenity", "martin_ratio", "max_drawdown", "average_drawdown",
                      "ulcer_index", "longest_drawdown", "avg_recovery_time")
@@ -59,7 +59,7 @@ const _EVAL_REASONS = ("too_short", "negative_end_value", "no_irr_solution", "ze
 # Texte aus core/meldungen.tsv (meldungen.jl); Ursachen ohne Werte (Text fest)
 const _EVAL_FIXED = Dict(k => _MELD_EVAL_DETAIL[string(k)] for k in (6, 7, 9, 11, 13, 14, 15, 16))
 
-"Klartext einer Ursache (enum Detail in core/evaluate_core_impl.h); Texte aus `_MELD_EVAL_DETAIL`."
+"Klartext einer Ursache (enum Detail in core/slk_sim_evaluate.h); Texte aus `_MELD_EVAL_DETAIL`."
 function _eval_detail(d::Integer, v, why_text)
     m = _MELD_EVAL_DETAIL
     d == 0 && return r_sprintf(m["0"], _n_tage(Int(v[1])))
@@ -125,10 +125,10 @@ function _sim_eval_static(R::Run, start_date::Int, stopp_date::Int, fr::_Frame)
     end
     return (rf = rf, rf_err = rf_err, day = Float64.(fl.flag_date),
             filled = any(fl.flag_filled) ? Int32.(fl.flag_filled) : Int32[],
-            sc = Float64[start_date, stopp_date, cfg.start_value, cfg.dd_basis])   # seit 1.6.7 mit dd_basis
+            sc = Float64[start_date, stopp_date, cfg.start_value, cfg.dd_basis])   # seit 1.7.0 mit dd_basis
 end
 
-"Seit 1.6.7: Hinweis, wenn Investmentfonds ohne Basiszins besteuert werden (ohne Vorabpauschale; R: `.sim_hint_base_rate`)."
+"Seit 1.7.0: Hinweis, wenn Investmentfonds ohne Basiszins besteuert werden (ohne Vorabpauschale; R: `.sim_hint_base_rate`)."
 function _sim_hint_base_rate(cfg, base_rate_flex, tax_regimes, nm)
     (cfg.tax_mode != "person" || cfg.base_rate !== nothing || base_rate_flex === true) && return nothing
     f = String[nm[i] for i in eachindex(nm) if tax_regimes[i] == "investment_fund"]
@@ -149,7 +149,7 @@ function _sim_evaluate(R::Run, sim::Sim, start_date::Int, stopp_date::Int, fr::_
     nb = Float64[length(sim.trades[a].buys) for a in 1:na]
     ns = Float64[length(sim.trades[a].sells) for a in 1:na]
     cnt = zeros(Int64, 2)
-    h = ccall((:simlev_c_eval_new, LIBSLC), Ptr{Cvoid}, ())
+    h = SLib.simlev_c_eval_new()
     h == C_NULL && throw(OutOfMemoryError())
     try
         pt = Ptr{Float64}[pointer(sim.report[a].total) for a in 1:na]
@@ -158,10 +158,7 @@ function _sim_evaluate(R::Run, sim::Sim, start_date::Int, stopp_date::Int, fr::_
         pm = Ptr{Float64}[pointer(sim.report[a].money) for a in 1:na]
         pp = Ptr{Float64}[pointer(sim.market[a].asset_price) for a in 1:na]
         GC.@preserve sim pt pf pw pm pp day filled sc sm nb ns rf cnt begin
-            rc = ccall((:simlev_c_eval_run, LIBSLC), Cint,
-                       (Ptr{Cvoid}, Int64, Int64, Ptr{Ptr{Float64}}, Ptr{Ptr{Float64}}, Ptr{Ptr{Float64}},
-                        Ptr{Ptr{Float64}}, Ptr{Ptr{Float64}}, Ptr{Float64}, Ptr{Int32}, Ptr{Float64}, Ptr{Float64},
-                        Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Int64, Int32, Ptr{Int64}),
+            rc = SLib.simlev_c_eval_run(
                        h, n, na, pt, pf, pw, pm, pp, day, isempty(filled) ? Ptr{Int32}(C_NULL) : pointer(filled), sc, sm,
                        nb, ns, rf_err === nothing ? pointer(rf) : Ptr{Float64}(C_NULL),
                        rf_err === nothing ? length(rf) : 0, Int32(rf_err === nothing) + Int32(2 * cfg.dd_basis), cnt)
@@ -169,7 +166,7 @@ function _sim_evaluate(R::Run, sim::Sim, start_date::Int, stopp_date::Int, fr::_
         CAbi.check(rc)
         return _sim_eval_output(h, n, na, cnt, rf_err, sim.names)
     finally
-        ccall((:simlev_c_eval_free, LIBSLC), Cvoid, (Ptr{Cvoid},), h)
+        SLib.simlev_c_eval_free(h)
     end
 end
 
@@ -181,10 +178,7 @@ function _sim_eval_output(h::Ptr{Cvoid}, n::Int, na::Int, cnt::Vector{Int64}, rf
     stv = zeros(20); buys = zeros(na); sells = zeros(na); why_i = zeros(Int32, 4); why_v = zeros(6)
     err = zeros(Int32, 1)
     um_i = zeros(Int32, 3 * cnt[1]); um_v = zeros(3 * cnt[1]); msg_c = zeros(Int32, cnt[2]); msg_v = zeros(4 * cnt[2])
-    ccall((:simlev_c_eval_get, LIBSLC), Cvoid,
-          (Ptr{Cvoid}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Int32}, Ptr{Float64},
-           Ptr{Float64}, Ptr{Float64}, Ptr{Int32}, Ptr{Float64}, Ptr{Int32}, Ptr{Float64}, Ptr{Int32}, Ptr{Float64},
-           Ptr{Int32}),
+    SLib.simlev_c_eval_get(
           h, tw, twr, inv, dd, scal, ints, stv, buys, sells, why_i, why_v, um_i, um_v, msg_c, msg_v, err)
     for i in eachindex(msg_c)
         _eval_warn(msg_c[i], view(msg_v, 4i-3:4i))
@@ -216,7 +210,7 @@ function _sim_result(R::Run, sim::Sim, r::_Eval, statistics::RList, undefined_me
     tax_mode = cfg.tax_mode
     te = cfg.tariff_env
     t = sim.totals
-    # Zahlen des Steuerberichts im Kern (seit 1.6.7, research_vec op 64 Art 0): 100 * bonus je Asset (nur tax_mode =
+    # Zahlen des Steuerberichts im Kern (seit 1.7.0, research_vec op 64 Art 0): 100 * bonus je Asset (nur tax_mode =
     # "person"), Ersparnis des Pauschbetrags, im Folgejahr genutzter Pauschbetrag, Saldo der privaten Veräußerungen
     bon = tax_mode == "person" ? Float64[sim.assets[a].bonus for a in eachindex(sim.names)] : Float64[]
     nb = length(bon)
@@ -815,7 +809,7 @@ Engine mit den flachen Argumenten (bis 0.8.0 öffentlich; R: `.simulation_flat`)
 `simulation()` übersetzt die Bausteine mit `_sim_from_blocks` hierher (einziger
 Aufrufer: Prüfungen der Bausteine entfallen, Meldungen nennen die Bausteine;
 der flache Weg ohne Bausteine mit eigenen Prüfungen ist entfallen). Die Aufrufer mit `sim_args` gehen seit 0.9.0 über
-`simulation()` (`_sim_args_set`, `_sim_call` in sim_blocks.jl).
+`simulation()` (`_sim_args_set`, `_sim_call` in sim_blocks.jl, ueb_sim_blocks.jl).
 `tax_tariff`: `nothing`, Dateipfad oder `tax_tariff()`.
 """
 function _simulation_flat(data, strategy; start_value = 10000, details = false, liquidate = false,
@@ -848,7 +842,7 @@ function _simulation_flat(data, strategy; start_value = 10000, details = false, 
     got = _prep_cap_take() ? _prep_probe(pa) : nothing
     cfg, fr, split_thresh, start_date, stopp_date, fill_src, sim, fl, ew = got === nothing ? _sim_phases12(io, pa) : got
     cfg.event_col !== nothing && (event_weight = ew)
-    # seit 1.6.7: Grundlage der Drawdowns (Kern: 1 Depotwert, 2 twr_index); mit Sparplan nach dca_plan(drawdown),
+    # seit 1.7.0: Grundlage der Drawdowns (Kern: 1 Depotwert, 2 twr_index); mit Sparplan nach dca_plan(drawdown),
     # ohne Sparplan der Depotwert (bis 1.6.6 nach dem ersten Zufluss in den Daten)
     cfg.dd_basis = (_is_true(dca_mode) && dca_drawdown != "worth") ? 2 : 1
     event_weight isa Union{Nothing,Vector{Pair{String,Any}}} || (event_weight = Pair{String,Any}[p for p in _kvpairs(event_weight)])
@@ -860,14 +854,14 @@ function _simulation_flat(data, strategy; start_value = 10000, details = false, 
     es = got === nothing ? nothing :
          _prep_capture(data, R, sim, fr, fill_src, E, start_date, stopp_date, details, base_rate_flex, base_rate_data,
                        event_weight)
-    h = ccall((:simlev_c_engine_new, LIBSLC), Ptr{Cvoid}, ())
+    h = SLib.simlev_c_engine_new()
     h == C_NULL && throw(OutOfMemoryError())
     try
         flags_out = zeros(Int32, E.n)
         rc = _engine_ccall(h, C_NULL, E, sim, R.fl, flags_out, nothing)
         _sim_engine_output!(h, rc, R, sim, E, flags_out)
     finally
-        ccall((:simlev_c_engine_free, LIBSLC), Cvoid, (Ptr{Cvoid},), h)
+        SLib.simlev_c_engine_free(h)
     end
     _sim_hint_base_rate(cfg, pa.base_rate_flex, R.fl.tax_regimes, R.fl.flag_assets)
     # 6. Auswertung im C++-Kern und Ergebnisobjekt

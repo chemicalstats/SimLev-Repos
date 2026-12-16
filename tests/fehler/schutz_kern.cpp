@@ -2,7 +2,7 @@
 // direkte Aufrufe von simlev_prepare::prepare und simlev_engine::Engine::setup mit fehlenden Angaben.
 // Übersetzt und geladen von tests/fehler/test_schutz.py (ctypes); die übrigen Kernfunktionen (sl_*) kommen aus der
 // geladenen Python-Erweiterung. Rückgabe jeweils der Rückgabewert des Kerns.
-#include "engine_core_impl.h"
+#include "slk_sim_engine.h"
 
 #include <cstdint>
 #include <vector>

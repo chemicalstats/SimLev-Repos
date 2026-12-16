@@ -25,6 +25,20 @@
     @test werte(r)[6] == 1.0 && !occursin("proportional", err)
     r, err = mit_stderr(() -> SL.AnalysisTests.sharpe_test(x, -2 .* x; frequency = "day"))
     @test werte(r)[6] < 1 && werte(r)[4] > 0
+    # sharpe_test: Ergebnis unabhängig von der Maßeinheit, auch mit kernel = "qs" und prewhiten (wie
+    # tests/methodik/test-signale-taktik.R; Streuung 1 je Periode)
+    e1 = sin.((1:250) .* 1.37) .* 1.4 .+ cos.((1:250) .* 0.29)
+    e2 = cos.((1:250) .* 2.11) .* 1.2 .- sin.((1:250) .* 0.71) .* 0.6
+    a = 0.1 .+ e1
+    b = 0.1 .+ 0.5 .* e1 .+ sqrt(0.75) .* e2
+    for v in ((;), (; prewhiten = true), (; kernel = "qs"), (; kernel = "qs", prewhiten = true),
+              (; method = "bootstrap", B = 99, seed = 1))
+        st(x, y) = werte(SL.AnalysisTests.sharpe_test(x, y; ppy = 52, v...))[1:8]
+        r1 = st(a, b)
+        for (x, y) in vcat([(c .* a, c .* b) for c in (2.0^-30, 2.0^-6, 2.0^6, 2.0^20)], [(2.0^-6 .* a, b), (a, 0.01 .* b)])
+            @test isapprox(st(x, y), r1; rtol = 1e-9, atol = 1e-12)
+        end
+    end
     # Vector{Any} ist keine Renditereihe (wie eine Liste in R und ein Objektfeld in Python)
     @test_throws r"muss ein SimLevResult oder ein data.frame" SL.AnalysisTests.sharpe_test(Any[1], Any[2])
     # sharpe_deflated mit einer Spalte
@@ -37,6 +51,28 @@
     @test isapprox(d["sr0"], sqrt(252 / 259) * 2.50759; rtol = 2e-6)
     d2 = SL.Overfitting.sharpe_deflated(R1; frequency = "day", n_trials = 10, var_sr = 0.04)
     @test isapprox(d2["sr0"], 0.2 * 1.53875; rtol = 2e-6)
+    # sharpe_deflated: Standard zählt die Spalten, N_eff nur auf Wunsch mit Hinweis "experimentell"
+    f = 0.01 .* sin.((1:300) .* 0.37)
+    Rk = hcat([f .+ 1e-4 * k .+ 0.01 .* cos.((1:300) .* (0.5 + 0.61 * k)) for k in 1:6]...)
+    alt = get(ENV, "SIMLEV_EXPERIMENTAL", nothing)
+    delete!(ENV, "SIMLEV_EXPERIMENTAL")
+    SL._experimentell_neu()
+    try
+        a, err = mit_stderr(() -> SL.Overfitting.sharpe_deflated(Rk; frequency = "day"))
+        @test a["n_trials"] == 6 && err == ""
+        b, err = mit_stderr(() -> SL.Overfitting.sharpe_deflated(Rk; frequency = "day", effective = true))
+        @test isapprox(b["n_trials"], b["rho"] + (1 - b["rho"]) * 6; rtol = 1e-14)
+        @test b["n_trials"] < 6 && b["sr0"] < a["sr0"]
+        @test occursin("sharpe_deflated(effective) ist experimentell", err)
+        @test mit_stderr(() -> SL.Overfitting.sharpe_deflated(Rk; frequency = "day", effective = true))[2] == ""
+        SL._experimentell_neu()
+        @test mit_stderr(() -> SL.Overfitting.sharpe_deflated(Rk; frequency = "day", effective = true, n_trials = 4))[2] == ""
+        ENV["SIMLEV_EXPERIMENTAL"] = "0"
+        @test mit_stderr(() -> SL.Overfitting.sharpe_deflated(Rk; frequency = "day", effective = true))[2] == ""
+    finally
+        alt === nothing ? delete!(ENV, "SIMLEV_EXPERIMENTAL") : (ENV["SIMLEV_EXPERIMENTAL"] = alt)
+        SL._experimentell_neu()
+    end
     # max_sharpe ohne Überrendite
     u = repeat([1.0, -1, 1, -1], 26); v = repeat([1.0, 1, -1, -1], 26)
     R = RFrame("a" => 2e-4 .+ 0.01 .* u, "b" => 1e-4 .+ 0.02 .* v)

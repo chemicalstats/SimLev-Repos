@@ -56,79 +56,6 @@ end
 @inline _tanh(x::Float64) = c_tanh(x)
 @inline _atan(x::Float64) = c_atan(x)
 
-# ── Anwendung elementweise ─────────────────────────────────────────────────
-"R `math1`: \"NaNs produced\", wenn ein Ergebnis NaN ist und die Eingabe nicht (seit 1.6.4); Ergebnis unverändert."
-@inline function _nanw(y::Float64, x::Real, b::Real = 0.0)
-    isnan(y) && !isnan(Float64(x)) && !isnan(Float64(b)) && @warn "NaNs produced"
-    y
-end
-function _nanw(out::AbstractArray, x, b::Real = 0.0)
-    isnan(Float64(b)) && return out
-    @inbounds for (i, v) in zip(eachindex(out), x)
-        if isnan(out[i]) && !isnan(Float64(v))
-            @warn "NaNs produced"
-            break
-        end
-    end
-    out
-end
-
-"`f` (Skalarfunktion Float64 → Float64) elementweise auf `x` anwenden."
-apply1(f, x::Real) = f(Float64(x))
-# Text wie R ablehnen (seit 1.6.4; bis 1.6.3 MethodError bzw. Zeichencodes)
-_istext(x) = x isa AbstractString || x isa AbstractChar ||
-             ((x isa AbstractArray || x isa Tuple) && any(t -> t isa AbstractString || t isa AbstractChar, x))
-apply1(f, x::Union{AbstractString,AbstractChar}) = error("non-numeric argument to mathematical function")
-function apply1(f, x::AbstractArray)
-    _istext(x) && error("non-numeric argument to mathematical function")
-    out = Array{Float64}(undef, size(x))
-    @inbounds for (i, v) in enumerate(x)
-        out[i] = f(Float64(v))
-    end
-    return out
-end
-apply1(f, x::Tuple) = apply1(f, collect(x))
-
-"`f(x, y)` elementweise mit R-Recycling (Länge 1 oder gleich)."
-apply2(f, x::Real, y::Real) = f(Float64(x), Float64(y))
-function apply2(f, x, y)
-    (_istext(x) || _istext(y)) && error(f === SimLev.r_pow ? "non-numeric argument to binary operator" :
-                                        "non-numeric argument to mathematical function")   # seit 1.6.4 wie R
-    a = x isa Real ? Float64[x] : x
-    b = y isa Real ? Float64[y] : y
-    na, nb = length(a), length(b)
-    # seit 1.6.4 wie R: ein längerer Vektor als die Matrix ist ein Fehler, zwei Matrizen brauchen gleiche Maße
-    (a isa AbstractMatrix && b isa AbstractMatrix && size(a) != size(b)) && error("non-conformable arrays")
-    (a isa AbstractMatrix && !(b isa AbstractMatrix) && nb > na && na > 0) &&
-        error("dims [product $na] do not match the length of object [$nb]")
-    (b isa AbstractMatrix && !(a isa AbstractMatrix) && na > nb && nb > 0) &&
-        error("dims [product $nb] do not match the length of object [$na]")
-    (na == 0 || nb == 0) && return Float64[]
-    n = max(na, nb)
-    # seit 1.6.4 wie R's Arithmetik (apply2 dient nur pow)
-    n % min(na, nb) == 0 || @warn "longer object length is not a multiple of shorter object length"
-    shp = x isa AbstractMatrix ? size(x) : y isa AbstractMatrix ? size(y) :
-          na >= nb ? (x isa AbstractArray ? size(x) : (n,)) : (y isa AbstractArray ? size(y) : (n,))
-    out = Array{Float64}(undef, shp)
-    nw = 0
-    @inbounds for i in 1:n
-        xi = Float64(a[mod1(i, na)]); yi = Float64(b[mod1(i, nb)])
-        out[i] = f(xi, yi)
-        nw += _powloss(xi, yi)
-    end
-    _powloss_warn(nw)
-    return out
-end
-
-# R_pow ruft für (-Inf)^y mit ganzem y >= 0 myfmod(y, 2); das warnt je Element bei |y / 2| * LDBL_EPSILON > 1, also
-# y > 2^64 (seit 1.6.4; Werte unverändert)
-@inline _powloss(x::Float64, y::Float64) = x == -Inf && 1.8446744073709552e19 < y < Inf
-function _powloss_warn(n::Integer)
-    for _ in 1:n
-        @warn "probable complete loss of accuracy in modulus"
-    end
-end
-
 for (f, k) in ((:exp, :_exp), (:log1p, :_log1p), (:expm1, :_expm1), (:log2, :_log2),
                (:log10, :_log10), (:sin, :_sin), (:cos, :_cos), (:tan, :_tan), (:tanh, :_tanh),
                (:atan, :_atan))
@@ -169,13 +96,5 @@ for f in (:exp, :log, :log1p, :expm1, :log2, :log10, :sin, :cos, :tan, :tanh, :a
     @eval Base.broadcasted(::typeof($f), x::Base.Broadcast.Broadcasted) = $f(Base.materialize(x))
 end
 
-"`x ^ y` mit R-Semantik (`R_POW`: `x*x` für `y == 2`, Sonderfälle, sonst glibc `pow`)."
-function pow(x::Real, y::Real)
-    fx = Float64(x); fy = Float64(y)
-    r = SimLev.r_pow(fx, fy)
-    _powloss(fx, fy) && _powloss_warn(1)
-    return r
-end
-pow(x, y) = apply2(SimLev.r_pow, x, y)
-
+include("pz_gel.jl")   # Prüfzugang: Einheiten, die nur die Tests erreichen
 end # module

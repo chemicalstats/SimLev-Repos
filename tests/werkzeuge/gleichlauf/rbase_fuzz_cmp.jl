@@ -1,6 +1,6 @@
-# Vergleich der Kerne core/slc_rbase*.cpp (seit 1.2.0; seit 1.3.0 auch slc_rbase_num.cpp über seine Nutzer) über die Julia-Hüllen (libslc, ccall) mit R (tests/werkzeuge/gleichlauf/rbase_fuzz.R).
+# Vergleich der Kerne core/slc_g*_rbase*.cpp (seit 1.2.0; seit 1.3.0 auch slc_gnu_rbase_num.cpp über seine Nutzer) über die Julia-Hüllen (libslc, ccall) mit R (tests/werkzeuge/gleichlauf/rbase_fuzz.R).
 #   julia --project=julia tests/werkzeuge/gleichlauf/rbase_fuzz_cmp.jl <ordner>
-# Erwartete Abweichungen (seit 1.6.7; wie rbase_fuzz_cmp.py, Spalte „erwartet“, zählen nicht als Abweichung): Summen,
+# Erwartete Abweichungen (seit 1.7.0; wie rbase_fuzz_cmp.py, Spalte „erwartet“, zählen nicht als Abweichung): Summen,
 # Mittel, Varianz, Kovarianz und Randsummen (Kernvertrag Regel 3) sowie Produkte (Regel 5) mit
 # |x - r| <= 1e-12 * max(1, |r|) bei gleichen fehlenden Stellen, ohne Grenze bei Eingaben mit Beträgen ab 1e15, über 1e300
 # oder unter 1e-300 (Auslöschung, Über- und Unterlauf in double gegen long double in R); format mit NA statt NaN und
@@ -63,7 +63,6 @@ while !done(r)
         chk("margsums", S._rb_margsums(x, nr, nc, narm, mean, rows), rs[i]; ueber = gross(x))
     end
 end
-r = Rd("pow"); while !done(r); x = nxt(r); y = nxt(r)[1]; chk("pow", S._rb_pow(x, y), nxt(r)); end
 r = Rd("order")
 while !done(r)
     nk = Int(nxt(r)[1]); keys = nxt(r); dec = nxt(r) .!= 0; nl = Int(nxt(r)[1]); e = nxt(r)
@@ -91,7 +90,7 @@ while !done(r)
     end
     chk("cov", got, e; ueber = gross(x, y))
 end
-# 12 (seit 1.3.0) Nutzer von slc_rbase_num.cpp: R_strtod (as.numeric), %% und %/%, format (scientific())
+# 12 (seit 1.3.0) Nutzer von slc_gnu_rbase_num.cpp: R_strtod (as.numeric), %% und %/%, format (scientific())
 if isfile(joinpath(D, "strtod.bin"))
     r = Rd("strtod")
     while !done(r)

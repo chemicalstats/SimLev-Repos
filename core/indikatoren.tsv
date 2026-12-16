@@ -1,15 +1,15 @@
-# core/indikatoren.tsv – Beschreibung der Indikatorbibliothek (seit 1.6.6; Skizze p166/vor/ind/skizze.md Fassung 2).
+# core/indikatoren.tsv – Beschreibung der Indikatorbibliothek (seit 1.6.6).
 # Eine Quelle für Kern, Hüllen und Hilfe: core/gen_indikatoren.py erzeugt
 # core/indicator_ids.h, r/R/indicators_spec.R, python/simlev/_indicators_spec.py, julia/src/indicators_spec.jl und die
-# Standardtabellen der Hilfe (r/man/<funktion>.Rd, python/simlev/indicators.py, julia/src/indicators.jl zwischen den Marken
+# Standardtabellen der Hilfe (r/man/<funktion>.Rd, python/simlev/_ind_indicators.py, julia/src/indicators.jl zwischen den Marken
 # "indikatoren.tsv: Beginn/Ende"); core/sync.py --check prüft, dass alles aktuell ist.
 #
 # Spalten (Tabulator; "-" = leer): art, funktion, name, nr, stand, typ, bereich, methoden, standard, herkunft, ausgaben,
 # grenzfall, quelle
 #   art funktion  name = Auswahlargument (method, stat, type, output; "-" ohne Auswahl), nr = Funktionsnummer,
 #                 stand = "umgesetzt", typ = Eingabe (x: eine Reihe; xy: Reihe und Vergleichsreihe y; multi: mehrere
-#                 Spalten), standard = Standard des Auswahlarguments (leer = Pflicht), grenzfall = Abschnitt der Sonderfallliste
-#                 (p166/I0/sonderfaelle.md), quelle = Skizze/Katalog/Formelblatt.
+#                 Spalten), standard = Standard des Auswahlarguments (leer = Pflicht), grenzfall = Nummer der Sonderfallliste
+#                 (wie in der Hilfe der Indikatoren), quelle = Herkunft der Formel.
 #   art methode   name = Optionswert, nr = Kennzahl der Methode in der Funktion (fest, nie neu vergeben),
 #                 stand = "umgesetzt" (im Kern und in den Hüllen) oder "geplant" (dann nicht wählbar),
 #                 typ = Merkmale ("laufend": laufende Größe, läuft über nicht endliche Werte weiter; sonst "-"),
@@ -167,6 +167,9 @@ methode	indicator_roc	sign	4	umgesetzt	-	-	-	-	-	value	-	Moskowitz, Ooi, Pederse
 argument	indicator_roc	n	-	-	ganz	[1,Inf)	*	1	TTR	-	-	TTR ROC (n = 1)
 argument	indicator_roc	skip	-	-	ganz	[0,Inf)	*	NULL	-	-	-	Jegadeesh & Titman
 argument	indicator_roc	unit	-	-	auswahl	rows|days|months	*	rows	eigene Festlegung	-	-	A7
+argument	indicator_roc	accel	-	-	ganz	[1,Inf)	*	NULL	-	-	-	Ardila-Alvarez, Forró, Sornette 2015 (Gl. 1, S. 3)
+argument	indicator_roc	smooth	-	-	ganz	[1,Inf)	*	NULL	-	-	-	–
+argument	indicator_roc	ma	-	-	auswahl	sma|ema|wilder	*	sma	eigene Festlegung	-	-	–
 funktion	indicator_rsi	method	14	umgesetzt	x	-	-	wilder	eigene Festlegung	-	§3.14	–
 methode	indicator_rsi	wilder	1	umgesetzt	-	-	-	-	-	value	-	Wilder 1978
 methode	indicator_rsi	cutler	2	umgesetzt	-	-	-	-	-	value	-	Cutler

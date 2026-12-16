@@ -1,5 +1,5 @@
 """Grafiken (SVG) der Python-Fassung, die es in R nicht gibt (R zeichnet mit Basisgrafik): Dashboards und der
-SVG-Rahmen ``simlev.svg``, Trigger und Dashboards der Ergebnisse, die Grafiken der Analyse- und
+SVG-Rahmen ``simlev._iau_svg``, Trigger und Dashboards der Ergebnisse, die Grafiken der Analyse- und
 Forschungsmodule mit ``SimLevPlot.data`` (wie die Julia-Fassung). Seit 1.4.1 zusammengeführt aus test_dashboard.py,
 test_output.py, test_plot_analysis.py und test_plot_research.py (Inhalt wörtlich, Namen eindeutig gemacht).
 
@@ -23,14 +23,16 @@ import pytest
 
 import simlev
 from simlev import asset_config, create_strategy, rebalance_trigger, simulation
-from simlev import dashboard as dash_mod
+from simlev import _dsh_dashboard as dash_mod
 from simlev import dca_plan  # Bausteine
 from reftree import decode
 from simlev._r.rformat import r_sprintf
-from simlev.dashboard import (
+from simlev._dsh_dashboard import (
     _correlation, _comparison_rows, _dash_custom_layout, _dashboard_returns, _format_amount, _monthly_matrix,
-    _r_cor, _rolling_returns, _stats_sections, export_dashboard, plot_dashboard)
-from simlev.svg import SimLevPlot, _check_svg_file, _plot_method, _warn_unknown_kw
+    _rolling_returns, _stats_sections, export_dashboard, plot_dashboard
+)
+from simlev._pz_dsh import _r_cor
+from simlev._iau_svg import SimLevPlot, _check_svg_file, _plot_method, _warn_unknown_kw
 
 import faelle
 from _helpers import _dca, sim
@@ -178,7 +180,7 @@ def test_r8_06_farbnamen_und_pruefung(r500):
         plot_dashboard(r, colors={"grid": None})
     with pytest.raises(ValueError, match="ungültige Farbe.*'primary'"):   # seit 1.6.4 ohne Wert
         plot_dashboard(r, colors={"primary": ["red", "blue"]})
-    from simlev.svg import _alpha, _col2rgba, _svgcol, _svgop
+    from simlev._iau_svg import _alpha, _col2rgba, _svgcol, _svgop
     for cl in ("#2E86AB", "#D62246"):
         for a in (0x30, 0x40, 0x80):
             rgb = _col2rgba(cl)
@@ -543,7 +545,7 @@ def test_dashboard_ohne_matplotlib():
             "r = simlev.simulation(d, simlev.create_strategy(A=simlev.asset_config(asset_class='etf', share=1)))\n"
             "p = r.plot(compare=r); simlev.plot(r)\n"
             "assert 'matplotlib' not in sys.modules\n" % os.path.dirname(os.path.dirname(simlev.__file__)))
-    res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+    res = subprocess.run([sys.executable, "-I", "-B", "-c", code], capture_output=True, text=True,
                          env=dict(os.environ, LC_ALL="C.UTF-8"))
     assert res.returncode == 0, res.stderr
 
@@ -719,11 +721,11 @@ def test_backcast_values():
     assert _gleich(d["value"], b["value"][ok]) and _gleich(d["model"], b["model"][ok])
     assert d["source"].tolist() == [str(v) for v in b["source"][ok]]
     assert _days(d["date"]) == _days(b["date"][ok])
-    assert simlev.backcast.plot_SimLevBackcast(b).svg == b.plot().svg         # öffentliche Funktion = Methode
+    assert simlev._kon_backcast.plot_SimLevBackcast(b).svg == b.plot().svg         # öffentliche Funktion = Methode
 
 
 def test_bootstrap_study_values(capsys):
-    import simlev._lib as sl    # Kerndichte seit 1.0.0 aus der C-Bibliothek (.sl_kde), nicht mehr simlev._r.stats
+    import simlev._gmo_lib_linalg as sl  # Kerndichte seit 1.0.0 aus der C-Bibliothek (.sl_kde), nicht mehr simlev._r.stats
     x = _obj("bootstrap/study_basic")
     p = x.plot(metric="max_drawdown", width=700)
     d = p.data["density"]
@@ -786,14 +788,14 @@ def test_dependence_values():
     assert _gleich(p.data["rolling"]["rolling"], x["rolling"][pn]) and _gleich(p.data["rolling"]["dcc"], x["dcc"]["correlation"][pn])
     assert _days(p.data["rolling"]["date"]) == _days(x["rolling"]["date"])
     qg = [0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5]
-    td = simlev.dependence.tail_dependence(x["returns"]["stocks"], x["returns"]["bonds"], q=qg)
+    td = simlev._abh_dependence.tail_dependence(x["returns"]["stocks"], x["returns"]["bonds"], q=qg)
     assert _gleich(p.data["tail"]["q"], qg) and _gleich(p.data["tail"]["lower"], td["lower"])
     assert _gleich(p.data["tail"]["independence"], qg)
     ct = x["conditional"]["inflation"]
     ct = ct[ct["pair"] == pn]
     for c in ("pearson", "pearson_lo", "pearson_hi", "lambda_lower"):
         assert _gleich(p.data["conditional"][c], ct[c])
-    assert _gleich(p.data["scatter"]["u"], simlev.dependence._pobs(x["returns"]["stocks"]))
+    assert _gleich(p.data["scatter"]["u"], simlev._abh_dependence._pobs(x["returns"]["stocks"]))
     t = _obj("dependence/treg_multi")
     q = t.plot(width=600)
     cf = t["coefficients"]
@@ -828,7 +830,7 @@ def test_plot_api_warnings_and_files(tmp_path):
     f = tmp_path / "d.svg"
     p = _obj("dependence/covar_basic").plot(file=str(f))
     assert f.read_text(encoding="utf-8") == p.svg
-    assert simlev.bootstrap.plot(_obj("bootstrap/study_basic"), metric="sharpe").data["density"].shape[0] > 0
+    assert simlev._iau_bootstrap.plot(_obj("bootstrap/study_basic"), metric="sharpe").data["density"].shape[0] > 0
     with warnings.catch_warnings(record=True) as wl:
         warnings.simplefilter("always")
         p = _obj("dependence/treg_basic").plot(600, 300, 1)   # wie Julia: Optionen nur als Schlüsselwort
@@ -838,7 +840,7 @@ def test_plot_api_warnings_and_files(tmp_path):
 
 
 def test_julia_number_helpers():
-    from simlev.svg import _jl_log10, _jl_pow, _jl_range, _jl_round, _jl_round_sig, _jl_str
+    from simlev._iau_svg import _jl_log10, _jl_pow, _jl_range, _jl_round, _jl_round_sig, _jl_str
     assert _jl_pow(10.0, -2.0) == 0.010000000000000002            # Julia: 10.0^-2.0 (pow_body)
     assert _jl_pow(10.0, -7.0) == 1.0000000000000001e-07
     assert _jl_str(1e6) == "1.0e6" and _jl_str(1e-5) == "1.0e-5" and _jl_str(0.0001) == "0.0001"
@@ -850,9 +852,13 @@ def test_julia_number_helpers():
 
 
 def test_no_matplotlib():
+    d = os.path.dirname(simlev.__file__)
     for m in ("analysis_tests", "backcast", "bootstrap", "deep_analysis", "dependence"):
-        src = open(os.path.join(os.path.dirname(simlev.__file__), m + ".py"), encoding="utf-8").read()
-        assert "matplotlib" not in src, m
+        teile = [f for f in sorted(os.listdir(d)) if re.fullmatch(r"(_[a-z]{3}_)?%s\.py" % m, f)]   # seit 1.8.0 nach Bereich
+        assert teile, m
+        for f in teile:
+            src = open(os.path.join(d, f), encoding="utf-8").read()
+            assert "matplotlib" not in src, f
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -989,7 +995,7 @@ def test_sensitivity_weights_values():
 
 
 def test_withdrawal_values():
-    from simlev.bootstrap import _wquantile
+    from simlev._ent_bootstrap import _wquantile
     x = _obj("withdrawal/ws_constant")
     p = x.plot()
     W = np.asarray(x["wealth"], dtype=float)

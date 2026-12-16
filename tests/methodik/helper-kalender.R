@@ -1,5 +1,5 @@
 # helper-kalender.R
-# Seit 1.6.7 zählt in simulation() ohne Attribut filled ein Tag, an dem kein Asset einen neuen Kurs
+# Seit 1.7.0 zählt in simulation() ohne Attribut filled ein Tag, an dem kein Asset einen neuen Kurs
 # hat, nicht als Handelstag (Regel auto der Indikatoren). Die Handrechnungen der Engine-, Steuer- und Entnahmetests
 # setzen stilisierte Kurse (Stufen, Konstanten) auf Kalendertagen voraus, an denen jeder Tag ein Handelstag ist:
 # .en_alle setzt dafür das Attribut filled (alle FALSE) wie series_align() ohne Lücken; eine Tabelle mit filled bleibt.

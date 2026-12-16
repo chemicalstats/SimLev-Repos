@@ -1,0 +1,512 @@
+art	fall	modus	paket	kante	wahl	par1	par2	loglik	npar	struktur	reihenfolge
+paar	gaussian|0.1|250|1		RV		frank	1.145963	NA	4.4718655	NA		
+paar	gaussian|0.1|250|1		VC		frank	1.1459818	NA	4.471865499	NA		
+paar	gaussian|0.1|250|1		bis170		frank	1.1459635	NA	4.4718655	NA		
+paar	t4|0.1|250|1		RV		t	0.15653275	2.3701595	15.33652035	NA		
+paar	t4|0.1|250|1		VC		t	0.1565315	2.370161	15.33652035	NA		
+paar	t4|0.1|250|1		bis170		t	0.15653157	2.3701611	15.33652035	NA		
+paar	t10|0.1|250|1		RV		clayton_180	0.25748543	NA	5.479393079	NA		
+paar	t10|0.1|250|1		VC		clayton_180	0.25748054	NA	5.479393077	NA		
+paar	t10|0.1|250|1		bis170		clayton_180	0.25748742	NA	5.479393079	NA		
+paar	clayton|0.1|250|1		RV		gumbel_180	1.2008077	NA	9.588940478	NA		
+paar	clayton|0.1|250|1		VC		gumbel_180	1.2007996	NA	9.588940469	NA		
+paar	clayton|0.1|250|1		bis170		gumbel_180	1.2008032	NA	9.588940476	NA		
+paar	gumbel|0.1|250|1		RV		gumbel	1.1164563	NA	3.836909884	NA		
+paar	gumbel|0.1|250|1		VC		gumbel	1.116449	NA	3.836909876	NA		
+paar	gumbel|0.1|250|1		bis170		gumbel	1.1164548	NA	3.836909884	NA		
+paar	frank|0.1|250|1		RV		joe_180	1.0880934	NA	1.826854351	NA		
+paar	frank|0.1|250|1		VC		joe_180	1.0881196	NA	1.82685426	NA		
+paar	frank|0.1|250|1		bis170		joe_180	1.0880935	NA	1.826854351	NA		
+paar	joe|0.1|250|1		RV		joe	1.2639242	NA	9.070709516	NA		
+paar	joe|0.1|250|1		VC		joe	1.2639369	NA	9.070709503	NA		
+paar	joe|0.1|250|1		bis170		joe	1.2639248	NA	9.070709516	NA		
+paar	clayton_90|0.1|250|1		RV		joe_270	1.3007601	NA	10.97899108	NA		
+paar	clayton_90|0.1|250|1		VC		joe_270	1.300755	NA	10.97899108	NA		
+paar	clayton_90|0.1|250|1		bis170		joe_270	1.3007553	NA	10.97899108	NA		
+paar	gumbel_180|0.1|250|1		RV		frank	1.4103812	NA	6.536752836	NA		
+paar	gumbel_180|0.1|250|1		VC		frank	1.4103923	NA	6.536752836	NA		
+paar	gumbel_180|0.1|250|1		bis170		frank	1.4103841	NA	6.536752836	NA		
+paar	joe_270|0.1|250|1		RV		clayton_90	0.16676632	NA	2.592527405	NA		
+paar	joe_270|0.1|250|1		VC		clayton_90	0.16675951	NA	2.592527402	NA		
+paar	joe_270|0.1|250|1		bis170		clayton_90	0.16676505	NA	2.592527405	NA		
+paar	gaussian|0.3|250|1		RV		gaussian	0.40499269	NA	21.07010705	NA		
+paar	gaussian|0.3|250|1		VC		gaussian	0.40499157	NA	21.07010705	NA		
+paar	gaussian|0.3|250|1		bis170		gaussian	0.40499288	NA	21.07010705	NA		
+paar	t4|0.3|250|1		RV		t	0.38766692	4.7837315	22.50014819	NA		
+paar	t4|0.3|250|1		VC		t	0.38766683	4.7837411	22.50014819	NA		
+paar	t4|0.3|250|1		bis170		t	0.38766684	4.7837411	22.50014819	NA		
+paar	t10|0.3|250|1		RV		gumbel_180	1.3579037	NA	24.5574329	NA		
+paar	t10|0.3|250|1		VC		gumbel_180	1.3579027	NA	24.5574329	NA		
+paar	t10|0.3|250|1		bis170		gumbel_180	1.3579028	NA	24.5574329	NA		
+paar	clayton|0.3|250|1		RV		clayton	0.74939049	NA	30.35599539	NA		
+paar	clayton|0.3|250|1		VC		clayton	0.74937982	NA	30.35599538	NA		
+paar	clayton|0.3|250|1		bis170		clayton	0.74939014	NA	30.35599539	NA		
+paar	gumbel|0.3|250|1		RV		gumbel	1.5628239	NA	46.45393891	NA		
+paar	gumbel|0.3|250|1		VC		gumbel	1.5628419	NA	46.45393888	NA		
+paar	gumbel|0.3|250|1		bis170		galambos	0.84935284	NA	47.10067687	NA		
+paar	frank|0.3|250|1		RV		gumbel_180	1.2613556	NA	15.48142802	NA		
+paar	frank|0.3|250|1		VC		gumbel_180	1.2613465	NA	15.48142801	NA		
+paar	frank|0.3|250|1		bis170		gumbel_180	1.2613528	NA	15.48142802	NA		
+paar	joe|0.3|250|1		RV		clayton_180	0.82574617	NA	35.30543905	NA		
+paar	joe|0.3|250|1		VC		clayton_180	0.82574177	NA	35.30543905	NA		
+paar	joe|0.3|250|1		bis170		clayton_180	0.82574615	NA	35.30543905	NA		
+paar	clayton_90|0.3|250|1		RV		gumbel_270	1.296367	NA	17.97578905	NA		
+paar	clayton_90|0.3|250|1		VC		gumbel_270	1.2963649	NA	17.97578905	NA		
+paar	clayton_90|0.3|250|1		bis170		gumbel_270	1.2963622	NA	17.97578905	NA		
+paar	gumbel_180|0.3|250|1		RV		gumbel_180	1.3809444	NA	25.9543563	NA		
+paar	gumbel_180|0.3|250|1		VC		gumbel_180	1.3809573	NA	25.95435628	NA		
+paar	gumbel_180|0.3|250|1		bis170		gumbel_180	1.3809447	NA	25.9543563	NA		
+paar	joe_270|0.3|250|1		RV		clayton_90	0.90338827	NA	40.32654409	NA		
+paar	joe_270|0.3|250|1		VC		clayton_90	0.90338693	NA	40.32654409	NA		
+paar	joe_270|0.3|250|1		bis170		clayton_90	0.90337542	NA	40.32654408	NA		
+paar	gaussian|0.6|250|1		RV		gaussian	0.83214535	NA	143.5530741	NA		
+paar	gaussian|0.6|250|1		VC		gaussian	0.83215978	NA	143.5530737	NA		
+paar	gaussian|0.6|250|1		bis170		gaussian	0.83214563	NA	143.5530741	NA		
+paar	t4|0.6|250|1		RV		t	0.7885413	2.0000038	142.192525	NA		
+paar	t4|0.6|250|1		VC		t	0.78854454	2.0001	142.192476	NA		
+paar	t4|0.6|250|1		bis170		t	0.78854108	2	142.192527	NA		
+paar	t10|0.6|250|1		RV		gaussian	0.78549228	NA	116.3805625	NA		
+paar	t10|0.6|250|1		VC		gaussian	0.78549532	NA	116.3805625	NA		
+paar	t10|0.6|250|1		bis170		gaussian	0.78549303	NA	116.3805625	NA		
+paar	clayton|0.6|250|1		RV		joe_180	4.0687753	NA	169.9078196	NA		
+paar	clayton|0.6|250|1		VC		joe_180	4.0687808	NA	169.9078196	NA		
+paar	clayton|0.6|250|1		bis170		joe_180	4.0688026	NA	169.9078196	NA		
+paar	gumbel|0.6|250|1		RV		gumbel	2.4024516	NA	127.4170288	NA		
+paar	gumbel|0.6|250|1		VC		gumbel	2.4024395	NA	127.4170288	NA		
+paar	gumbel|0.6|250|1		bis170		tawn2	2.8073261	0.85716558	132.3877243	NA		
+paar	frank|0.6|250|1		RV		frank	7.6269418	NA	115.8696071	NA		
+paar	frank|0.6|250|1		VC		frank	7.6269395	NA	115.8696071	NA		
+paar	frank|0.6|250|1		bis170		frank	7.626949	NA	115.8696071	NA		
+paar	joe|0.6|250|1		RV		joe	4.2519549	NA	178.3364167	NA		
+paar	joe|0.6|250|1		VC		joe	4.2519497	NA	178.3364167	NA		
+paar	joe|0.6|250|1		bis170		joe	4.2520012	NA	178.3364167	NA		
+paar	clayton_90|0.6|250|1		RV		clayton_90	2.9426687	NA	153.2208968	NA		
+paar	clayton_90|0.6|250|1		VC		clayton_90	2.9426738	NA	153.2208968	NA		
+paar	clayton_90|0.6|250|1		bis170		clayton_90	2.9427055	NA	153.2208968	NA		
+paar	gumbel_180|0.6|250|1		RV		gumbel_180	2.5536166	NA	140.8940559	NA		
+paar	gumbel_180|0.6|250|1		VC		gumbel_180	2.553622	NA	140.8940559	NA		
+paar	gumbel_180|0.6|250|1		bis170		gumbel_180	2.5535871	NA	140.8940558	NA		
+paar	joe_270|0.6|250|1		RV		joe_270	3.9643348	NA	164.5176075	NA		
+paar	joe_270|0.6|250|1		VC		joe_270	3.9643388	NA	164.5176075	NA		
+paar	joe_270|0.6|250|1		bis170		joe_270	3.9643395	NA	164.5176075	NA		
+paar	indep|0.0|250|1		RV		frank	0.65671656	NA	1.455525407	NA		
+paar	indep|0.0|250|1		VC		frank	0.6567322	NA	1.455525406	NA		
+paar	indep|0.0|250|1		bis170		frank	0.65669734	NA	1.455525406	NA		
+paar	gaussian|0.1|1000|1		RV		gaussian	0.14511745	NA	10.39519029	NA		
+paar	gaussian|0.1|1000|1		VC		gaussian	0.14511632	NA	10.39519029	NA		
+paar	gaussian|0.1|1000|1		bis170		gaussian	0.14511729	NA	10.39519029	NA		
+paar	t4|0.1|1000|1		RV		t	0.18809016	4.1859265	37.93522497	NA		
+paar	t4|0.1|1000|1		VC		t	0.18809034	4.1859277	37.93522497	NA		
+paar	t4|0.1|1000|1		bis170		t	0.18809029	4.1859264	37.93522497	NA		
+paar	t10|0.1|1000|1		RV		t	0.1847914	10.252904	20.40843187	NA		
+paar	t10|0.1|1000|1		VC		t	0.18479142	10.252904	20.40843187	NA		
+paar	t10|0.1|1000|1		bis170		t	0.18479142	10.252906	20.40843187	NA		
+paar	clayton|0.1|1000|1		RV		clayton	0.21713555	NA	17.88227735	NA		
+paar	clayton|0.1|1000|1		VC		clayton	0.21713719	NA	17.88227735	NA		
+paar	clayton|0.1|1000|1		bis170		galambos_180	0.34188477	NA	19.03656471	NA		
+paar	gumbel|0.1|1000|1		RV		gumbel	1.0978928	NA	16.98196829	NA		
+paar	gumbel|0.1|1000|1		VC		gumbel	1.0978903	NA	16.98196829	NA		
+paar	gumbel|0.1|1000|1		bis170		galambos	0.32863877	NA	17.92841205	NA		
+paar	frank|0.1|1000|1		RV		gaussian	0.17124679	NA	14.5411108	NA		
+paar	frank|0.1|1000|1		VC		gaussian	0.17124652	NA	14.5411108	NA		
+paar	frank|0.1|1000|1		bis170		gaussian	0.17124662	NA	14.5411108	NA		
+paar	joe|0.1|1000|1		RV		clayton_180	0.2132029	NA	17.29471182	NA		
+paar	joe|0.1|1000|1		VC		clayton_180	0.21320321	NA	17.29471182	NA		
+paar	joe|0.1|1000|1		bis170		clayton_180	0.21320296	NA	17.29471182	NA		
+paar	clayton_90|0.1|1000|1		RV		clayton_90	0.24581976	NA	22.03361968	NA		
+paar	clayton_90|0.1|1000|1		VC		clayton_90	0.24580059	NA	22.03361957	NA		
+paar	clayton_90|0.1|1000|1		bis170		clayton_90	0.24582214	NA	22.03361968	NA		
+paar	gumbel_180|0.1|1000|1		RV		gumbel_180	1.106619	NA	15.93223454	NA		
+paar	gumbel_180|0.1|1000|1		VC		gumbel_180	1.1066058	NA	15.93223438	NA		
+paar	gumbel_180|0.1|1000|1		bis170		gumbel_180	1.1066196	NA	15.93223454	NA		
+paar	joe_270|0.1|1000|1		RV		joe_270	1.1907468	NA	26.93062922	NA		
+paar	joe_270|0.1|1000|1		VC		joe_270	1.1907429	NA	26.93062922	NA		
+paar	joe_270|0.1|1000|1		bis170		joe_270	1.1907428	NA	26.93062922	NA		
+paar	gaussian|0.3|1000|1		RV		gaussian	0.46546004	NA	119.9590917	NA		
+paar	gaussian|0.3|1000|1		VC		gaussian	0.46546769	NA	119.9590916	NA		
+paar	gaussian|0.3|1000|1		bis170		gaussian	0.46545997	NA	119.9590917	NA		
+paar	t4|0.3|1000|1		RV		t	0.45256515	4.2071076	133.8806168	NA		
+paar	t4|0.3|1000|1		VC		t	0.45256515	4.2071083	133.8806168	NA		
+paar	t4|0.3|1000|1		bis170		t	0.45256515	4.2071078	133.8806168	NA		
+paar	t10|0.3|1000|1		RV		t	0.43313556	6.0784714	113.5920484	NA		
+paar	t10|0.3|1000|1		VC		t	0.43313557	6.0784691	113.5920484	NA		
+paar	t10|0.3|1000|1		bis170		t	0.43313557	6.0784681	113.5920484	NA		
+paar	clayton|0.3|1000|1		RV		joe_180	1.6693167	NA	144.549574	NA		
+paar	clayton|0.3|1000|1		VC		joe_180	1.6693149	NA	144.549574	NA		
+paar	clayton|0.3|1000|1		bis170		joe_180	1.6693132	NA	144.549574	NA		
+paar	gumbel|0.3|1000|1		RV		joe	1.6106528	NA	122.9744014	NA		
+paar	gumbel|0.3|1000|1		VC		joe	1.6106443	NA	122.9744014	NA		
+paar	gumbel|0.3|1000|1		bis170		joe	1.6106614	NA	122.9744014	NA		
+paar	frank|0.3|1000|1		RV		frank	2.836567	NA	99.19115887	NA		
+paar	frank|0.3|1000|1		VC		frank	2.8365643	NA	99.19115887	NA		
+paar	frank|0.3|1000|1		bis170		frank	2.8365654	NA	99.19115887	NA		
+paar	joe|0.3|1000|1		RV		joe	1.8336693	NA	185.0237615	NA		
+paar	joe|0.3|1000|1		VC		joe	1.8336826	NA	185.0237615	NA		
+paar	joe|0.3|1000|1		bis170		joe	1.8336534	NA	185.0237615	NA		
+paar	clayton_90|0.3|1000|1		RV		clayton_90	0.73427784	NA	123.4295206	NA		
+paar	clayton_90|0.3|1000|1		VC		clayton_90	0.73426184	NA	123.4295206	NA		
+paar	clayton_90|0.3|1000|1		bis170		clayton_90	0.73428483	NA	123.4295206	NA		
+paar	gumbel_180|0.3|1000|1		RV		gumbel_180	1.47359	NA	151.2477131	NA		
+paar	gumbel_180|0.3|1000|1		VC		gumbel_180	1.4735801	NA	151.247713	NA		
+paar	gumbel_180|0.3|1000|1		bis170		gumbel_180	1.4735896	NA	151.2477131	NA		
+paar	joe_270|0.3|1000|1		RV		joe_270	1.7745608	NA	173.9371214	NA		
+paar	joe_270|0.3|1000|1		VC		joe_270	1.7745688	NA	173.9371214	NA		
+paar	joe_270|0.3|1000|1		bis170		joe_270	1.7745545	NA	173.9371214	NA		
+paar	gaussian|0.6|1000|1		RV		gaussian	0.81799739	NA	548.2046749	NA		
+paar	gaussian|0.6|1000|1		VC		gaussian	0.81800581	NA	548.2046745	NA		
+paar	gaussian|0.6|1000|1		bis170		gaussian	0.81799817	NA	548.2046749	NA		
+paar	t4|0.6|1000|1		RV		t	0.82468109	3.4331562	609.5412183	NA		
+paar	t4|0.6|1000|1		VC		t	0.82468105	3.4331559	609.5412183	NA		
+paar	t4|0.6|1000|1		bis170		t	0.82468104	3.4331553	609.5412183	NA		
+paar	t10|0.6|1000|1		RV		t	0.81701617	10.158862	550.3607042	NA		
+paar	t10|0.6|1000|1		VC		t	0.81701557	10.15757	550.3607041	NA		
+paar	t10|0.6|1000|1		bis170		t	0.81701632	10.158807	550.3607042	NA		
+paar	clayton|0.6|1000|1		RV		clayton	2.8678682	NA	610.3424984	NA		
+paar	clayton|0.6|1000|1		VC		clayton	2.8678751	NA	610.3424984	NA		
+paar	clayton|0.6|1000|1		bis170		clayton	2.8679206	NA	610.3424983	NA		
+paar	gumbel|0.6|1000|1		RV		gumbel	2.5965549	NA	585.2114428	NA		
+paar	gumbel|0.6|1000|1		VC		gumbel	2.596559	NA	585.2114428	NA		
+paar	gumbel|0.6|1000|1		bis170		gumbel	2.5965708	NA	585.2114428	NA		
+paar	frank|0.6|1000|1		RV		frank	7.9008077	NA	482.7293337	NA		
+paar	frank|0.6|1000|1		VC		frank	7.900803	NA	482.7293337	NA		
+paar	frank|0.6|1000|1		bis170		frank	7.9008141	NA	482.7293337	NA		
+paar	joe|0.6|1000|1		RV		joe	4.0718848	NA	686.5301313	NA		
+paar	joe|0.6|1000|1		VC		joe	4.0718895	NA	686.5301313	NA		
+paar	joe|0.6|1000|1		bis170		joe	4.0719197	NA	686.5301313	NA		
+paar	clayton_90|0.6|1000|1		RV		clayton_90	3.0675578	NA	648.2689726	NA		
+paar	clayton_90|0.6|1000|1		VC		clayton_90	3.0675589	NA	648.2689726	NA		
+paar	clayton_90|0.6|1000|1		bis170		clayton_90	3.0676054	NA	648.2689725	NA		
+paar	gumbel_180|0.6|1000|1		RV		gumbel_180	2.690399	NA	621.3606389	NA		
+paar	gumbel_180|0.6|1000|1		VC		gumbel_180	2.6904039	NA	621.3606389	NA		
+paar	gumbel_180|0.6|1000|1		bis170		gumbel_180	2.690403	NA	621.3606389	NA		
+paar	joe_270|0.6|1000|1		RV		joe_270	3.9730363	NA	668.4493325	NA		
+paar	joe_270|0.6|1000|1		VC		joe_270	3.9730428	NA	668.4493325	NA		
+paar	joe_270|0.6|1000|1		bis170		joe_270	3.9730553	NA	668.4493325	NA		
+paar	indep|0.0|1000|1		RV		clayton_270	0.044470194	NA	0.8936247741	NA		
+paar	indep|0.0|1000|1		VC		clayton_270	0.044462786	NA	0.8936247515	NA		
+paar	indep|0.0|1000|1		bis170		tawn1_90	1.4246763	0.05	4.679236027	NA		
+paar	gaussian|0.1|2500|1		RV		gaussian	0.20728158	NA	54.3311166	NA		
+paar	gaussian|0.1|2500|1		VC		gaussian	0.20728257	NA	54.33111659	NA		
+paar	gaussian|0.1|2500|1		bis170		gaussian	0.20728135	NA	54.3311166	NA		
+paar	t4|0.1|2500|1		RV		t	0.15388082	4.5285022	75.88888067	NA		
+paar	t4|0.1|2500|1		VC		t	0.15388085	4.5285023	75.88888067	NA		
+paar	t4|0.1|2500|1		bis170		t	0.15388085	4.5285023	75.88888067	NA		
+paar	t10|0.1|2500|1		RV		t	0.15031294	8.0624689	42.93587082	NA		
+paar	t10|0.1|2500|1		VC		t	0.1503129	8.0624804	42.93587082	NA		
+paar	t10|0.1|2500|1		bis170		t	0.15031298	8.0624707	42.93587082	NA		
+paar	clayton|0.1|2500|1		RV		clayton	0.25921545	NA	57.53082825	NA		
+paar	clayton|0.1|2500|1		VC		clayton	0.25923143	NA	57.53082809	NA		
+paar	clayton|0.1|2500|1		bis170		clayton	0.25921701	NA	57.53082825	NA		
+paar	gumbel|0.1|2500|1		RV		joe	1.1489987	NA	42.13004852	NA		
+paar	gumbel|0.1|2500|1		VC		joe	1.1490092	NA	42.13004839	NA		
+paar	gumbel|0.1|2500|1		bis170		joe	1.1489989	NA	42.13004852	NA		
+paar	frank|0.1|2500|1		RV		frank	0.98298293	NA	33.15222269	NA		
+paar	frank|0.1|2500|1		VC		frank	0.98298813	NA	33.15222269	NA		
+paar	frank|0.1|2500|1		bis170		frank	0.98298298	NA	33.15222269	NA		
+paar	joe|0.1|2500|1		RV		gumbel	1.1372159	NA	63.2068738	NA		
+paar	joe|0.1|2500|1		VC		gumbel	1.1372225	NA	63.20687372	NA		
+paar	joe|0.1|2500|1		bis170		tawn1	1.1765425	0.67047272	64.26234438	NA		
+paar	clayton_90|0.1|2500|1		RV		clayton_90	0.2498284	NA	55.38649613	NA		
+paar	clayton_90|0.1|2500|1		VC		clayton_90	0.24981083	NA	55.38649592	NA		
+paar	clayton_90|0.1|2500|1		bis170		clayton_90	0.24983067	NA	55.38649613	NA		
+paar	gumbel_180|0.1|2500|1		RV		gumbel_180	1.0832523	NA	23.94747946	NA		
+paar	gumbel_180|0.1|2500|1		VC		gumbel_180	1.0832479	NA	23.94747941	NA		
+paar	gumbel_180|0.1|2500|1		bis170		gumbel_180	1.0832523	NA	23.94747946	NA		
+paar	joe_270|0.1|2500|1		RV		joe_270	1.1479569	NA	45.99088189	NA		
+paar	joe_270|0.1|2500|1		VC		joe_270	1.1479697	NA	45.9908817	NA		
+paar	joe_270|0.1|2500|1		bis170		joe_270	1.1479574	NA	45.99088189	NA		
+paar	gaussian|0.3|2500|1		RV		gaussian	0.43692923	NA	262.6081599	NA		
+paar	gaussian|0.3|2500|1		VC		gaussian	0.43692936	NA	262.6081599	NA		
+paar	gaussian|0.3|2500|1		bis170		gaussian	0.43692916	NA	262.6081599	NA		
+paar	t4|0.3|2500|1		RV		t	0.47184833	4.4624938	366.4114396	NA		
+paar	t4|0.3|2500|1		VC		t	0.47184823	4.4624941	366.4114396	NA		
+paar	t4|0.3|2500|1		bis170		t	0.47184832	4.4624938	366.4114396	NA		
+paar	t10|0.3|2500|1		RV		t	0.44523909	13.420693	278.9987265	NA		
+paar	t10|0.3|2500|1		VC		t	0.44523909	13.420598	278.9987265	NA		
+paar	t10|0.3|2500|1		bis170		t	0.4452391	13.420594	278.9987265	NA		
+paar	clayton|0.3|2500|1		RV		clayton	0.82037725	NA	367.0435068	NA		
+paar	clayton|0.3|2500|1		VC		clayton	0.8203715	NA	367.0435068	NA		
+paar	clayton|0.3|2500|1		bis170		clayton	0.82037699	NA	367.0435068	NA		
+paar	gumbel|0.3|2500|1		RV		gumbel	1.4009206	NA	309.9596597	NA		
+paar	gumbel|0.3|2500|1		VC		gumbel	1.4009294	NA	309.9596596	NA		
+paar	gumbel|0.3|2500|1		bis170		gumbel	1.4009208	NA	309.9596597	NA		
+paar	frank|0.3|2500|1		RV		frank	3.0136521	NA	278.6309845	NA		
+paar	frank|0.3|2500|1		VC		frank	3.0136489	NA	278.6309845	NA		
+paar	frank|0.3|2500|1		bis170		frank	3.0136493	NA	278.6309845	NA		
+paar	joe|0.3|2500|1		RV		clayton_180	0.93349146	NA	434.5378047	NA		
+paar	joe|0.3|2500|1		VC		clayton_180	0.93349944	NA	434.5378047	NA		
+paar	joe|0.3|2500|1		bis170		clayton_180	0.93349177	NA	434.5378047	NA		
+paar	clayton_90|0.3|2500|1		RV		clayton_90	0.87661407	NA	401.0033483	NA		
+paar	clayton_90|0.3|2500|1		VC		clayton_90	0.87661217	NA	401.0033483	NA		
+paar	clayton_90|0.3|2500|1		bis170		clayton_90	0.8766159	NA	401.0033483	NA		
+paar	gumbel_180|0.3|2500|1		RV		gumbel_180	1.4230147	NA	322.7679258	NA		
+paar	gumbel_180|0.3|2500|1		VC		gumbel_180	1.4230176	NA	322.7679258	NA		
+paar	gumbel_180|0.3|2500|1		bis170		gumbel_180	1.4230152	NA	322.7679258	NA		
+paar	joe_270|0.3|2500|1		RV		joe_270	1.7565984	NA	419.7212012	NA		
+paar	joe_270|0.3|2500|1		VC		joe_270	1.7566056	NA	419.7212012	NA		
+paar	joe_270|0.3|2500|1		bis170		joe_270	1.7565921	NA	419.7212012	NA		
+paar	gaussian|0.6|2500|1		RV		gaussian	0.82506118	NA	1421.582985	NA		
+paar	gaussian|0.6|2500|1		VC		gaussian	0.8250631	NA	1421.582985	NA		
+paar	gaussian|0.6|2500|1		bis170		gaussian	0.82506022	NA	1421.582985	NA		
+paar	t4|0.6|2500|1		RV		t	0.80612928	4.8200353	1346.271819	NA		
+paar	t4|0.6|2500|1		VC		t	0.80612925	4.8200388	1346.271819	NA		
+paar	t4|0.6|2500|1		bis170		t	0.80612919	4.8200528	1346.271819	NA		
+paar	t10|0.6|2500|1		RV		t	0.79746605	8.4291581	1275.101216	NA		
+paar	t10|0.6|2500|1		VC		t	0.79746626	8.4291567	1275.101216	NA		
+paar	t10|0.6|2500|1		bis170		t	0.79746626	8.429158	1275.101216	NA		
+paar	clayton|0.6|2500|1		RV		clayton	3.0885705	NA	1626.654554	NA		
+paar	clayton|0.6|2500|1		VC		clayton	3.0885685	NA	1626.654554	NA		
+paar	clayton|0.6|2500|1		bis170		clayton	3.0886191	NA	1626.654554	NA		
+paar	gumbel|0.6|2500|1		RV		gumbel	2.4824512	NA	1389.626006	NA		
+paar	gumbel|0.6|2500|1		VC		gumbel	2.4824537	NA	1389.626006	NA		
+paar	gumbel|0.6|2500|1		bis170		galambos	1.777794	NA	1389.795923	NA		
+paar	frank|0.6|2500|1		RV		frank	7.867486	NA	1201.532743	NA		
+paar	frank|0.6|2500|1		VC		frank	7.8674822	NA	1201.532743	NA		
+paar	frank|0.6|2500|1		bis170		frank	7.8674942	NA	1201.532743	NA		
+paar	joe|0.6|2500|1		RV		joe	3.8800875	NA	1636.135715	NA		
+paar	joe|0.6|2500|1		VC		joe	3.8800948	NA	1636.135715	NA		
+paar	joe|0.6|2500|1		bis170		joe	3.880076	NA	1636.135715	NA		
+paar	clayton_90|0.6|2500|1		RV		clayton_90	2.9646909	NA	1581.059055	NA		
+paar	clayton_90|0.6|2500|1		VC		clayton_90	2.9646957	NA	1581.059055	NA		
+paar	clayton_90|0.6|2500|1		bis170		clayton_90	2.9647376	NA	1581.059055	NA		
+paar	gumbel_180|0.6|2500|1		RV		gumbel_180	2.4944369	NA	1392.695962	NA		
+paar	gumbel_180|0.6|2500|1		VC		gumbel_180	2.4944382	NA	1392.695962	NA		
+paar	gumbel_180|0.6|2500|1		bis170		gumbel_180	2.4944386	NA	1392.695962	NA		
+paar	joe_270|0.6|2500|1		RV		joe_270	3.65822	NA	1525.85722	NA		
+paar	joe_270|0.6|2500|1		VC		joe_270	3.658222	NA	1525.85722	NA		
+paar	joe_270|0.6|2500|1		bis170		joe_270	3.6581817	NA	1525.85722	NA		
+paar	indep|0.0|2500|1		RV		clayton	0.018532388	NA	0.4235123736	NA		
+paar	indep|0.0|2500|1		VC		clayton	0.01853107	NA	0.4235123717	NA		
+paar	indep|0.0|2500|1		bis170		galambos_180	0.15983348	NA	0.589784155	NA		
+vine	C3|500|1	sel	VC			NA	NA	363.9249865	4	cvine	
+kante	C3|500|1	sel	VC	2:2,3|1	t	0.3281351113	3.454701407	NA	NA		
+kante	C3|500|1	sel	VC	1:1,2|	gumbel	1.963463807	NA	NA	NA		
+kante	C3|500|1	sel	VC	1:1,3|	clayton_90	1.368681476	NA	NA	NA		
+vine	C3|500|1	fix	VC			NA	NA	363.9249865	4	cvine	V1,V2,V3
+kante	C3|500|1	fix	VC	2:2,3|1	t	0.3281351113	3.454701407	NA	NA		
+kante	C3|500|1	fix	VC	1:1,3|	clayton_90	1.368681476	NA	NA	NA		
+kante	C3|500|1	fix	VC	1:1,2|	gumbel	1.963463807	NA	NA	NA		
+vine	C3|500|1	fix	RV			NA	NA	363.925025	4	cvine	V1,V2,V3
+kante	C3|500|1	fix	RV	1:1,3|	clayton_90	1.368671684	NA	NA	NA		
+kante	C3|500|1	fix	RV	1:1,2|	gumbel	1.963461168	NA	NA	NA		
+kante	C3|500|1	fix	RV	2:2,3|1	t	0.3281358581	3.454687709	NA	NA		
+vine	C3|2000|1	sel	VC			NA	NA	1450.380604	4	cvine	
+kante	C3|2000|1	sel	VC	2:2,3|1	t	0.2959590668	5.052771097	NA	NA		
+kante	C3|2000|1	sel	VC	1:1,2|	gumbel	2.044698764	NA	NA	NA		
+kante	C3|2000|1	sel	VC	1:1,3|	clayton_90	1.327898169	NA	NA	NA		
+vine	C3|2000|1	fix	VC			NA	NA	1450.380604	4	cvine	V1,V2,V3
+kante	C3|2000|1	fix	VC	2:2,3|1	t	0.2959590668	5.052771097	NA	NA		
+kante	C3|2000|1	fix	VC	1:1,3|	clayton_90	1.327898169	NA	NA	NA		
+kante	C3|2000|1	fix	VC	1:1,2|	gumbel	2.044698764	NA	NA	NA		
+vine	C3|2000|1	fix	RV			NA	NA	1450.380608	4	cvine	V1,V2,V3
+kante	C3|2000|1	fix	RV	1:1,3|	clayton_90	1.327897847	NA	NA	NA		
+kante	C3|2000|1	fix	RV	1:1,2|	gumbel	2.044699822	NA	NA	NA		
+kante	C3|2000|1	fix	RV	2:2,3|1	t	0.2959538451	5.052741727	NA	NA		
+vine	C4|500|1	sel	VC			NA	NA	647.720716	7	cvine	
+kante	C4|500|1	sel	VC	3:1,4|2,3	joe_180	1.24188137	NA	NA	NA		
+kante	C4|500|1	sel	VC	2:1,3|2	gumbel_180	1.11805959	NA	NA	NA		
+kante	C4|500|1	sel	VC	1:1,2|	gumbel	2.407006408	NA	NA	NA		
+kante	C4|500|1	sel	VC	2:3,4|2	gumbel_180	1.216390914	NA	NA	NA		
+kante	C4|500|1	sel	VC	1:2,3|	t	0.7399262726	5.254604394	NA	NA		
+kante	C4|500|1	sel	VC	1:2,4|	gumbel_180	1.75673503	NA	NA	NA		
+vine	C4|500|1	fix	VC			NA	NA	675.5597176	7	cvine	V1,V2,V3,V4
+kante	C4|500|1	fix	VC	3:3,4|1,2	gaussian	0.2896280935	NA	NA	NA		
+kante	C4|500|1	fix	VC	2:2,4|1	clayton	0.7609989209	NA	NA	NA		
+kante	C4|500|1	fix	VC	1:1,4|	clayton	1.179155862	NA	NA	NA		
+kante	C4|500|1	fix	VC	2:2,3|1	frank	3.385898807	NA	NA	NA		
+kante	C4|500|1	fix	VC	1:1,3|	t	0.6592170238	6.816679225	NA	NA		
+kante	C4|500|1	fix	VC	1:1,2|	gumbel	2.407006408	NA	NA	NA		
+vine	C4|500|1	fix	RV			NA	NA	675.5598747	7	cvine	V1,V2,V3,V4
+kante	C4|500|1	fix	RV	1:1,4|	clayton	1.17914442	NA	NA	NA		
+kante	C4|500|1	fix	RV	1:1,3|	t	0.6592218781	6.81659089	NA	NA		
+kante	C4|500|1	fix	RV	1:1,2|	gumbel	2.407018227	NA	NA	NA		
+kante	C4|500|1	fix	RV	2:2,4|1	clayton	0.7610080323	NA	NA	NA		
+kante	C4|500|1	fix	RV	2:2,3|1	frank	3.385880991	NA	NA	NA		
+kante	C4|500|1	fix	RV	3:3,4|1,2	gaussian	0.2896110034	NA	NA	NA		
+vine	C4|2000|1	sel	VC			NA	NA	2835.764461	8	cvine	
+kante	C4|2000|1	sel	VC	3:1,4|2,3	joe_180	1.249402591	NA	NA	NA		
+kante	C4|2000|1	sel	VC	2:1,3|2	t	0.2565600869	6.315161742	NA	NA		
+kante	C4|2000|1	sel	VC	1:1,2|	gumbel	2.519295203	NA	NA	NA		
+kante	C4|2000|1	sel	VC	2:3,4|2	gumbel_180	1.225409848	NA	NA	NA		
+kante	C4|2000|1	sel	VC	1:2,3|	t	0.7469351167	5.502635673	NA	NA		
+kante	C4|2000|1	sel	VC	1:2,4|	clayton	1.417881108	NA	NA	NA		
+vine	C4|2000|1	fix	VC			NA	NA	2993.972444	7	cvine	V1,V2,V3,V4
+kante	C4|2000|1	fix	VC	3:3,4|1,2	gaussian	0.2434718182	NA	NA	NA		
+kante	C4|2000|1	fix	VC	2:2,4|1	joe_180	1.621054925	NA	NA	NA		
+kante	C4|2000|1	fix	VC	1:1,4|	clayton	1.377994386	NA	NA	NA		
+kante	C4|2000|1	fix	VC	2:2,3|1	frank	3.029828273	NA	NA	NA		
+kante	C4|2000|1	fix	VC	1:1,3|	t	0.7042804626	3.806146677	NA	NA		
+kante	C4|2000|1	fix	VC	1:1,2|	gumbel	2.519295203	NA	NA	NA		
+vine	C4|2000|1	fix	RV			NA	NA	2993.972423	7	cvine	V1,V2,V3,V4
+kante	C4|2000|1	fix	RV	1:1,4|	clayton	1.377976477	NA	NA	NA		
+kante	C4|2000|1	fix	RV	1:1,3|	t	0.7042794854	3.806140052	NA	NA		
+kante	C4|2000|1	fix	RV	1:1,2|	gumbel	2.519292553	NA	NA	NA		
+kante	C4|2000|1	fix	RV	2:2,4|1	joe_180	1.621071753	NA	NA	NA		
+kante	C4|2000|1	fix	RV	2:2,3|1	frank	3.029834193	NA	NA	NA		
+kante	C4|2000|1	fix	RV	3:3,4|1,2	gaussian	0.2434786494	NA	NA	NA		
+vine	C5|500|1	sel	VC			NA	NA	974.5441275	11	cvine	
+kante	C5|500|1	sel	VC	4:4,5|1,2,3	gaussian	0.1858771701	NA	NA	NA		
+kante	C5|500|1	sel	VC	3:3,4|1,2	clayton_90	0.2227533303	NA	NA	NA		
+kante	C5|500|1	sel	VC	2:2,4|1	gaussian	0.4057055401	NA	NA	NA		
+kante	C5|500|1	sel	VC	1:1,4|	clayton_90	1.726203613	NA	NA	NA		
+kante	C5|500|1	sel	VC	3:3,5|1,2	gaussian	0.2287463245	NA	NA	NA		
+kante	C5|500|1	sel	VC	2:2,3|1	joe	1.756656794	NA	NA	NA		
+kante	C5|500|1	sel	VC	1:1,3|	gumbel	2.030320187	NA	NA	NA		
+kante	C5|500|1	sel	VC	2:2,5|1	gumbel	1.292622458	NA	NA	NA		
+kante	C5|500|1	sel	VC	1:1,2|	t	0.8266849975	5.326017702	NA	NA		
+kante	C5|500|1	sel	VC	1:1,5|	frank	4.709087488	NA	NA	NA		
+vine	C5|500|1	fix	VC			NA	NA	974.5441275	11	cvine	V1,V2,V3,V4,V5
+kante	C5|500|1	fix	VC	4:4,5|1,2,3	gaussian	0.1858771701	NA	NA	NA		
+kante	C5|500|1	fix	VC	3:3,5|1,2	gaussian	0.2287463245	NA	NA	NA		
+kante	C5|500|1	fix	VC	2:2,5|1	gumbel	1.292622458	NA	NA	NA		
+kante	C5|500|1	fix	VC	1:1,5|	frank	4.709087488	NA	NA	NA		
+kante	C5|500|1	fix	VC	3:3,4|1,2	clayton_90	0.2227533303	NA	NA	NA		
+kante	C5|500|1	fix	VC	2:2,4|1	gaussian	0.4057055401	NA	NA	NA		
+kante	C5|500|1	fix	VC	1:1,4|	clayton_90	1.726203613	NA	NA	NA		
+kante	C5|500|1	fix	VC	2:2,3|1	joe	1.756656794	NA	NA	NA		
+kante	C5|500|1	fix	VC	1:1,3|	gumbel	2.030320187	NA	NA	NA		
+kante	C5|500|1	fix	VC	1:1,2|	t	0.8266849975	5.326017702	NA	NA		
+vine	C5|500|1	fix	RV			NA	NA	974.5440221	11	cvine	V1,V2,V3,V4,V5
+kante	C5|500|1	fix	RV	1:1,5|	frank	4.709103988	NA	NA	NA		
+kante	C5|500|1	fix	RV	1:1,4|	clayton_90	1.726201704	NA	NA	NA		
+kante	C5|500|1	fix	RV	1:1,3|	gumbel	2.0303199	NA	NA	NA		
+kante	C5|500|1	fix	RV	1:1,2|	t	0.8266849893	5.326094371	NA	NA		
+kante	C5|500|1	fix	RV	2:2,5|1	gumbel	1.29262457	NA	NA	NA		
+kante	C5|500|1	fix	RV	2:2,4|1	gaussian	0.4057069072	NA	NA	NA		
+kante	C5|500|1	fix	RV	2:2,3|1	joe	1.756649317	NA	NA	NA		
+kante	C5|500|1	fix	RV	3:3,5|1,2	gaussian	0.2287557024	NA	NA	NA		
+kante	C5|500|1	fix	RV	3:3,4|1,2	clayton_90	0.2227530397	NA	NA	NA		
+kante	C5|500|1	fix	RV	4:4,5|1,2,3	gaussian	0.1858836027	NA	NA	NA		
+vine	C5|2000|1	sel	VC			NA	NA	3655.767173	11	cvine	
+kante	C5|2000|1	sel	VC	4:4,5|1,2,3	gaussian	0.1419953357	NA	NA	NA		
+kante	C5|2000|1	sel	VC	3:3,4|1,2	clayton_90	0.3084723638	NA	NA	NA		
+kante	C5|2000|1	sel	VC	2:2,4|1	gaussian	0.3879549952	NA	NA	NA		
+kante	C5|2000|1	sel	VC	1:1,4|	clayton_90	1.708731118	NA	NA	NA		
+kante	C5|2000|1	sel	VC	3:3,5|1,2	clayton_180	0.2009475679	NA	NA	NA		
+kante	C5|2000|1	sel	VC	2:2,3|1	joe	1.73197019	NA	NA	NA		
+kante	C5|2000|1	sel	VC	1:1,3|	gumbel	1.981843363	NA	NA	NA		
+kante	C5|2000|1	sel	VC	2:2,5|1	clayton_180	0.4897880489	NA	NA	NA		
+kante	C5|2000|1	sel	VC	1:1,2|	t	0.8055284017	4.810270765	NA	NA		
+kante	C5|2000|1	sel	VC	1:1,5|	frank	3.982942316	NA	NA	NA		
+vine	C5|2000|1	fix	VC			NA	NA	3655.767173	11	cvine	V1,V2,V3,V4,V5
+kante	C5|2000|1	fix	VC	4:4,5|1,2,3	gaussian	0.1419953357	NA	NA	NA		
+kante	C5|2000|1	fix	VC	3:3,5|1,2	clayton_180	0.2009475679	NA	NA	NA		
+kante	C5|2000|1	fix	VC	2:2,5|1	clayton_180	0.4897880489	NA	NA	NA		
+kante	C5|2000|1	fix	VC	1:1,5|	frank	3.982942316	NA	NA	NA		
+kante	C5|2000|1	fix	VC	3:3,4|1,2	clayton_90	0.3084723638	NA	NA	NA		
+kante	C5|2000|1	fix	VC	2:2,4|1	gaussian	0.3879549952	NA	NA	NA		
+kante	C5|2000|1	fix	VC	1:1,4|	clayton_90	1.708731118	NA	NA	NA		
+kante	C5|2000|1	fix	VC	2:2,3|1	joe	1.73197019	NA	NA	NA		
+kante	C5|2000|1	fix	VC	1:1,3|	gumbel	1.981843363	NA	NA	NA		
+kante	C5|2000|1	fix	VC	1:1,2|	t	0.8055284017	4.810270765	NA	NA		
+vine	C5|2000|1	fix	RV			NA	NA	3655.767202	11	cvine	V1,V2,V3,V4,V5
+kante	C5|2000|1	fix	RV	1:1,5|	frank	3.98293886	NA	NA	NA		
+kante	C5|2000|1	fix	RV	1:1,4|	clayton_90	1.70872907	NA	NA	NA		
+kante	C5|2000|1	fix	RV	1:1,3|	gumbel	1.981841368	NA	NA	NA		
+kante	C5|2000|1	fix	RV	1:1,2|	t	0.8055284368	4.810269035	NA	NA		
+kante	C5|2000|1	fix	RV	2:2,5|1	clayton_180	0.4897893602	NA	NA	NA		
+kante	C5|2000|1	fix	RV	2:2,4|1	gaussian	0.3879547683	NA	NA	NA		
+kante	C5|2000|1	fix	RV	2:2,3|1	joe	1.731955612	NA	NA	NA		
+kante	C5|2000|1	fix	RV	3:3,5|1,2	clayton_180	0.2009507241	NA	NA	NA		
+kante	C5|2000|1	fix	RV	3:3,4|1,2	clayton_90	0.3084615736	NA	NA	NA		
+kante	C5|2000|1	fix	RV	4:4,5|1,2,3	gaussian	0.1419977229	NA	NA	NA		
+vine	R4|500|1	sel	VC			NA	NA	549.5612984	6	rvine	
+kante	R4|500|1	sel	VC	3:2,3|1,4	frank	0.6939860562	NA	NA	NA		
+kante	R4|500|1	sel	VC	2:1,2|4	gaussian	0.3174443084	NA	NA	NA		
+kante	R4|500|1	sel	VC	1:2,4|	joe_180	2.794868341	NA	NA	NA		
+kante	R4|500|1	sel	VC	2:1,3|4	clayton_180	0.5462535627	NA	NA	NA		
+kante	R4|500|1	sel	VC	1:1,4|	gumbel_180	1.82699251	NA	NA	NA		
+kante	R4|500|1	sel	VC	1:3,4|	gumbel	1.691691416	NA	NA	NA		
+vine	R4|500|1	sel	RV			NA	NA	549.5612401	6	rvine	
+kante	R4|500|1	sel	RV	1:3,4|	gumbel	1.691677545	NA	NA	NA		
+kante	R4|500|1	sel	RV	1:2,4|	joe_180	2.79486781	NA	NA	NA		
+kante	R4|500|1	sel	RV	1:1,4|	gumbel_180	1.82700351	NA	NA	NA		
+kante	R4|500|1	sel	RV	2:1,3|4	clayton_180	0.5462722273	NA	NA	NA		
+kante	R4|500|1	sel	RV	2:1,2|4	gaussian	0.3174231523	NA	NA	NA		
+kante	R4|500|1	sel	RV	3:2,3|1,4	frank	0.6940059092	NA	NA	NA		
+vine	R4|500|1	fix	VC			NA	NA	560.3608152	7	dvine	V2,V4,V1,V3
+kante	R4|500|1	fix	VC	3:2,3|1,4	clayton	0.1348520053	NA	NA	NA		
+kante	R4|500|1	fix	VC	2:3,4|1	joe	1.555870265	NA	NA	NA		
+kante	R4|500|1	fix	VC	1:1,3|	t	0.5876782932	5.074027246	NA	NA		
+kante	R4|500|1	fix	VC	2:1,2|4	gaussian	0.3174443084	NA	NA	NA		
+kante	R4|500|1	fix	VC	1:1,4|	gumbel_180	1.82699251	NA	NA	NA		
+kante	R4|500|1	fix	VC	1:2,4|	joe_180	2.794868341	NA	NA	NA		
+vine	R4|500|1	fix	RV			NA	NA	560.3608858	7	dvine	V2,V4,V1,V3
+kante	R4|500|1	fix	RV	1:1,3|	t	0.5876785634	5.074041745	NA	NA		
+kante	R4|500|1	fix	RV	1:1,4|	gumbel_180	1.82700351	NA	NA	NA		
+kante	R4|500|1	fix	RV	1:2,4|	joe_180	2.79486781	NA	NA	NA		
+kante	R4|500|1	fix	RV	2:3,4|1	joe	1.555870892	NA	NA	NA		
+kante	R4|500|1	fix	RV	2:1,2|4	gaussian	0.3174231523	NA	NA	NA		
+kante	R4|500|1	fix	RV	3:2,3|1,4	clayton	0.1348692161	NA	NA	NA		
+vine	R4|2000|1	sel	VC			NA	NA	2326.878833	7	rvine	
+kante	R4|2000|1	sel	VC	3:2,3|1,4	gaussian	0.1577294801	NA	NA	NA		
+kante	R4|2000|1	sel	VC	2:3,4|1	joe	1.437377098	NA	NA	NA		
+kante	R4|2000|1	sel	VC	1:1,3|	t	0.5998628605	5.838239482	NA	NA		
+kante	R4|2000|1	sel	VC	2:1,2|4	frank	2.355117345	NA	NA	NA		
+kante	R4|2000|1	sel	VC	1:1,4|	gumbel_180	1.851937838	NA	NA	NA		
+kante	R4|2000|1	sel	VC	1:2,4|	clayton	2.094527104	NA	NA	NA		
+vine	R4|2000|1	sel	RV			NA	NA	2326.878845	7	rvine	
+kante	R4|2000|1	sel	RV	1:2,4|	clayton	2.09453827	NA	NA	NA		
+kante	R4|2000|1	sel	RV	1:1,4|	gumbel_180	1.851944069	NA	NA	NA		
+kante	R4|2000|1	sel	RV	1:1,3|	t	0.599863215	5.838224062	NA	NA		
+kante	R4|2000|1	sel	RV	2:1,2|4	frank	2.355112053	NA	NA	NA		
+kante	R4|2000|1	sel	RV	2:3,4|1	joe	1.437369269	NA	NA	NA		
+kante	R4|2000|1	sel	RV	3:2,3|1,4	gaussian	0.1577299199	NA	NA	NA		
+vine	R4|2000|1	fix	VC			NA	NA	2326.878833	7	dvine	V2,V4,V1,V3
+kante	R4|2000|1	fix	VC	3:2,3|1,4	gaussian	0.1577294801	NA	NA	NA		
+kante	R4|2000|1	fix	VC	2:3,4|1	joe	1.437377098	NA	NA	NA		
+kante	R4|2000|1	fix	VC	1:1,3|	t	0.5998628605	5.838239482	NA	NA		
+kante	R4|2000|1	fix	VC	2:1,2|4	frank	2.355117345	NA	NA	NA		
+kante	R4|2000|1	fix	VC	1:1,4|	gumbel_180	1.851937838	NA	NA	NA		
+kante	R4|2000|1	fix	VC	1:2,4|	clayton	2.094527104	NA	NA	NA		
+vine	R4|2000|1	fix	RV			NA	NA	2326.878845	7	dvine	V2,V4,V1,V3
+kante	R4|2000|1	fix	RV	1:1,3|	t	0.599863215	5.838224062	NA	NA		
+kante	R4|2000|1	fix	RV	1:1,4|	gumbel_180	1.851944069	NA	NA	NA		
+kante	R4|2000|1	fix	RV	1:2,4|	clayton	2.09453827	NA	NA	NA		
+kante	R4|2000|1	fix	RV	2:3,4|1	joe	1.437369269	NA	NA	NA		
+kante	R4|2000|1	fix	RV	2:1,2|4	frank	2.355112053	NA	NA	NA		
+kante	R4|2000|1	fix	RV	3:2,3|1,4	gaussian	0.1577299199	NA	NA	NA		
+vine	R5|500|1	sel	VC			NA	NA	794.677135	10	rvine	
+kante	R5|500|1	sel	VC	4:3,5|1,2,4	joe	1.222851607	NA	NA	NA		
+kante	R5|500|1	sel	VC	3:3,4|1,2	gaussian	0.374229829	NA	NA	NA		
+kante	R5|500|1	sel	VC	2:2,3|1	indep	NA	NA	NA	NA		
+kante	R5|500|1	sel	VC	1:1,3|	clayton_180	1.242628954	NA	NA	NA		
+kante	R5|500|1	sel	VC	3:1,5|2,4	clayton_180	0.4527002341	NA	NA	NA		
+kante	R5|500|1	sel	VC	2:1,4|2	frank	1.886291703	NA	NA	NA		
+kante	R5|500|1	sel	VC	1:1,2|	gumbel	1.864866809	NA	NA	NA		
+kante	R5|500|1	sel	VC	2:2,5|4	gumbel	1.21657817	NA	NA	NA		
+kante	R5|500|1	sel	VC	1:2,4|	gumbel_90	1.754588631	NA	NA	NA		
+kante	R5|500|1	sel	VC	1:4,5|	t	0.7939164069	4.802220886	NA	NA		
+vine	R5|500|1	sel	RV			NA	NA	794.6773969	10	rvine	
+kante	R5|500|1	sel	RV	1:4,5|	t	0.7939158991	4.802088593	NA	NA		
+kante	R5|500|1	sel	RV	1:2,4|	gumbel_90	1.754585409	NA	NA	NA		
+kante	R5|500|1	sel	RV	1:1,3|	clayton_180	1.24262164	NA	NA	NA		
+kante	R5|500|1	sel	RV	1:1,2|	gumbel	1.864869766	NA	NA	NA		
+kante	R5|500|1	sel	RV	2:2,5|4	gumbel	1.216564508	NA	NA	NA		
+kante	R5|500|1	sel	RV	2:1,4|2	frank	1.886301738	NA	NA	NA		
+kante	R5|500|1	sel	RV	2:2,3|1	indep	NA	NA	NA	NA		
+kante	R5|500|1	sel	RV	3:1,5|2,4	clayton_180	0.4527071636	NA	NA	NA		
+kante	R5|500|1	sel	RV	3:3,4|1,2	gaussian	0.3742298695	NA	NA	NA		
+kante	R5|500|1	sel	RV	4:3,5|1,2,4	joe	1.22286575	NA	NA	NA		
+vine	R5|2000|1	sel	VC			NA	NA	3237.604473	10	rvine	
+kante	R5|2000|1	sel	VC	4:3,5|1,2,4	gumbel	1.149978226	NA	NA	NA		
+kante	R5|2000|1	sel	VC	3:3,4|1,2	gaussian	0.3209841868	NA	NA	NA		
+kante	R5|2000|1	sel	VC	2:2,3|1	indep	NA	NA	NA	NA		
+kante	R5|2000|1	sel	VC	1:1,3|	clayton_180	1.502733915	NA	NA	NA		
+kante	R5|2000|1	sel	VC	3:1,5|2,4	joe	1.329881562	NA	NA	NA		
+kante	R5|2000|1	sel	VC	2:1,4|2	clayton_270	0.3352849378	NA	NA	NA		
+kante	R5|2000|1	sel	VC	1:1,2|	gumbel	1.964380718	NA	NA	NA		
+kante	R5|2000|1	sel	VC	2:2,5|4	gumbel	1.299452256	NA	NA	NA		
+kante	R5|2000|1	sel	VC	1:2,4|	gumbel_90	1.672838108	NA	NA	NA		
+kante	R5|2000|1	sel	VC	1:4,5|	t	0.7670957625	5.0483918	NA	NA		
+vine	R5|2000|1	sel	RV			NA	NA	3237.605221	10	rvine	
+kante	R5|2000|1	sel	RV	1:4,5|	t	0.7670962862	5.048511497	NA	NA		
+kante	R5|2000|1	sel	RV	1:2,4|	gumbel_90	1.672856229	NA	NA	NA		
+kante	R5|2000|1	sel	RV	1:1,3|	clayton_180	1.502738154	NA	NA	NA		
+kante	R5|2000|1	sel	RV	1:1,2|	gumbel	1.964381005	NA	NA	NA		
+kante	R5|2000|1	sel	RV	2:2,5|4	gumbel	1.299452742	NA	NA	NA		
+kante	R5|2000|1	sel	RV	2:1,4|2	clayton_270	0.3352808091	NA	NA	NA		
+kante	R5|2000|1	sel	RV	2:2,3|1	indep	NA	NA	NA	NA		
+kante	R5|2000|1	sel	RV	3:1,5|2,4	joe	1.329884028	NA	NA	NA		
+kante	R5|2000|1	sel	RV	3:3,4|1,2	gaussian	0.3209628534	NA	NA	NA		
+kante	R5|2000|1	sel	RV	4:3,5|1,2,4	gumbel	1.149987847	NA	NA	NA		

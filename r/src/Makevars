@@ -1,14 +1,16 @@
-# Uebersetzung (seit 1.6.0 nur C++: Bibliothek slc slc*.cpp, geteilte Kerne *_core.cpp mit
-# *_core_impl.h, Huellen slc_r*.cpp und init.cpp; bis 1.5.2 slc als C99 mit eigenen Regeln).
+# Uebersetzung (seit 1.6.0 nur C++: Bibliothek slc slc*.cpp, geteilte Kerne slk_*.h,
+# Huellen b_*.cpp und init.cpp; bis 1.5.2 slc als C99 mit eigenen Regeln).
 # Gleiche Schalter fuer alle Dateien und wie python/setup.py und julia/deps/build.jl:
 # -std=gnu++17 (CXX_STD), -O2 (setzt R ueber CXXFLAGS), kein Zusammenziehen zu fma, kein fast-math.
 # SIMLEV_FP_CONTRACT_BY_FLAG: das GCC-Pragma der geteilten Kerne entfaellt (Flag statt Pragma).
-# Die Kerndateien brechen bei __FAST_MATH__ ab (slc_internal.h, *_core_impl.h).
-# POSIX-Threads (SLC_THREADS) fuer die parallelen Starts des MS-GARCH-Fits (slc_msgarch.cpp) und die elementweisen
-# Kerne (slc_prep.cpp, seit 1.6.0); Makevars.win ohne, dort laufen sie nacheinander, Ergebnis gleich.
+# Die Kerndateien brechen bei __FAST_MATH__ ab (slc_gkx_internal.h, slk_sim_engine.h, slk_sim_prepare.h,
+# slk_sim_evaluate.h, slk_sim_tariff.h, slk_sim_wrapper.h, slk_ent_withdrawal.h, slk_por_research.h, slk_ind_grund.h).
+# POSIX-Threads (SLC_THREADS) fuer die parallelen Starts des MS-GARCH-Fits (slc_gmo_msgarch.cpp) und die elementweisen
+# Kerne (slc_gpa_prep.cpp, seit 1.6.0); Makevars.win ohne, dort laufen sie nacheinander, Ergebnis gleich.
 # Seit 1.6.1 stehen die Gleitkomma-Schalter wie bis 1.5.2 in einer eigenen Variablen mit einer Regel je Datei
-# (statt PKG_CXXFLAGS, das R CMD check als nicht portabel meldet); core/sync.py --check prueft, dass jede
-# .cpp-Datei in src/ hier eine Regel hat (in Makevars und Makevars.win). Gleicher Maschinencode wie 1.6.0.
+# (statt PKG_CXXFLAGS, das R CMD check als nicht portabel meldet). Die Regeln unter "all" erzeugt core/sync.py --write
+# aus core/dateien.tsv (Reihenfolge: Spalte platz); jede haengt von allen Kopfdateien ab, die ihre Quelle mittelbar
+# einbindet, so dass die Aenderung einer Kopfdatei jede einbindende Datei neu uebersetzt. Text oberhalb bleibt.
 CXX_STD = CXX17
 PKG_CPPFLAGS = -DSIMLEV_FP_CONTRACT_BY_FLAG -DSLC_THREADS
 SIMLEV_CXXFLAGS = -ffp-contract=off -fno-fast-math -pthread
@@ -17,147 +19,340 @@ PKG_LIBS = -pthread
 # erstes Ziel: die Bibliothek (sonst wuerde die erste Regel unten das Standardziel)
 all: $(SHLIB)
 
-engine_core.o: engine_core.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c engine_core.cpp -o engine_core.o
-indicator_core.o: indicator_core.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c indicator_core.cpp -o indicator_core.o
-cop_r.o: cop_r.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c cop_r.cpp -o cop_r.o
-kal_r.o: kal_r.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c kal_r.cpp -o kal_r.o
-sig_r.o: sig_r.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c sig_r.cpp -o sig_r.o
-idx_r.o: idx_r.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c idx_r.cpp -o idx_r.o
-pf_r.o: pf_r.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c pf_r.cpp -o pf_r.o
-bst_r.o: bst_r.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c bst_r.cpp -o bst_r.o
-chk_r.o: chk_r.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c chk_r.cpp -o chk_r.o
-wd_r.o: wd_r.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c wd_r.cpp -o wd_r.o
-ana_r.o: ana_r.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c ana_r.cpp -o ana_r.o
-dep_r.o: dep_r.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c dep_r.cpp -o dep_r.o
-ret_r.o: ret_r.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c ret_r.cpp -o ret_r.o
-ps_r.o: ps_r.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c ps_r.cpp -o ps_r.o
-da_r.o: da_r.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c da_r.cpp -o da_r.o
-tac_r.o: tac_r.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c tac_r.cpp -o tac_r.o
-init.o: init.cpp
+b_gkx.o: b_gkx.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gkx.cpp -o b_gkx.o
+b_gpa.o: b_gpa.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_gpa_prep.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gpa.cpp -o b_gpa.o
+b_gnu.o: b_gnu.cpp huelle_r.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gla_linalg.h slc_gla_rbase.h \
+  slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gnu.cpp -o b_gnu.o
+b_gfe.o: b_gfe.cpp huelle_r.h simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
+  slc_gop_rbase.h slc_kon_kal.h slc_models.h slc_por_pf.h slk_abh_research.h slk_aus_research.h slk_boo_research.h \
+  slk_dsh_research.h slk_ent_research.h slk_gfe_research.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h \
+  slk_gnu_research.h slk_iba_verteiler.h slk_iho_core.h slk_ind_research.h slk_kon_research.h slk_pla_research.h \
+  slk_por_research.h slk_reg_research.h slk_sim_research.h slk_sze_research.h slk_ueb_research.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gfe.cpp -o b_gfe.o
+b_gsp.o: b_gsp.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_gpa_prep.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gsp.cpp -o b_gsp.o
+b_gla.o: b_gla.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gla.cpp -o b_gla.o
+b_gop.o: b_gop.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gop.cpp -o b_gop.o
+b_gka.o: b_gka.cpp huelle_r.h indicator_ids.h simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h \
+  slc_gka_prep.h slc_gka_rbase.h slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h \
+  slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_gre_ret.h slc_ind_sig.h slc_kon_kal.h slc_models.h slc_por_pf.h \
+  slk_abh_research.h slk_aus_research.h slk_boo_research.h slk_dsh_research.h slk_ent_research.h slk_gfe_research.h \
+  slk_gka_handel.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h slk_gnu_research.h slk_iba_verteiler.h slk_iho_core.h \
+  slk_ind_core.h slk_ind_ehlers.h slk_ind_grund.h slk_ind_mom.h slk_ind_persist.h slk_ind_rec.h slk_ind_research.h \
+  slk_ind_roll.h slk_ind_signal.h slk_ind_stat.h slk_ind_state.h slk_ind_trend.h slk_ind_vol.h slk_kon_research.h \
+  slk_pla_research.h slk_por_research.h slk_reg_research.h slk_sim_research.h slk_sze_research.h slk_ueb_research.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gka.cpp -o b_gka.o
+b_gre.o: b_gre.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_gre_ret.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gre.cpp -o b_gre.o
+b_gzu.o: b_gzu.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gzu.cpp -o b_gzu.o
+b_kon.o: b_kon.cpp huelle_r.h slc.h slc_gka_kal.h slc_gla_linalg.h slc_gop_opt.h slc_kon_chk.h slc_kon_idx.h \
+  slc_kon_kal.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_kon.cpp -o b_kon.o
+b_idx.o: b_idx.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_idx_idx.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_idx.cpp -o b_idx.o
+b_ind.o: b_ind.cpp huelle_r.h indicator_ids.h simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h \
+  slc_gka_rbase.h slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h \
+  slc_gop_opt.h slc_gop_rbase.h slc_gre_ret.h slc_ind_ana.h slc_ind_prep.h slc_ind_sig.h slc_kon_kal.h slc_models.h \
+  slc_por_pf.h slk_abh_research.h slk_aus_research.h slk_boo_research.h slk_dsh_research.h slk_ent_research.h \
+  slk_gfe_research.h slk_gka_handel.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h slk_gnu_research.h \
+  slk_iba_verteiler.h slk_iho_core.h slk_ind_core.h slk_ind_ehlers.h slk_ind_grund.h slk_ind_mom.h slk_ind_persist.h \
+  slk_ind_rec.h slk_ind_research.h slk_ind_roll.h slk_ind_signal.h slk_ind_stat.h slk_ind_state.h slk_ind_trend.h \
+  slk_ind_vol.h slk_kon_research.h slk_pla_research.h slk_por_research.h slk_reg_research.h slk_sim_research.h \
+  slk_sze_research.h slk_ueb_research.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_ind.cpp -o b_ind.o
+b_sim.o: b_sim.cpp huelle_r.h simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h \
+  slc_models.h slc_sim_chk.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h slk_iho_core.h slk_sim_engine.h \
+  slk_sim_evaluate.h slk_sim_prepare.h slk_sim_tariff.h slk_sim_wrapper.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_sim.cpp -o b_sim.o
+b_aus.o: b_aus.cpp huelle_r.h slc.h slc_aus_da.h slc_gka_kal.h slc_gla_linalg.h slc_gop_opt.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_aus.cpp -o b_aus.o
+b_gmo.o: b_gmo.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gmo.cpp -o b_gmo.o
+init.o: init.cpp slc.h slc_gla_linalg.h slc_gop_opt.h slc_models.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c init.cpp -o init.o
-prep_r.o: prep_r.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c prep_r.cpp -o prep_r.o
-research_core.o: research_core.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c research_core.cpp -o research_core.o
-slc_backcast.o: slc_backcast.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_backcast.cpp -o slc_backcast.o
-slc_boot.o: slc_boot.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_boot.cpp -o slc_boot.o
-slc_bootpath.o: slc_bootpath.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_bootpath.cpp -o slc_bootpath.o
-slc_cop.o: slc_cop.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_cop.cpp -o slc_cop.o
-slc_vine.o: slc_vine.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_vine.cpp -o slc_vine.o
-slc_ctx.o: slc_ctx.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_ctx.cpp -o slc_ctx.o
-slc_dcc.o: slc_dcc.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_dcc.cpp -o slc_dcc.o
-slc_garch.o: slc_garch.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_garch.cpp -o slc_garch.o
-slc_gpd.o: slc_gpd.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gpd.cpp -o slc_gpd.o
-slc_kal.o: slc_kal.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_kal.cpp -o slc_kal.o
-slc_sig.o: slc_sig.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_sig.cpp -o slc_sig.o
-slc_idx.o: slc_idx.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_idx.cpp -o slc_idx.o
-slc_pf.o: slc_pf.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_pf.cpp -o slc_pf.o
-slc_bst.o: slc_bst.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_bst.cpp -o slc_bst.o
-slc_chk.o: slc_chk.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_chk.cpp -o slc_chk.o
-slc_wd.o: slc_wd.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_wd.cpp -o slc_wd.o
-slc_ana.o: slc_ana.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_ana.cpp -o slc_ana.o
-slc_dep.o: slc_dep.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_dep.cpp -o slc_dep.o
-slc_scen.o: slc_scen.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_scen.cpp -o slc_scen.o
-slc_ret.o: slc_ret.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_ret.cpp -o slc_ret.o
-slc_ps.o: slc_ps.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_ps.cpp -o slc_ps.o
-slc_da.o: slc_da.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_da.cpp -o slc_da.o
-slc_tac.o: slc_tac.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_tac.cpp -o slc_tac.o
-slc_kde.o: slc_kde.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_kde.cpp -o slc_kde.o
-slc_linalg.o: slc_linalg.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_linalg.cpp -o slc_linalg.o
-slc_lsq.o: slc_lsq.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_lsq.cpp -o slc_lsq.o
-slc_matmul.o: slc_matmul.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_matmul.cpp -o slc_matmul.o
-slc_msgarch.o: slc_msgarch.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_msgarch.cpp -o slc_msgarch.o
-slc_normal.o: slc_normal.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_normal.cpp -o slc_normal.o
-slc_opt.o: slc_opt.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_opt.cpp -o slc_opt.o
-slc_opt_fmin.o: slc_opt_fmin.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_opt_fmin.cpp -o slc_opt_fmin.o
-slc_opt_test.o: slc_opt_test.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_opt_test.cpp -o slc_opt_test.o
-slc_prep.o: slc_prep.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_prep.cpp -o slc_prep.o
-slc_r.o: slc_r.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_r.cpp -o slc_r.o
-slc_r_linalg.o: slc_r_linalg.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_r_linalg.cpp -o slc_r_linalg.o
-slc_r_models.o: slc_r_models.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_r_models.cpp -o slc_r_models.o
-slc_r_opt.o: slc_r_opt.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_r_opt.cpp -o slc_r_opt.o
-slc_r_stats.o: slc_r_stats.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_r_stats.cpp -o slc_r_stats.o
-slc_rbase.o: slc_rbase.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_rbase.cpp -o slc_rbase.o
-slc_rbase_clust.o: slc_rbase_clust.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_rbase_clust.cpp -o slc_rbase_clust.o
-slc_rbase_cov.o: slc_rbase_cov.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_rbase_cov.cpp -o slc_rbase_cov.o
-slc_rbase_smooth.o: slc_rbase_smooth.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_rbase_smooth.cpp -o slc_rbase_smooth.o
-slc_rbase_sort.o: slc_rbase_sort.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_rbase_sort.cpp -o slc_rbase_sort.o
-slc_rbase_vec.o: slc_rbase_vec.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_rbase_vec.cpp -o slc_rbase_vec.o
-slc_rbase_cor.o: slc_rbase_cor.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_rbase_cor.cpp -o slc_rbase_cor.o
-slc_rng.o: slc_rng.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_rng.cpp -o slc_rng.o
-slc_sample.o: slc_sample.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_sample.cpp -o slc_sample.o
-slc_elem.o: slc_elem.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_elem.cpp -o slc_elem.o
-slc_special.o: slc_special.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_special.cpp -o slc_special.o
-slc_spline.o: slc_spline.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_spline.cpp -o slc_spline.o
-slc_stine.o: slc_stine.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_stine.cpp -o slc_stine.o
-slc_tcop.o: slc_tcop.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_tcop.cpp -o slc_tcop.o
-withdrawal_core.o: withdrawal_core.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c withdrawal_core.cpp -o withdrawal_core.o
+b_boo.o: b_boo.cpp huelle_r.h slc.h slc_boo_bst.h slc_gla_linalg.h slc_gop_opt.h slc_gpa_prep.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_boo.cpp -o b_boo.o
+b_abh.o: b_abh.cpp huelle_r.h simlev_capi.h slc.h slc_abh_cop.h slc_abh_dep.h slc_abh_scen.h slc_abh_vine.h \
+  slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h \
+  slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_kon_kal.h slc_models.h \
+  slc_por_pf.h slk_abh_research.h slk_aus_research.h slk_boo_research.h slk_dsh_research.h slk_ent_research.h \
+  slk_gfe_research.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h slk_gnu_research.h slk_iba_verteiler.h slk_iho_core.h \
+  slk_ind_research.h slk_kon_research.h slk_pla_research.h slk_por_research.h slk_reg_research.h slk_sim_research.h \
+  slk_sze_research.h slk_ueb_research.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_abh.cpp -o b_abh.o
+slc_kon_backcast.o: slc_kon_backcast.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
+  slc_gop_rbase.h slc_gre_ret.h slc_kon_kal.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_kon_backcast.cpp -o slc_kon_backcast.o
+slc_boo_boot.o: slc_boo_boot.cpp slc.h slc_gel_elem.h slc_gkx_internal.h slc_gla_linalg.h slc_gop_opt.h slc_models.h \
+  slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_boo_boot.cpp -o slc_boo_boot.o
+slc_gfe_boot.o: slc_gfe_boot.cpp slc.h slc_gel_elem.h slc_gkx_internal.h slc_gla_linalg.h slc_gop_opt.h slc_models.h \
+  slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gfe_boot.cpp -o slc_gfe_boot.o
+slc_boo_bootpath.o: slc_boo_bootpath.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_prep.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gop_opt.h slc_gop_rbase.h slc_gpa_prep.h \
+  slc_ind_prep.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_boo_bootpath.cpp -o slc_boo_bootpath.o
+slc_abh_cop.o: slc_abh_cop.cpp slc.h slc_abh_cop.h slc_gel_elem.h slc_gel_rbase.h slc_gka_prep.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
+  slc_gop_rbase.h slc_gpa_prep.h slc_ind_prep.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_abh_cop.cpp -o slc_abh_cop.o
+slc_abh_vine.o: slc_abh_vine.cpp slc.h slc_abh_cop.h slc_abh_vine.h slc_gka_prep.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gop_opt.h slc_gpa_prep.h slc_ind_prep.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_abh_vine.cpp -o slc_abh_vine.o
+slc_gkx_ctx.o: slc_gkx_ctx.cpp slc.h slc_gkx_internal.h slc_gla_linalg.h slc_gop_opt.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gkx_ctx.cpp -o slc_gkx_ctx.o
+slc_abh_dcc.o: slc_abh_dcc.cpp slc.h slc_gel_elem.h slc_gkx_internal.h slc_gla_linalg.h slc_gop_opt.h slc_models.h \
+  slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_abh_dcc.cpp -o slc_abh_dcc.o
+slc_gmo_garch.o: slc_gmo_garch.cpp slc.h slc_constants.h slc_gel_elem.h slc_gkx_internal.h slc_gla_linalg.h \
+  slc_gop_opt.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gmo_garch.cpp -o slc_gmo_garch.o
+slc_gmo_gpd.o: slc_gmo_gpd.cpp slc.h slc_gel_elem.h slc_gkx_internal.h slc_gla_linalg.h slc_gop_opt.h slc_models.h \
+  slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gmo_gpd.cpp -o slc_gmo_gpd.o
+slc_gka_kal.o: slc_gka_kal.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_kon_kal.h \
+  slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gka_kal.cpp -o slc_gka_kal.o
+slc_kon_kal.o: slc_kon_kal.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_kon_kal.h \
+  slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_kon_kal.cpp -o slc_kon_kal.o
+slc_ind_sig.o: slc_ind_sig.cpp slc.h slc_gka_kal.h slc_gkx_internal.h slc_gla_linalg.h slc_gop_opt.h slc_ind_sig.h \
+  slc_kon_kal.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_ind_sig.cpp -o slc_ind_sig.o
+slc_idx_idx.o: slc_idx_idx.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_gre_ret.h \
+  slc_idx_idx.h slc_kon_idx.h slc_kon_kal.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_idx_idx.cpp -o slc_idx_idx.o
+slc_kon_idx.o: slc_kon_idx.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_gre_ret.h \
+  slc_idx_idx.h slc_kon_idx.h slc_kon_kal.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_kon_idx.cpp -o slc_kon_idx.o
+slc_por_pf.o: slc_por_pf.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_models.h \
+  slc_por_pf.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_por_pf.cpp -o slc_por_pf.o
+slc_boo_bst.o: slc_boo_bst.cpp slc.h slc_boo_bst.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_models.h \
+  slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_boo_bst.cpp -o slc_boo_bst.o
+slc_ueb_bst.o: slc_ueb_bst.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_models.h \
+  slc_ueb_bst.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_ueb_bst.cpp -o slc_ueb_bst.o
+slc_kon_chk.o: slc_kon_chk.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_gre_ret.h \
+  slc_kon_chk.h slc_models.h slc_sim_chk.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_kon_chk.cpp -o slc_kon_chk.o
+slc_sim_chk.o: slc_sim_chk.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_gre_ret.h \
+  slc_kon_chk.h slc_models.h slc_sim_chk.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_sim_chk.cpp -o slc_sim_chk.o
+slc_ent_wd.o: slc_ent_wd.cpp slc.h slc_ent_wd.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h \
+  slc_gre_ret.h slc_kon_kal.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_ent_wd.cpp -o slc_ent_wd.o
+slc_ind_ana.o: slc_ind_ana.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h \
+  slc_gre_ret.h slc_ind_ana.h slc_kon_kal.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_ind_ana.cpp -o slc_ind_ana.o
+slc_ueb_ana.o: slc_ueb_ana.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h \
+  slc_gre_ret.h slc_kon_kal.h slc_models.h slc_ueb_ana.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_ueb_ana.cpp -o slc_ueb_ana.o
+slc_abh_dep.o: slc_abh_dep.cpp slc.h slc_abh_dep.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h \
+  slc_kon_kal.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_abh_dep.cpp -o slc_abh_dep.o
+slc_abh_scen.o: slc_abh_scen.cpp slc.h slc_abh_dep.h slc_abh_scen.h slc_gel_elem.h slc_gel_rbase.h slc_gka_prep.h \
+  slc_gka_rbase.h slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h \
+  slc_gnu_scen.h slc_gop_opt.h slc_gop_rbase.h slc_gpa_prep.h slc_gre_ret.h slc_ind_prep.h slc_models.h \
+  slc_por_scen.h slc_sze_scen.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_abh_scen.cpp -o slc_abh_scen.o
+slc_por_scen.o: slc_por_scen.cpp slc.h slc_abh_dep.h slc_abh_scen.h slc_gel_elem.h slc_gel_rbase.h slc_gka_prep.h \
+  slc_gka_rbase.h slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h \
+  slc_gnu_scen.h slc_gop_opt.h slc_gop_rbase.h slc_gpa_prep.h slc_gre_ret.h slc_ind_prep.h slc_models.h \
+  slc_por_scen.h slc_sze_scen.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_por_scen.cpp -o slc_por_scen.o
+slc_sze_scen.o: slc_sze_scen.cpp slc.h slc_abh_dep.h slc_abh_scen.h slc_gel_elem.h slc_gel_rbase.h slc_gka_prep.h \
+  slc_gka_rbase.h slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h \
+  slc_gnu_scen.h slc_gop_opt.h slc_gop_rbase.h slc_gpa_prep.h slc_gre_ret.h slc_ind_prep.h slc_models.h \
+  slc_por_scen.h slc_sze_scen.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_sze_scen.cpp -o slc_sze_scen.o
+slc_gre_ret.o: slc_gre_ret.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_gre_ret.h \
+  slc_kon_kal.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gre_ret.cpp -o slc_gre_ret.o
+slc_ueb_ps.o: slc_ueb_ps.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_models.h \
+  slc_ueb_ps.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_ueb_ps.cpp -o slc_ueb_ps.o
+slc_aus_da.o: slc_aus_da.cpp slc.h slc_aus_da.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
+  slc_gop_rbase.h slc_gre_ret.h slc_kon_kal.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_aus_da.cpp -o slc_aus_da.o
+slc_tak_tac.o: slc_tak_tac.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_gre_ret.h \
+  slc_kon_kal.h slc_models.h slc_tak_tac.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_tak_tac.cpp -o slc_tak_tac.o
+slc_gmo_kde.o: slc_gmo_kde.cpp slc.h slc_constants.h slc_gel_elem.h slc_gkx_internal.h slc_gla_linalg.h \
+  slc_gop_opt.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gmo_kde.cpp -o slc_gmo_kde.o
+slc_gla_linalg.o: slc_gla_linalg.cpp slc.h slc_constants.h slc_gel_elem.h slc_gkx_internal.h slc_gla_linalg.h \
+  slc_gop_opt.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gla_linalg.cpp -o slc_gla_linalg.o
+slc_gla_lsq.o: slc_gla_lsq.cpp slc.h slc_constants.h slc_gel_elem.h slc_gkx_internal.h slc_gla_linalg.h \
+  slc_gop_opt.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gla_lsq.cpp -o slc_gla_lsq.o
+slc_gla_matmul.o: slc_gla_matmul.cpp slc.h slc_gkx_internal.h slc_gla_linalg.h slc_gop_opt.h slc_models.h \
+  slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gla_matmul.cpp -o slc_gla_matmul.o
+slc_gmo_msgarch.o: slc_gmo_msgarch.cpp slc.h slc_constants.h slc_gel_elem.h slc_gel_rbase.h slc_gka_prep.h \
+  slc_gka_rbase.h slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
+  slc_gop_rbase.h slc_gpa_prep.h slc_ind_prep.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gmo_msgarch.cpp -o slc_gmo_msgarch.o
+slc_gfe_msgarch.o: slc_gfe_msgarch.cpp slc.h slc_constants.h slc_gel_elem.h slc_gel_rbase.h slc_gka_prep.h \
+  slc_gka_rbase.h slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
+  slc_gop_rbase.h slc_gpa_prep.h slc_ind_prep.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gfe_msgarch.cpp -o slc_gfe_msgarch.o
+slc_gsp_normal.o: slc_gsp_normal.cpp slc.h slc_constants.h slc_gel_elem.h slc_gkx_internal.h slc_gla_linalg.h \
+  slc_gop_opt.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gsp_normal.cpp -o slc_gsp_normal.o
+slc_gop_opt.o: slc_gop_opt.cpp slc.h slc_gkx_internal.h slc_gla_linalg.h slc_gop_opt.h slc_models.h slk_gkx_na.h \
+  slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gop_opt.cpp -o slc_gop_opt.o
+slc_gop_opt_fmin.o: slc_gop_opt_fmin.cpp slc.h slc_gkx_internal.h slc_gla_linalg.h slc_gop_opt.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gop_opt_fmin.cpp -o slc_gop_opt_fmin.o
+slc_prn_opt_test.o: slc_prn_opt_test.cpp slc.h slc_gel_elem.h slc_gkx_internal.h slc_gla_linalg.h slc_gop_opt.h \
+  slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_prn_opt_test.cpp -o slc_prn_opt_test.o
+slc_gpa_prep.o: slc_gpa_prep.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_prep.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gop_opt.h slc_gop_rbase.h slc_gpa_prep.h \
+  slc_ind_prep.h slc_kon_kal.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gpa_prep.cpp -o slc_gpa_prep.o
+slc_ind_prep.o: slc_ind_prep.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_prep.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gop_opt.h slc_gop_rbase.h slc_gpa_prep.h \
+  slc_ind_prep.h slc_kon_kal.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_ind_prep.cpp -o slc_ind_prep.o
+slc_gka_prep.o: slc_gka_prep.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_prep.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gop_opt.h slc_gop_rbase.h slc_gpa_prep.h \
+  slc_ind_prep.h slc_kon_kal.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gka_prep.cpp -o slc_gka_prep.o
+b_reg.o: b_reg.cpp simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
+  slc_gop_rbase.h slc_kon_kal.h slc_models.h slc_por_pf.h slk_abh_research.h slk_aus_research.h slk_boo_research.h \
+  slk_dsh_research.h slk_ent_research.h slk_gfe_research.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h \
+  slk_gnu_research.h slk_iba_verteiler.h slk_iho_core.h slk_ind_research.h slk_kon_research.h slk_pla_research.h \
+  slk_por_research.h slk_reg_research.h slk_sim_research.h slk_sze_research.h slk_ueb_research.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_reg.cpp -o b_reg.o
+b_por.o: b_por.cpp huelle_r.h simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
+  slc_gop_rbase.h slc_kon_kal.h slc_models.h slc_por_pf.h slc_por_scen.h slk_abh_research.h slk_aus_research.h \
+  slk_boo_research.h slk_dsh_research.h slk_ent_research.h slk_gfe_research.h slk_gkx_na.h slk_gla_norm.h \
+  slk_gnu_la.h slk_gnu_research.h slk_iba_verteiler.h slk_iho_core.h slk_ind_research.h slk_kon_research.h \
+  slk_pla_research.h slk_por_research.h slk_reg_research.h slk_sim_research.h slk_sze_research.h slk_ueb_research.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_por.cpp -o b_por.o
+b_tak.o: b_tak.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_models.h slc_tak_tac.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_tak.cpp -o b_tak.o
+b_ent.o: b_ent.cpp huelle_r.h simlev_capi.h slc.h slc_ent_wd.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gop_opt.h slc_gop_rbase.h slc_models.h slk_ent_withdrawal.h \
+  slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h slk_iho_core.h slk_sim_tariff.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_ent.cpp -o b_ent.o
+b_pla.o: b_pla.cpp simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
+  slc_gop_rbase.h slc_kon_kal.h slc_models.h slc_por_pf.h slk_abh_research.h slk_aus_research.h slk_boo_research.h \
+  slk_dsh_research.h slk_ent_research.h slk_gfe_research.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h \
+  slk_gnu_research.h slk_iba_verteiler.h slk_iho_core.h slk_ind_research.h slk_kon_research.h slk_pla_research.h \
+  slk_por_research.h slk_reg_research.h slk_sim_research.h slk_sze_research.h slk_ueb_research.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_pla.cpp -o b_pla.o
+slc_gnu_rbase.o: slc_gnu_rbase.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gop_opt.h slc_gop_rbase.h slc_models.h slk_gkx_na.h \
+  slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gnu_rbase.cpp -o slc_gnu_rbase.o
+slc_gel_rbase.o: slc_gel_rbase.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gop_opt.h slc_gop_rbase.h slc_models.h slk_gkx_na.h \
+  slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gel_rbase.cpp -o slc_gel_rbase.o
+slc_gka_rbase.o: slc_gka_rbase.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gop_opt.h slc_gop_rbase.h slc_models.h slk_gkx_na.h \
+  slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gka_rbase.cpp -o slc_gka_rbase.o
+slc_gla_rbase.o: slc_gla_rbase.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gop_opt.h slc_gop_rbase.h slc_models.h slk_gkx_na.h \
+  slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gla_rbase.cpp -o slc_gla_rbase.o
+slc_gop_rbase.o: slc_gop_rbase.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gop_opt.h slc_gop_rbase.h slc_models.h slk_gkx_na.h \
+  slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gop_rbase.cpp -o slc_gop_rbase.o
+slc_gnu_rbase_clust.o: slc_gnu_rbase_clust.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h \
+  slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gnu_rbase_clust.cpp -o slc_gnu_rbase_clust.o
+slc_gnu_rbase_cov.o: slc_gnu_rbase_cov.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_models.h \
+  slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gnu_rbase_cov.cpp -o slc_gnu_rbase_cov.o
+slc_gnu_rbase_smooth.o: slc_gnu_rbase_smooth.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h \
+  slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gnu_rbase_smooth.cpp -o slc_gnu_rbase_smooth.o
+slc_gnu_rbase_sort.o: slc_gnu_rbase_sort.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gnu_rbase_sort.cpp -o slc_gnu_rbase_sort.o
+slc_gnu_rbase_vec.o: slc_gnu_rbase_vec.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gnu_rbase_vec.cpp -o slc_gnu_rbase_vec.o
+slc_gnu_rbase_cor.o: slc_gnu_rbase_cor.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gla_rbase.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gnu_rbase_cor.cpp -o slc_gnu_rbase_cor.o
+slc_gzu_rng.o: slc_gzu_rng.cpp slc.h slc_constants.h slc_gkx_internal.h slc_gla_linalg.h slc_gop_opt.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gzu_rng.cpp -o slc_gzu_rng.o
+slc_gzu_sample.o: slc_gzu_sample.cpp slc.h slc_gel_elem.h slc_gkx_internal.h slc_gla_linalg.h slc_gop_opt.h \
+  slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gzu_sample.cpp -o slc_gzu_sample.o
+slc_gel_elem.o: slc_gel_elem.cpp slc_constants.h slc_gel_elem.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gel_elem.cpp -o slc_gel_elem.o
+slc_gsp_special.o: slc_gsp_special.cpp slc.h slc_constants.h slc_gel_elem.h slc_gka_prep.h slc_gkx_internal.h \
+  slc_gla_linalg.h slc_gop_opt.h slc_gpa_prep.h slc_ind_prep.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gsp_special.cpp -o slc_gsp_special.o
+slc_gla_spline.o: slc_gla_spline.cpp slc.h slc_gel_elem.h slc_gkx_internal.h slc_gla_linalg.h slc_gop_opt.h \
+  slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gla_spline.cpp -o slc_gla_spline.o
+slc_gla_stine.o: slc_gla_stine.cpp slc.h slc_gkx_internal.h slc_gla_linalg.h slc_gop_opt.h slc_models.h slk_gkx_na.h \
+  slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gla_stine.cpp -o slc_gla_stine.o
+slc_abh_tcop.o: slc_abh_tcop.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_prep.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
+  slc_gop_rbase.h slc_gpa_prep.h slc_ind_prep.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_abh_tcop.cpp -o slc_abh_tcop.o
+b_sze.o: b_sze.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_models.h slc_sze_scen.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_sze.cpp -o b_sze.o
+b_ueb.o: b_ueb.cpp huelle_r.h simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
+  slc_gop_rbase.h slc_kon_kal.h slc_models.h slc_por_pf.h slc_ueb_ana.h slc_ueb_bst.h slc_ueb_ps.h \
+  slk_abh_research.h slk_aus_research.h slk_boo_research.h slk_dsh_research.h slk_ent_research.h slk_gfe_research.h \
+  slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h slk_gnu_research.h slk_iba_verteiler.h slk_iho_core.h slk_ind_research.h \
+  slk_kon_research.h slk_pla_research.h slk_por_research.h slk_reg_research.h slk_sim_research.h slk_sze_research.h \
+  slk_ueb_research.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_ueb.cpp -o b_ueb.o
+b_iba.o: b_iba.cpp simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h \
+  slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
+  slc_gop_rbase.h slc_kon_kal.h slc_models.h slc_por_pf.h slk_abh_research.h slk_aus_research.h slk_boo_research.h \
+  slk_dsh_research.h slk_ent_research.h slk_gfe_research.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h \
+  slk_gnu_research.h slk_iba_verteiler.h slk_iho_core.h slk_ind_research.h slk_kon_research.h slk_pla_research.h \
+  slk_por_research.h slk_reg_research.h slk_sim_research.h slk_sze_research.h slk_ueb_research.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_iba.cpp -o b_iba.o
+b_prn.o: b_prn.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_models.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_prn.cpp -o b_prn.o

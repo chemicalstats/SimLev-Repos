@@ -3,7 +3,7 @@
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/sched_fuzz.R <n> <seed>
 #
 # Erzeugt <n> Fälle im Format der Referenzfälle (tests/gleichlauf/erzeugen/ref_tools.R) als Modul sched_fuzz:
-#   - d-Fälle (gut die Hälfte): calculate_dates_flags() direkt (R intern, Python simlev.engine, Julia SL) über
+#   - d-Fälle (gut die Hälfte): calculate_dates_flags() direkt (R intern, Python simlev._sim_simulation, Julia SL) über
 #     Tage der Jahre 1601 bis 2399 (Schaltjahrregeln), lückenlos oder als Auswahl, mit allen Einheiten,
 #     Schritten (auch 0, negativ, gebrochen, sehr groß), Tagen 1 bis 31 (auch doppelt), Ankern, Startdaten
 #     (vor, im und nach dem Zeitraum), skip_start, liquidate und value; Monatsarithmetik wie seq.Date.
@@ -68,7 +68,7 @@ for (k in seq_len(nd)) {   # d-Fälle: calculate_dates_flags()
     switch(L,
       r = sprintf("result <- SimLev:::calculate_dates_flags(mode = %s, span = %s, unit = %s, days = %s, dates = dd, value = %s, anchor = %s, start_date = %s, skip_start = %s, liquidate = %s)",
                   lg(a$mode), lg(a$span), lg(a$unit), lg(a$days), lg(value), lg(anchor), lg(st), lg(skip), lg(liq)),
-      py = sprintf("result = simlev.engine.calculate_dates_flags(%s, %s, %s, %s, dd, value=%s, anchor=%s, start_date=%s, skip_start=%s, liquidate=%s)",
+      py = sprintf("result = simlev._sim_simulation.calculate_dates_flags(%s, %s, %s, %s, dd, value=%s, anchor=%s, start_date=%s, skip_start=%s, liquidate=%s)",
                    lg(a$mode), lg(a$span), lg(a$unit), lg(a$days), lg(value), lg(anchor), lg(st), lg(skip), lg(liq)),
       jl = sprintf("result = SL.calculate_dates_flags(%s, %s, %s, %s, dd; value = %s, anchor = %s, start_date = %s, skip_start = %s, liquidate = %s)",
                    lg(a$mode), lg(a$span), lg(a$unit), lg(a$days), lg(value), lg(anchor), lg(st), lg(skip), lg(liq)))

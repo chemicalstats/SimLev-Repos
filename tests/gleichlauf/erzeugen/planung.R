@@ -15,7 +15,7 @@ EIN <- list()   # Eingaben je bisherigem Fall (Momentaufnahme an der Stelle, an 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul planning
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-P <- "from simlev import planning as PL\n"
+P <- "from namensraum import namensraum\nPL = namensraum('_kon_planning', '_boo_planning', '_por_planning', '_pla_planning', '_gnu_planning')\n"
 JH <- "PL = SL.Planning\n"   # Kopf des Julia-Codes (jl)
 SH <- function(call) sprintf("x <- %s; list(data = x, shift = attr(x, 'shift'))", call)
 PSH <- function(call) paste0(P, sprintf("x = %s\nresult = {'data': x, 'shift': x.attrs['shift']}", call))
@@ -72,7 +72,7 @@ pd0$gold <- 100 * cumprod(1 + rnorm(n, 2e-4, 0.01)); pd0$gold[1:200] <- NA; pd0$
 cand <- lapply(c(a20 = 0.2, a60 = 0.6, a100 = 1), function(a) c(aktien = a, anleihen = 1 - a))
 I <- list(pd0 = pd0, cand = cand)
 PC <- "cand = {k: pd.Series(v) for k, v in cand.items()}\n"
-# Episoden aus regime_subset (seit 1.6.7 im Katalog): Monatsrenditen nur innerhalb der Episoden Jan-Feb und Mai-Jun
+# Episoden aus regime_subset (seit 1.7.0 im Katalog): Monatsrenditen nur innerhalb der Episoden Jan-Feb und Mai-Jun
 EIN[["planning/pr_episoden"]] <- list(pm = data.frame(date = as.Date(c("2020-01-31", "2020-02-29", "2020-03-31", "2020-04-30",
                                                                       "2020-05-31", "2020-06-30")),
                                                     A = c(100, 110, 120, 130, 140, 154), k = c(1, 1, 0, 0, 1, 1)))
@@ -98,7 +98,7 @@ EIN[["planning/go_err_cf0"]] <- I
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
-            py = r"(from simlev import planning as PL)",
+            py = r"(from namensraum import namensraum; PL = namensraum('_kon_planning', '_boo_planning', '_por_planning', '_pla_planning', '_gnu_planning'))",
             jl = r"(PL = SL.Planning)")
 
 ref_init("planning", gruppe = "gleichlauf")
@@ -150,7 +150,7 @@ result = PL.portfolio_returns(pd0, cand, frequency='quarter'))",
     r"(result = PL.portfolio_returns(pd0, Any[SL.named("gold" => 1.0, "aktien" => 1.0), SL.named("anleihen" => 2.0)]; frequency = "month"))", inp = ein("planning/pr_month_gold", c("pd0"))),
   pr_episoden = teil(
     r"(portfolio_returns(regime_subset(pm, 'k == 1'), list(c(A = 1)), frequency = 'month'))",
-    r"(from simlev import dependence as D
+    r"(from simlev import _reg_dependence as D
 result = PL.portfolio_returns(D.regime_subset(pm, 'k == 1'), [pd.Series({'A': 1})], frequency='month'))",
     r"(result = PL.portfolio_returns(SL.Dependence.regime_subset(pm, "k == 1"), Any[SL.named("A" => 1.0)]; frequency = "month"))", inp = ein("planning/pr_episoden", c("pm")))))
 SZ("zielplanung", "planning_goal mit Beispiel (Grafikdaten), Matrix ohne Namen und Tabelle", vor = VOR, teile = list(
@@ -249,7 +249,7 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul scenarios
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-P <- "from simlev import scenarios as SC\n"
+P <- "from namensraum import namensraum\nSC = namensraum('_por_scenarios', '_abh_scenarios', '_sze_scenarios')\n"
 J <- 'SC = SL.Scenarios\n'
 EIN[["scenarios/view_err2"]] <- list()
 EIN[["scenarios/view_err3"]] <- list()
@@ -309,7 +309,7 @@ EIN[["scenarios/crisis_err7"]] <- list(dc = dc[1:5, ])
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
-            py = r"(from simlev import scenarios as SC)",
+            py = r"(from namensraum import namensraum; SC = namensraum('_por_scenarios', '_abh_scenarios', '_sze_scenarios'))",
             jl = r"(SC = SL.Scenarios)")
 
 ref_init("scenarios", gruppe = "gleichlauf")
@@ -472,7 +472,7 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul tactical
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-P <- "from simlev import tactical as T\nimport numpy as np, pandas as pd, math\n"
+P <- "from namensraum import namensraum\nT = namensraum('_ind_tactical', '_tak_tactical', '_pz_tak', '_por_tactical', '_pz_por')\nimport numpy as np, pandas as pd, math\n"
 J <- "T = SL.Tactical\n"   # Kopf des Julia-Codes (jl)
 make_mkt <- function(n = 1022, seed = 1) {   # bis 1.4.1 n = 365 * 4 (kürzer, Abdeckung gleich)
   set.seed(seed)
@@ -553,7 +553,7 @@ I4 <- list(al = al, fl = fl)
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
-            py = r"(from simlev import tactical as T
+            py = r"(from namensraum import namensraum; T = namensraum('_ind_tactical', '_tak_tactical', '_pz_tak', '_por_tactical', '_pz_por')
 import numpy as np, pandas as pd, math)",
             jl = r"(T = SL.Tactical)")
 
@@ -944,7 +944,7 @@ TB("tactical_simulation", "Meldungen und Warnungen von tactical_simulation je Ze
 ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Grenzfälle der Kalender-, Signal- und Taktikhelfer (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der
+# Grenzfälle der Kalender-, Signal- und Taktikhelfer (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug der
 # Rechnungen in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed), die Fälle davor bleiben unverändert.
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 ref_init("tactical", gruppe = "gleichlauf")
@@ -1091,7 +1091,7 @@ TB("tactical_taktik_raender", "Meldungen und Warnungen der Taktik an den Ränder
 ref_done()
 
 VOR <- list(r = r"()",
-            py = r"(from simlev import planning as PL)",
+            py = r"(from namensraum import namensraum; PL = namensraum('_kon_planning', '_boo_planning', '_por_planning', '_pla_planning', '_gnu_planning'))",
             jl = r"(PL = SL.Planning)")
 set.seed(171); n11 <- 900
 pr11 <- data.frame(date = seq.Date(as.Date("2001-01-01"), by = "day", length.out = n11))
@@ -1136,7 +1136,7 @@ result = Any[x1, SL.attrs(x1)["shift"], x2, SL.attrs(x2)["shift"]])"),
 ref_done()
 
 VOR <- list(r = r"()",
-            py = r"(from simlev import scenarios as SC)",
+            py = r"(from namensraum import namensraum; SC = namensraum('_por_scenarios', '_abh_scenarios', '_sze_scenarios'))",
             jl = r"(SC = SL.Scenarios)")
 set.seed(173); n12 <- 260
 f12 <- rnorm(n12)
@@ -1192,11 +1192,11 @@ TB("szenarien_raender_meldungen", "scenario_entropy_pooling mit unerfüllbarer S
 ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# planning_goal an den Rändern von Raster und Simulation (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug von Raster
+# planning_goal an den Rändern von Raster und Simulation (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug von Raster
 # und Vorwärtssimulation in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed).
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(from simlev import planning as PL)",
+            py = r"(from namensraum import namensraum; PL = namensraum('_kon_planning', '_boo_planning', '_por_planning', '_pla_planning', '_gnu_planning'))",
             jl = r"(PL = SL.Planning)")
 set.seed(197); G16 <- matrix(exp(rnorm(40, 0.05, 0.15)), 20, 2)
 ref_init("planning", gruppe = "gleichlauf")
@@ -1210,11 +1210,11 @@ ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Szenario-Kennzahlen an den Rändern: scenario_risk mit alpha nahe 1, scenario_crisis mit Fenster aus
-# zwei Zeilen und Krise vor Datenbeginn (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den
+# zwei Zeilen und Krise vor Datenbeginn (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den
 # gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed).
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(from simlev import scenarios as SC)",
+            py = r"(from namensraum import namensraum; SC = namensraum('_por_scenarios', '_abh_scenarios', '_sze_scenarios'))",
             jl = r"(SC = SL.Scenarios)")
 set.seed(197)
 X19 <- data.frame(a = rnorm(120, 0.1, 2), b = rnorm(120, 0, 1))
@@ -1238,12 +1238,12 @@ ref_done()
 
 # ═══════════════════════════════════════════════════════════════════════════════════════════════════
 # scenario_copula (elliptischer Weg) an den Rändern: mehrere Bänder ohne Rest (t und Gauß), eine Anlage, Band am
-# äußersten Rand (unendliches Quantil), Anlage ohne Schwankung, ungültiger Startwert nach Hinweis (seit 1.6.7;
+# äußersten Rand (unendliches Quantil), Anlage ohne Schwankung, ungültiger Startwert nach Hinweis (seit 1.7.0;
 # Erwartung mit dem Stand vor dem Umzug von Anpassung, Ziehung und Rändern in den gemeinsamen Kern erzeugt). Eigene
 # Zufallsfolge (set.seed).
 # ═══════════════════════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(from simlev import scenarios as SC)",
+            py = r"(from namensraum import namensraum; SC = namensraum('_por_scenarios', '_abh_scenarios', '_sze_scenarios'))",
             jl = r"(SC = SL.Scenarios)")
 set.seed(198)
 X20 <- data.frame(a = rnorm(60), b = rnorm(60), c = rnorm(60)); X20$b <- X20$b + 0.5 * X20$a
@@ -1282,11 +1282,11 @@ ref_done()
 # scenario_entropy_pooling an den Rändern des Rechenteils: Prior mit Nullen und ganzzahlig, eine Anlage, view_cor mit
 # eigener Streuung, Rangfolge über drei Spalten, Annahme auf einer Zusatzspalte und auf einem Zustand, Anlage ohne
 # Schwankung allein, Varianz unter dem kleinsten Normalwert (Warnung von cov2cor), nicht endliche Zeilen (Abbruch des
-# Optimierers) (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug des Rechenteils in den gemeinsamen Kern erzeugt).
+# Optimierers) (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug des Rechenteils in den gemeinsamen Kern erzeugt).
 # Eigene Zufallsfolge (set.seed).
 # ══════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(from simlev import scenarios as SC)",
+            py = r"(from namensraum import namensraum; SC = namensraum('_por_scenarios', '_abh_scenarios', '_sze_scenarios'))",
             jl = r"(SC = SL.Scenarios)")
 set.seed(199)
 X21 <- data.frame(a = rnorm(80, 0.2, 2), b = rnorm(80, 0.05, 0.5), c = rnorm(80, 0.1, 1), s = 2 + cumsum(rnorm(80, 0, 0.1)),
@@ -1334,11 +1334,11 @@ ref_done()
 
 # ══════════════════════════════════════════════════════════════════════════════════════
 # Taktik an den Rändern des Rechenteils: Gewichtszeilen mit Summe 0 im Risikoteil (.risk_vol, beide
-# Volatilitätssteuerungen), eine Gewichtszelle NaN, Rotation ohne Termin (seit 1.6.7; Erwartung mit dem Stand vor dem
+# Volatilitätssteuerungen), eine Gewichtszelle NaN, Rotation ohne Termin (seit 1.7.0; Erwartung mit dem Stand vor dem
 # Umzug der Rechnungen in den gemeinsamen Kern erzeugt). Keine Zufallszahlen (Daten dt7).
 # ══════════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(from simlev import tactical as T
+            py = r"(from namensraum import namensraum; T = namensraum('_ind_tactical', '_tak_tactical', '_pz_tak', '_por_tactical', '_pz_por')
 import numpy as np, pandas as pd, math)",
             jl = r"(T = SL.Tactical)")
 ref_init("tactical", gruppe = "gleichlauf")

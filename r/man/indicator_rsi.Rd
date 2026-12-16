@@ -55,8 +55,11 @@ Fehlende Werte, Anlauf und Hinweise wie bei \code{\link{indicator_ma}}.
 \section{Reihen ohne Schwankung (seit 1.7.0)}{
 Ohne Kursänderung (Wilder) übernimmt der RSI den Vortageswert (mathematisch gleich; bis 1.6.6 Rundungsrauschen, das
 die Stochastik auf dem RSI zwischen 0 und 100 springen ließ); auf einem flachen Abschnitt ist die Stochastik auf dem
-RSI damit 50. Nach Ehlers gilt ein Abstand zweier Stufen im Rundungsrauschen (relativ höchstens 1e-13) als 0, also der
-Vorwert; ohne Vorwert (Kurs seit Beginn ohne Bewegung) NA mit Hinweis.
+RSI damit 50.
+Nach Ehlers gilt ein Abstand zweier Stufen, der relativ zur Stufe höchstens 1e-13 beträgt, als 0, also der Vorwert;
+ohne Vorwert (Kurs seit Beginn ohne Bewegung) NA mit Hinweis. Seit 1.7.1 schreibt SimLev die Abstände der Stufen
+direkt fort, statt sie als Differenz fast gleicher Stufen zu bilden (mathematisch gleich, ohne Auslöschung bei kleinem
+CU oder CD; die Werte ändern sich in den letzten Stellen).
 }
 \examples{
 set.seed(1); x <- 100 * cumprod(1 + rnorm(60, 0, 0.01))

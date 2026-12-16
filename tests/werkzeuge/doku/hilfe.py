@@ -226,7 +226,15 @@ def jl_docs_alle(root, name):
     struct name, abstract type name, const name =), als [(datei, zeile, text)]. Docstrings sind dreifach oder
     einfach gequotet (auch über mehrere Zeilen)."""
     if not _JL_DEFS:
-        for f in sorted(glob.glob(os.path.join(root, "julia", "src", "**", "*.jl"), recursive=True)):
+        # Dateien in Ladefolge (core/dateien.tsv, Spalte platz), damit die Reihenfolge der Definitionen nicht von
+        # Dateinamen abhängt; Dateien ohne Platz danach nach Namen
+        platz = {}
+        p = os.path.join(root, "core", "dateien.tsv")
+        if os.path.exists(p):
+            for r in csv.DictReader(open(p, encoding="utf-8"), delimiter="\t"):
+                if r.get("platz", "").isdigit(): platz[os.path.join(root, r["datei"])] = int(r["platz"])
+        alle = glob.glob(os.path.join(root, "julia", "src", "**", "*.jl"), recursive=True)
+        for f in sorted(alle, key=lambda f: (0, platz[f], "") if f in platz else (1, 0, f)):
             _JL_DEFS[f] = open(f, encoding="utf-8").read().split("\n")
     rx = re.compile(r"^(?:function\s+(?:\w+\.)?%s\b|%s(?:\{[^}]*\})?\(.*\)\s*(?:::[^=]+)?=|(?:mutable\s+)?struct\s+%s\b|"
                     r"abstract\s+type\s+%s\b|const\s+%s\s*=|Base\.@kwdef\s+(?:mutable\s+)?struct\s+%s\b)"
@@ -473,7 +481,7 @@ def pruefe_statisch(root, K, reg, nur):
             for k in ks:
                 ln = G.doc.get(k)
                 if ln:
-                    datei = G.nodes[k]["datei"]
+                    datei = G.docdatei.get(k, G.nodes[k]["datei"])
                     d = py_docstring(root, datei, ln) if L == "Python" else jl_docstring(root, datei, ln)
                     if d:
                         docs.append((datei, ln, d))
@@ -632,7 +640,7 @@ def sammle_beispiele(root, K, reg, nur):
                 ln = G.doc.get(k)
                 if not ln:
                     continue
-                datei = G.nodes[k]["datei"]
+                datei = G.docdatei.get(k, G.nodes[k]["datei"])
                 if (datei, ln) in seen:
                     continue
                 seen.add((datei, ln))
@@ -665,7 +673,7 @@ def laufe_beispiele(root, sprachen, arbeit, fall):
             skript = os.path.join(arbeit, "lauf.py")
             open(skript, "w", encoding="utf-8").write(PY_LAUF)
             env["PYTHONPATH"] = os.path.join(root, "python")
-            cmd = [sys.executable, skript, ein, aus]
+            cmd = [sys.executable, "-B", "-s", skript, ein, aus]
         else:
             ein = os.path.join(arbeit, "julia_beispiele")
             os.makedirs(ein, exist_ok=True)
@@ -715,7 +723,7 @@ def schreibe_signaturen(root, K, reg, nur):
             continue
         for k in sorted(G.export_keys.get(nm, ())):
             ln, sg = G.doc.get(k), G.sig.get(k)
-            datei = G.nodes[k]["datei"]
+            datei = G.docdatei.get(k, G.nodes[k]["datei"])
             if not ln and sg is not None:
                 alle = [x for x in jl_docs_alle(root, nm) if x[0] == datei]
                 if alle:

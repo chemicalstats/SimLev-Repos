@@ -10,14 +10,14 @@ ref_bereich("breite_modelle", alle = TRUE)
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul ms_garch
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für die eigene MS-GARCH-Schätzung r/R/ms_garch.R (.ms_garch_fit;
-# Python: simlev/ms_garch.py, Julia: src/ms_garch.jl). Den C-Kern .ms_garch_filter
+# Referenzfälle für die eigene MS-GARCH-Schätzung r/R/boo_ms_garch.R (.ms_garch_fit;
+# Python: simlev/_boo_ms_garch.py, Julia: src/boo_ms_garch.jl). Den C-Kern .ms_garch_filter
 # prüft gen_bootstrap_core.R, die Verfahren "ms_garch", "ms_ar_garch_m" und
 # "tvtp_ms_garch" von bootstrap() prüft gen_bootstrap.R.
 # Aufruf aus der Repo-Wurzel:
 ref_init("ms_garch")
 
-P <- "from simlev import ms_garch as M\n"
+P <- "from simlev import _boo_ms_garch as M\n"
 J <- function(code) paste0("const M = SimLev.MsGarch\n", code)
 
 # ── Daten (je n = 500 Tagesrenditen, Mittelwert ungefähr 0) ─────────────────
@@ -71,9 +71,9 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul regimes
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für regimes.R (+ Kern .hmm_em_core aus research_core.cpp).
+# Referenzfälle für reg_regimes.R (+ Kern .hmm_em_core aus b_reg.cpp).
 ref_init("regimes")
-P <- "from simlev import _dependence_core as C\nfrom simlev import regimes as RG\n"
+P <- "from simlev import _abh_dependence_core as C\nfrom simlev import _reg_regimes as RG\n"
 J <- 'C = SL.DependenceCore\nRG = SL.Regimes\n'
 
 # ── Kerne und Hilfen ─────────────────────────────────────────────────────
@@ -117,7 +117,7 @@ ref_case("hmm_week2", "regime_hmm(d, c('aktien', 'anleihen'), k = 2L, n_start = 
          paste0(P, "result = RG.regime_hmm(d, ['aktien', 'anleihen'], k=2, n_start=3, seed=5, max_iter=40, tol=1e-5)"), inputs = H,
          jl = paste0(J, 'result = RG.regime_hmm(d, ["aktien", "anleihen"]; k = 2, n_start = 3, seed = 5, max_iter = 40, tol = 1e-5)'))
 ref_case("hmm_seednull", "simlev_seed(9); x <- regime_hmm(d, 'anleihen', k = 3, n_start = 2, seed = NULL, max_iter = 30); list(x, SimLev:::.sl_runif(2))",
-         paste0(P, "simlev.simlev_seed(9); x = RG.regime_hmm(d, 'anleihen', k=3, n_start=2, seed=None, max_iter=30); result = [x, simlev._lib.runif(2)]"), inputs = H,
+         paste0(P, "simlev.simlev_seed(9); x = RG.regime_hmm(d, 'anleihen', k=3, n_start=2, seed=None, max_iter=30); result = [x, simlev._pz_gzu.runif(2)]"), inputs = H,
          jl = paste0(J, 'SL.simlev_seed(9); x = RG.regime_hmm(d, "anleihen"; k = 3, n_start = 2, seed = nothing, max_iter = 30); result = [x, SL.SLib.runif(2)]'))
 # Bekannte Referenzwerte
 set.seed(11); n <- 4 * 365
@@ -154,11 +154,11 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul dependence
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für dependence.R (+ Kerne .kendall_tau_core, .quantile_reg_core aus
-# research_core.cpp; DCC-Filter seit 1.0.0 über die C-Bibliothek slc, .sl_dcc_filter).
+# Referenzfälle für abh_dependence.R (+ Kerne .kendall_tau_core, .quantile_reg_core aus
+# b_abh.cpp; DCC-Filter seit 1.0.0 über die C-Bibliothek slc, .sl_dcc_filter).
 ref_init("dependence")
 `%||%` <- function(a, b) if (is.null(a)) b else a
-P <- "from simlev import _dependence_core as C\nfrom simlev import dependence as D\n"
+P <- "from simlev import _abh_dependence_core as C\nfrom namensraum import namensraum\nD = namensraum('_abh_dependence', '_pz_abh', '_sze_dependence', '_gnu_dependence', '_reg_dependence')\n"
 J <- 'D = SL.Dependence\nC = SL.DependenceCore\nsub(m, r, c) = SL.NamedMat(m.data[r, c]; colnames = m.colnames[c])\n'
 # Kern-Fälle: Startwert (KQ) und Skala in R berechnet und als Eingabe übergeben
 qcase <- function(id, specs) {
@@ -204,16 +204,16 @@ Mn <- M; Mn[5, 3] <- NA   # NA rechts (seit 1.5.2; sonst zufällige R-Warnung, s
 
 # DCC-Filter. Seit 1.0.0 neu gefasst: der frühere Kern .dcc_filter (dependence_core.cpp) und seine Ports
 # (Python _dependence_core, Julia DependenceCore) sind entfallen; dieselben Aufrufe über den
-# slc-Filter (R .sl_dcc_filter, Python simlev._lib.dcc_filter, Julia SLib.dcc_filter).
+# slc-Filter (R .sl_dcc_filter, Python simlev._pz_abh.dcc_filter, Julia SLib.dcc_filter).
 set.seed(11); Z <- matrix(rnorm(600), 200); Z[, 2] <- 0.5 * Z[, 1] + Z[, 2]; Z[, 3] <- Z[, 3] - 0.3 * Z[, 1]
 Qb <- cor(Z)
 ref_case("dcc_filter", "list(SimLev:::.sl_dcc_filter(Z, 0.05, 0.9, Qb, TRUE), SimLev:::.sl_dcc_filter(Z, 0.02, 0.95, Qb, FALSE), SimLev:::.sl_dcc_filter(Z[, 1:2], 0.1, 0.8, Qb[1:2, 1:2], TRUE))",
-         paste0(P, "import simlev._lib as L\nresult = [L.dcc_filter(Z, 0.05, 0.9, Qb, True), L.dcc_filter(Z, 0.02, 0.95, Qb, False), L.dcc_filter(Z[:, :2], 0.1, 0.8, Qb[:2, :2], True)]"),
+         paste0(P, "import simlev._pz_abh as L\nresult = [L.dcc_filter(Z, 0.05, 0.9, Qb, True), L.dcc_filter(Z, 0.02, 0.95, Qb, False), L.dcc_filter(Z[:, :2], 0.1, 0.8, Qb[:2, :2], True)]"),
          inputs = list(Z = Z, Qb = Qb),
          jl = paste0(J, "L = SL.SLib\nresult = [L.dcc_filter(Z, 0.05, 0.9, Qb, true), L.dcc_filter(Z, 0.02, 0.95, Qb, false), L.dcc_filter(Z[:, 1:2], 0.1, 0.8, Qb[1:2, 1:2], true)]"))
 Qs <- matrix(c(1, 1, 1, 1), 2)
 ref_case("dcc_filter_bad", "SimLev:::.sl_dcc_filter(Z[, 1:2], 0.05, 0.9, Qs, TRUE)",
-         paste0(P, "import simlev._lib as L\nresult = L.dcc_filter(Z[:, :2], 0.05, 0.9, Qs, True)"), inputs = list(Z = Z, Qs = Qs),
+         paste0(P, "import simlev._pz_abh as L\nresult = L.dcc_filter(Z[:, :2], 0.05, 0.9, Qs, True)"), inputs = list(Z = Z, Qs = Qs),
          jl = paste0(J, "L = SL.SLib\nresult = L.dcc_filter(Z[:, 1:2], 0.05, 0.9, Qs, true)"))
 
 # Quantilsregressions-Kern
@@ -330,7 +330,7 @@ ref_case("fitcop_fam", "copula_fit(x, y, c('frank', 'gumbel_180', 'clayton_270',
          jl = paste0(J, 'result = D.copula_fit(x, y, ["frank", "gumbel_180", "clayton_270", "gaussian"])'))
 set.seed(3); th <- 3; u <- runif(200); t <- runif(200); v <- ((t^(-th / (1 + th)) - 1) * u^(-th) + 1)^(-1 / th)
 # seit 1.0.0: Normalquantil der C-Bibliothek slc in allen drei Sprachen (statt stats::qnorm und der nmath-Nachbildung)
-ref_case("fitcop_clayton", "copula_fit(SimLev:::.sl_qnorm(u), SimLev:::.sl_qnorm(v))", paste0(P, "from simlev import _lib\nresult = D.copula_fit(_lib.qnorm(u), _lib.qnorm(v))"),
+ref_case("fitcop_clayton", "copula_fit(SimLev:::.sl_qnorm(u), SimLev:::.sl_qnorm(v))", paste0(P, "from simlev import _pz_gzu as _lib\nresult = D.copula_fit(_lib.qnorm(u), _lib.qnorm(v))"),
          inputs = list(u = u, v = v), jl = paste0(J, "result = D.copula_fit(SL.SLib.qnorm(u), SL.SLib.qnorm(v))"))
 xna <- CX$x[1:60]; yna <- CX$y[1:60]; xna[c(3, 9)] <- NA; yna[20] <- Inf
 ref_case("fitcop_na", "copula_fit(xna, round(yna, 1), 'gaussian')", paste0(P, "result = D.copula_fit(xna, simlev._r.fmt.r_round(yna, 1), families='gaussian')"),
@@ -454,7 +454,7 @@ set.seed(4); n <- 1200
 e <- matrix(rnorm(2 * n), ncol = 2) %*% chol(matrix(c(1, .5, .5, 1), 2))
 h <- data.frame(us = exp(0.01 * e[, 1]), eu = exp(0.01 * e[, 2]), jp = exp(0.012 * rnorm(n)), infl = rep(c(1, 5, 1), c(400, 400, 400)))
 cfg <- bootstrap_config(c(us = "us", eu = "eu"))
-PB <- paste0(P, "from simlev import bootstrap as BS\n")
+PB <- paste0(P, "from simlev import _boo_bootstrap as BS\n")
 JB <- paste0(J, "BS = SL.Bootstrap\n")
 ref_case("valdep", "b <- bootstrap(h, cfg, 'stationary', n = 6, params = list(L = 20), seed = 1, progress = FALSE); dependence_validate(b, h, agg = 5, max_paths = 4)",
          paste0(PB, "cfg = BS.bootstrap_config({'us': 'us', 'eu': 'eu'})\nb = BS.bootstrap(h, cfg, method='stationary', n=6, params={'L': 20}, seed=1, progress=False)\nresult = D.dependence_validate(b, h, agg=5, max_paths=4)"),

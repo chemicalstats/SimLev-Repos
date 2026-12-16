@@ -32,6 +32,23 @@
     soll = [l2(E2 .- be[k] .* permutedims(P), om[k] .* pi_ .+ a[k] .* mv(permutedims(P), d))[k] / pi_[k] for k in 1:2]
     @test isapprox(ms_unc(om, al, be, ga, P), soll; rtol = 1e-12)
 
+    # seit 1.7.1 (Sollwerte in test-bootstrap-modelle.R): sum pi_k mu_k = Stichprobenmittel, Kennzahlen, Merker hoch
+    tt = 1:300
+    y = 0.01 .* sin.(tt .* 0.7) .* (1 .+ (tt .> 150)) .+ 2e-4
+    rr = SLm.bst_ms_info(y, Int32.(1 .+ (tt .> 150)), fill(1e-4, 300), [2e-6, 1e-5], [0.05, 0.1], [0.9, 0.8], [0.04, 0.08],
+                         [0.97 0.03; 0.05 0.95], false, false)
+    mu7, st7, h07, kn7 = rr[1], rr[7], rr[9], rr[10]
+    my = sum(y) / length(y)
+    @test abs(st7[1] * mu7[1] + st7[2] * mu7[2] - my) <= 1e-14 * abs(my)
+    d7 = [h07[1, 1], h07[2, 2]]
+    @test isapprox(kn7[1:2], [sum((y .- my) .^ 2) / 299, sqrt(maximum(d7) / minimum(d7))]; rtol = 1e-12)
+    gen7(vref) = SLm.boot_ms_garch(20, 0, 1, 2, [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [1.0, 1.0], [0.0, 0.0], [0.0, 0.0],
+                                   [0.0, 0.0], [1.0 0.0; 0.0 1.0], zeros(2, 2), [1.0, 1.0], [1.0, 0.0], [Int32[1, 2], Int32[1, 2]],
+                                   [-1.0, 1.0], Int[], Float64[], Float64[], Float64[], Float64[], Bool[], Float64[],
+                                   zeros(0, 0); h_start = fill(4e-4, 2, 2), vref = vref, stream = SLm.main_stream(3))
+    @test gen7(1e-4 * (1 - 1e-9))["hoch"] === true
+    @test gen7(1e-4 * (1 + 1e-9))["hoch"] === false
+
     # Randlösung -> konstante Schwankung
     t2 = (1:300) .* sqrt(2)
     e = 0.01 .* (t2 .- floor.(t2) .- 0.5) .+ 3e-4
@@ -39,19 +56,56 @@
     @test f["method"] == "konstant"
     m = sum(e) / length(e); v = sum((e .- m) .^ 2) / (length(e) - 1)
     @test isapprox([f["mu"], f["omega"], f["s2_init"]], [m, v, v]; rtol = 1e-13) && f["persistence"] == 0.0
+    @test f["warn"] == 0 && f["lv_ratio"] == 1.0
+    # gemeinsame Warnung aus den Merkern des Kerns (seit 1.7.1; Sollwerte und Herleitung in test-bootstrap-modelle.R)
+    GW = SimLev.Bootstrap._garch_warnung; CM = SimLev.chk_msg
+    @test GW(Dict("warn" => 5, "persistence" => 0.995, "lv_ratio" => 2.5)) ==
+          CM("m.prepare_method_info", CM("m.garch_w_pers", 0.995) * "; " * CM("m.garch_w_lang", 2.5))
+    @test GW(Dict("warn" => 3, "persistence" => 1.2, "lv_ratio" => NaN)) == CM("m.prepare_method_info", CM("m.garch_w_instat", 1.2))
+    @test GW(Dict("warn" => 4, "persistence" => 0.9, "lv_ratio" => 0.3)) == CM("m.prepare_method_info", CM("m.garch_w_lang", 0.3))
+    @test occursin("0.9950 (Warnschwelle 0.99)", CM("m.garch_w_pers", 0.995)) && occursin(" 2.5-fach", CM("m.garch_w_lang", 2.5))
     bk = q(() -> bootstrap(RFrame("a" => fill(1.0003, 120)), bootstrap_config(Dict("a" => "a")); method = "garch", n = 1,
                            seed = 1, cores = 1, progress = false))
     pk = bk["paths"][1]
     @test isapprox(pk isa RFrame ? pk["a"] : pk.data[:, 1], 100 .* cumprod(vcat(1.0, fill(1.0003, 120))); rtol = 1e-13)
 
-    # reset: Spiegelung 2 mu - v (p_break = 1: Zeilen 1, 3, 5, 7 gespiegelt)
+    # reset: jeder Pfadtag ist v_t oder 2 mu - v_t (mu = 1,00125); mit p_break = 1 beginnt jeden Tag ein Segment mit
+    # eigenem Münzwurf: in 400 Pfaden kommen je Zeile genau diese beiden Werte vor
     cfg = bootstrap_config(Dict("a" => "a"))
-    dr = RFrame("a" => [1.01, 0.99, 1.02, 1.00, 1.03, 0.98, 1.01, 0.97])
-    br = q(() -> bootstrap(dr, cfg; method = "reset", n = 1, params = SimLev.RList("p_break" => 1.0), seed = 1, cores = 1,
+    vr = [1.01, 0.99, 1.02, 1.00, 1.03, 0.98, 1.01, 0.97]
+    dr = RFrame("a" => vr)
+    br = q(() -> bootstrap(dr, cfg; method = "reset", n = 400, params = SimLev.RList("p_break" => 1.0), seed = 1, cores = 1,
                            progress = false))
-    pr = br["paths"][1]
-    @test isapprox(pr isa RFrame ? pr["a"] : pr.data[:, 1],
-                   100 .* cumprod([1, 0.9925, 0.99, 0.9825, 1.00, 0.9725, 0.98, 0.9925, 0.97]); rtol = 1e-13)
+    spalte(P) = P isa RFrame ? Float64.(P["a"]) : Float64.(P.data[:, 1])
+    rendite(P) = (x = spalte(P); x[2:end] ./ x[1:end-1])
+    R1 = reduce(hcat, [rendite(P) for P in br["paths"]])
+    @test all(sort(unique(round.(R1[t, :]; digits = 12))) == sort([vr[t], round(2.0025 - vr[t]; digits = 12)]) for t in 1:8)
+
+    # Sollwerte der Spiegelung (wie R tests/methodik/test-bootstrap-modelle.R: 60 Tage, 4000 Pfade, Schranken 5 ZF)
+    nn, mm = 60, 4000
+    vs = 1 .+ 3e-4 .+ 0.01 .* sin.(1.3 .* (1:nn))
+    mus = sum(vs) / nn
+    function zeichen(p)
+        bb = q(() -> bootstrap(RFrame("a" => vs), cfg; method = "reset", n = mm, params = SimLev.RList("p_break" => p),
+                               seed = 7, cores = 1, progress = false))
+        R = reduce(hcat, [rendite(P) for P in bb["paths"]])
+        S = [abs(R[t, j] - vs[t]) <= 1e-9 ? 1.0 : (abs(R[t, j] - (2 * mus - vs[t])) <= 1e-9 ? -1.0 : NaN) for t in 1:nn, j in 1:mm]
+        R, S
+    end
+    for p in (0.05, 0.2)
+        _, S = zeichen(p)
+        @test !any(isnan, S)
+        a, z = S[1:end-1, :], S[2:end, :]
+        wz(sel) = abs(sum(a[sel] .!= z[sel]) / count(sel) - p / 2) / sqrt(p / 2 * (1 - p / 2) / count(sel))
+        @test all(abs(sum(S[f, :] .< 0) / length(S[f, :]) - 0.5) <= 0.04 for f in (1:1, 2:10, 11:30, 31:60))
+        @test maximum(abs.(sum(S; dims = 2) ./ mm)) <= 0.08
+        @test wz(trues(size(a))) <= 5 && wz(a .> 0) <= 5 && wz(a .< 0) <= 5
+        @test abs(sum(a .* z) / length(a) - (1 - p)) <= 10 * sqrt(p / 2 * (1 - p / 2) / length(a))
+    end
+    R0, S0 = zeichen(0.0)
+    @test all(all(S0[:, j] .== S0[1, j]) for j in 1:mm)
+    @test abs(sum(S0[1, :] .< 0) / mm - 0.5) <= 0.04
+    @test isapprox(vec(sum(R0; dims = 1)) ./ nn, fill(mus, mm); rtol = 1e-13)
     fehler(f) = try q(f); "" catch err; sprint(showerror, err) end
     @test occursin("Zeile 3 der Spalte 'a' ist >= 2",
                    fehler(() -> bootstrap(RFrame("a" => [1.01, 0.99, 2.5, 1.00]), cfg; method = "reset", n = 1, progress = false)))

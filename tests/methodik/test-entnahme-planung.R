@@ -1,5 +1,5 @@
 # test-entnahme-planung.R
-# Entnahme und Planung (seit 1.6.7): Basiszins vom Jahresanfang, Regel hebeler im letzten Planjahr, Sicherheits-
+# Entnahme und Planung (seit 1.7.0): Basiszins vom Jahresanfang, Regel hebeler im letzten Planjahr, Sicherheits-
 # aequivalent gescheiterter Pfade, nominale Betraege, Zielplanung mit spaeten Entnahmen, Knock-out im Hebelvergleich,
 # Gleichstand in withdrawal_max_rate, Liquidation im Sparplan-Vergleich, Lots mit negativem Geldrest und Druck der
 # Entnahme. Sollwerte aus Handrechnung, Gesetz und geschlossener Loesung (Herleitung je Test), ohne Blick in den Code.

@@ -1,5 +1,5 @@
 """Grundfunktionen der Engine: Ausgabe- und Datumshilfen, Spaltendaten, Gebühren, Termine, Tarifweg (Prüfung,
-``_TariffEnv``) und Kennzahlen (nachgebildet aus ``r/R/sim_base.R``; Julia: ``engine.jl``). Die Handels- und
+``_TariffEnv``) und Kennzahlen (nachgebildet aus ``r/R/sim_base.R``; Julia: ``sim_simulation.jl``). Die Handels- und
 Steuerfunktionen der Tagesschleife rechnet der gemeinsame C++-Kern (``_sim_engine.py``).
 """
 from __future__ import annotations
@@ -10,26 +10,23 @@ import math
 import re
 import sys
 import threading
-import warnings
-from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
+from . import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 from typing import Any, Mapping
 
 import numpy as np
 import pandas as pd
 
 from . import _ext
-from ._dates import days_from_civil, from_days
+from ._iau_dates import days_from_civil
+from ._sim_dates import from_days
 from ._meldungen import EVAL_WARN as _MELD_EVAL_WARN
 from ._r.rformat import _is_num, r_as_character, r_sprintf  # noqa: F401 (_is_num auch für Nachbarmodule)
-from .config import _match_arg
-from ._tax_tariff import SimLevTaxTariff
+from ._por_util import _match_arg
+from ._sim_tax_tariff import SimLevTaxTariff
 from ._r.rnum import NA_REAL as NA  # fehlender Wert (nan)
-from ._pruefen import chk_msg   # seit 1.6.6
+from ._ipr_pruefen import chk_msg   # seit 1.6.6
 
-__all__ = [
-    "calculate_skewness", "calculate_kurtosis", "calculate_dates_flags",
-    "xirr_rate",
-]
+__all__ = ["calculate_dates_flags"]
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -42,8 +39,8 @@ def _cat(text: str) -> None:
 
 
 def _message(text: str) -> None:
-    """``message()``: Hinweis auf stderr (seit 1.6.6 über ``_util._message``, in Studien gesammelt)."""
-    from ._util import _message as m
+    """``message()``: Hinweis auf stderr (seit 1.6.6 über ``_kon_util._message``, in Studien gesammelt)."""
+    from ._kon_util import _message as m
     m(text)
 
 
@@ -62,9 +59,9 @@ def _sp(fmt: str, *args) -> str:
 
 
 def _eng_rv(art: int, x, par, nout: int) -> np.ndarray:
-    """Übrige Rechnungen der Engine-Schicht im Kern (seit 1.6.7, research_vec op 64; Arten in
-    ``core/research_core_impl.h``): 0 Zahlen des Steuerberichts, 1 ``summary``, 2 offene Lots."""
-    from ._signals_core import research_vec
+    """Übrige Rechnungen der Engine-Schicht im Kern (seit 1.7.0, research_vec op 64; Arten in
+    ``core/slk_por_research.h``): 0 Zahlen des Steuerberichts, 1 ``summary``, 2 offene Lots."""
+    from ._dsh_signals_core import research_vec
     return research_vec(64, np.asarray(x, dtype=np.float64).ravel(), [float(art)] + [float(p) for p in par], int(nout))
 
 
@@ -99,22 +96,6 @@ def _num_vec(x: Any) -> list | None:
     return None
 
 
-def _r_class_name(x: Any) -> str:
-    """Klassenname wie ``class(x)[1]`` in R für Python-Werte."""
-    if isinstance(x, (bool, np.bool_)):
-        return "logical"
-    if _is_num(x):
-        return "numeric"
-    if isinstance(x, str):
-        return "character"
-    if isinstance(x, (list, tuple)):
-        return "list"
-    if isinstance(x, np.ndarray):
-        return {"b": "logical", "i": "integer", "u": "integer", "f": "numeric", "U": "character"}.get(
-            x.dtype.kind, "list") if x.ndim < 2 else "matrix"
-    return type(x).__name__
-
-
 class _Default:
     """Standardwert eines Arguments (zeigt an, dass das Argument nicht angegeben wurde)."""
 
@@ -137,7 +118,7 @@ def _unwrap(x: Any) -> Any:
 
 def _r_strptime_ymd(s: str) -> int | None:
     """``as.Date(s, format = "%Y-%m-%d")`` wie R's strptime (Ziffernfelder, Rest ignoriert; Kern
-    core/slc_rbase_date.cpp)."""
+    core/slc_gka_rbase_date.cpp)."""
     return _ext.slc_r_strptime_ymd(s, "-")
 
 
@@ -240,48 +221,6 @@ class _Frame:
                 "date": "Date", "posixct": "POSIXct"}.get(self.kinds.get(name), "list")
 
 
-_EPOCH_ORD = _dt.date(1970, 1, 1).toordinal()
-
-
-def _classify_values(vals: list) -> tuple[str, np.ndarray]:
-    ok = [v for v in vals if not _isna(v)]
-    n = len(vals)
-    if not ok:
-        return "logical", np.array([None] * n, dtype=object)
-    if all(_is_bool(v) for v in ok):
-        return "logical", np.array([None if _isna(v) else bool(v) for v in vals], dtype=object)
-    if all(_is_num(v) for v in ok):
-        return "numeric", np.array([NA if _isna(v) else float(v) for v in vals], dtype=np.float64)
-    if all(isinstance(v, str) for v in ok):
-        return "character", np.array([None if _isna(v) else v for v in vals], dtype=object)
-    if all(isinstance(v, (_dt.date, np.datetime64)) for v in ok):
-        days, midnight = [], True
-        for v in vals:
-            if _isna(v) or (isinstance(v, np.datetime64) and np.isnat(v)):
-                days.append(NA)
-                continue
-            if isinstance(v, pd.Timestamp):
-                if v.tzinfo is not None:
-                    midnight = False
-                    v = v.tz_localize(None)
-                if v != v.normalize():
-                    midnight = False
-                days.append(float(v.normalize().to_pydatetime().date().toordinal() - _EPOCH_ORD))
-            elif isinstance(v, _dt.datetime):
-                if v.tzinfo is not None or v.time() != _dt.time(0):
-                    midnight = False
-                days.append(float(v.date().toordinal() - _EPOCH_ORD))
-            elif isinstance(v, np.datetime64):
-                d = v.astype("datetime64[D]")
-                if d != v:
-                    midnight = False
-                days.append(float(d.astype(np.int64)))
-            else:
-                days.append(float(v.toordinal() - _EPOCH_ORD))
-        return ("date" if midnight else "posixct"), np.array(days, dtype=np.float64)
-    return "other", np.array(vals, dtype=object)
-
-
 class _StudyCache:
     """Prüf-Cache je Studie (seit 1.5.1; R ``.sim_study_env``): Studien (``bootstrap_study``, ``param_search``,
     ``sensitivity_*``, ``planning_lumpsum_vs_dca``) rufen ``simulation()`` vielfach mit denselben Daten auf. Solange
@@ -363,132 +302,6 @@ def _memo_slice(what: str, key: np.ndarray):
     return None
 
 
-def _memo_seed_dates(col: Any) -> None:
-    """Studie über Zeitfenster (seit 1.5.1): Datumsspalte der ganzen Daten einmal umwandeln und, wenn sie nur
-    Tage ohne Uhrzeit, keine NA und keine doppelten Tage enthält, als Ganzes merken ("datecol_full",
-    "dates_full"); Fenster daraus brauchen dann weder Umwandlung noch Prüfung auf doppelte Tage."""
-    if not _StudyCache.on or not isinstance(col, pd.Series):
-        return
-    dt = col.dtype
-    if not pd.api.types.is_datetime64_any_dtype(dt) or getattr(dt, "tz", None) is not None:
-        return
-    raw = col.to_numpy()
-    kind, days = _column_dt(col, dt)
-    if kind != "date" or np.isnan(days).any() or np.unique(days).size != days.size:
-        return
-    _StudyCache.m["datecol_full"] = (np.array(raw, copy=True), days)
-    _StudyCache.m["dates_full"] = (days.copy(), True)
-
-
-_TICKS_PER_DAY = {"s": 86400, "ms": 86400 * 10 ** 3, "us": 86400 * 10 ** 6, "ns": 86400 * 10 ** 9}
-
-
-def _column_dt(v: pd.Series, dt: Any) -> tuple[str, np.ndarray]:
-    """Datums-/Zeitspalte (pandas datetime64) in ("date" bzw. "posixct", Tage seit 1970)."""
-    # seit 1.6.4 ohne Zeitzone über die ganzzahligen Zeitstempel (Tag = abgerundeter Quotient, Mitternacht =
-    # Rest 0, NaT -> NA) statt dt.normalize(); gleiche Werte wie der Weg über pandas (normalize rundet ebenfalls ab)
-    if isinstance(dt, np.dtype) and dt.kind == "M":
-        unit, cnt = np.datetime_data(dt)
-        tpd = _TICKS_PER_DAY.get(unit)
-        if tpd is not None and cnt == 1:
-            raw = v.to_numpy()
-            nat = np.isnat(raw)
-            q, r = np.divmod(raw.view(np.int64), tpd)
-            # erster darstellbarer Tag der Auflösung und davor (bei ns 1677-09-22 bzw. 1677-09-21): wie bisher über
-            # pandas und numpy (dort OverflowError bzw. „Cannot normalize Timestamp without integer overflow“)
-            if not bool(np.any(~nat & (q <= -((2 ** 63 - 1) // tpd)))):
-                midnight = bool(np.all(nat | (r == 0)))
-                days = q.astype(np.float64)
-                if nat.any():
-                    days[nat] = NA
-                return ("date" if midnight else "posixct"), days
-    s = v
-    midnight = True
-    if getattr(dt, "tz", None) is not None:
-        s = v.dt.tz_localize(None)
-        midnight = False
-    norm = s.dt.normalize()
-    if not (norm.isna() | (norm == s)).all():
-        midnight = False
-    # Tage seit 1970 des (auf Mitternacht gesetzten) Zeitpunkts, NaT -> NA;
-    # auf dem ganzen Feld statt je Element über to_pydatetime()
-    na = norm.isna().to_numpy()
-    days = norm.to_numpy().astype("datetime64[D]").astype(np.int64).astype(np.float64)
-    if na.any():
-        days[na] = NA
-    return ("date" if midnight else "posixct"), days
-
-
-def _column(v: Any) -> tuple[str, np.ndarray]:
-    """Eine Spalte (pandas.Series, ndarray, Folge) in (Art, Array) umwandeln."""
-    if isinstance(v, pd.Series):
-        dt = v.dtype
-        if isinstance(dt, pd.CategoricalDtype):
-            return "factor", np.array([None if _isna(x) else str(x) for x in v], dtype=object)
-        if pd.api.types.is_bool_dtype(dt):
-            if dt == bool:   # numpy-bool: object-Feld aus True/False (seit 1.6.3 ohne Schleife, gleiche Objekte)
-                return "logical", v.to_numpy(dtype=bool).astype(object)
-            return "logical", np.array([None if _isna(x) else bool(x) for x in v], dtype=object)
-        if pd.api.types.is_datetime64_any_dtype(dt):
-            raw = v.to_numpy() if getattr(dt, "tz", None) is None else None
-            if raw is not None:                 # Studie: einmal je Datumsspalte (seit 1.5.1)
-                hit = _memo_arr("datecol", raw)
-                if hit is not None:
-                    return hit[0], hit[1].copy()
-                i0 = _memo_slice("datecol_full", raw)      # Zeitfenster der ganzen Daten (nur Tage ohne Uhrzeit)
-                if i0 is not None:
-                    return "date", _StudyCache.m["datecol_full"][1][i0:i0 + raw.size].copy()
-            out = _column_dt(v, dt)
-            if raw is not None:
-                _memo_set("datecol", raw, (out[0], out[1].copy()))
-            return out
-        if pd.api.types.is_complex_dtype(dt):
-            # seit 1.6.4: komplexe Zahlen nicht still in ihren Realteil umwandeln (bis 1.6.3
-            # mit numpys ComplexWarning); Art "other" wie andere nicht darstellbare Werte
-            return "other", v.to_numpy(dtype=object)
-        if pd.api.types.is_numeric_dtype(dt):
-            return "numeric", v.to_numpy(dtype=np.float64, na_value=np.nan)
-        if pd.api.types.is_string_dtype(dt) and not pd.api.types.is_object_dtype(dt):
-            return "character", np.array([None if _isna(x) else str(x) for x in v], dtype=object)
-        return _classify_values(list(v))
-    arr = np.asarray(v)
-    if arr.ndim == 0:
-        arr = arr.reshape(1)
-    if arr.dtype.kind == "b":
-        return "logical", np.array([bool(x) for x in arr], dtype=object)
-    if arr.dtype.kind in "iuf":
-        return "numeric", arr.astype(np.float64)
-    if arr.dtype.kind == "M":
-        return _column(pd.Series(arr))
-    if arr.dtype.kind in "US":
-        return "character", np.array([str(x) for x in arr], dtype=object)
-    return _classify_values(list(arr))
-
-
-def _to_frame(data: Any) -> _Frame:
-    if isinstance(data, _Frame):   # schon normalisiert (Fonds-Wrapper, innere Rechnung)
-        return data.copy()
-    if isinstance(data, pd.DataFrame):
-        names = [str(c) for c in data.columns]
-        if len(set(names)) != len(names):
-            dup = [nm for i, nm in enumerate(names) if nm in names[:i]][0]
-            _stop(chk_msg("a.m_sim_check_inputs_5", dup))
-        cols, kinds = {}, {}
-        for nm, (_, v) in zip(names, data.items()):   # items(): dieselben Spalten wie iloc[:, j], ohne Indexer
-            k, a = _column(v)
-            cols[nm], kinds[nm] = a, k
-        return _Frame(names, cols, kinds, data.attrs.get("filled") if hasattr(data, "attrs") else None)
-    names = [str(k) for k in data.keys()]
-    cols, kinds = {}, {}
-    for k, nm in zip(data.keys(), names):
-        kk, a = _column(data[k])
-        cols[nm], kinds[nm] = a, kk
-    lens = {len(a) for a in cols.values()}
-    if len(lens) > 1:
-        _stop(chk_msg("a.m_to_frame"))
-    return _Frame(names, cols, kinds, getattr(data, "attrs", {}).get("filled") if hasattr(data, "attrs") else None)
-
-
 def _filled_matrix(fa: Any) -> tuple[np.ndarray | None, list | None, int]:
     """Attribut ``filled``: (Matrix, Spaltennamen, Zeilenzahl); Vektor: Matrix None."""
     if fa is None:
@@ -510,7 +323,7 @@ def _filled_matrix(fa: Any) -> tuple[np.ndarray | None, list | None, int]:
 # ═══════════════════════════════════════════════════════════════════════════
 
 class _FeeEnv(threading.local):
-    """Paket-Umgebung ``.fee_env``: Summe der gezahlten Gebühren (die Gebühren je Order rechnet der Kern). Seit 1.6.7
+    """Paket-Umgebung ``.fee_env``: Summe der gezahlten Gebühren (die Gebühren je Order rechnet der Kern). Seit 1.7.0
     je Thread (``threading.local``): gleichzeitige Läufe in Threads (``cores > 1``) schreiben nicht mehr in eine
     gemeinsame Summe (bis 1.6.6 bekamen Läufe dort das ``fees_paid`` eines anderen Laufs)."""
 
@@ -524,7 +337,7 @@ _FEE = _FeeEnv()
 def _fee_spec(x: Any, fn: str, arg: str) -> dict | None:
     """Gebührenangabe normalisieren (R ``.fee_spec``); ``fn``/``arg`` für Meldungen (seit 1.6.4; bis dahin
     "order_fee/dca_fee" bzw. ganz ohne Funktionsnamen)."""
-    from ._pruefen import _to_float, chk_scalar, chk_stop
+    from ._ipr_pruefen import _to_float, chk_scalar, chk_stop
     if x is None:
         return None
     if isinstance(x, (list, tuple, np.ndarray, pd.Series)) and _is_num(chk_scalar(x)):   # Länge 1 wie Einzelwert
@@ -568,7 +381,7 @@ def _fee_spec(x: Any, fn: str, arg: str) -> dict | None:
 # ═══════════════════════════════════════════════════════════════════════════
 
 def _sched_spec(mode, span, unit, days, dates: np.ndarray, value, anchor, start_date, skip_start) -> tuple:
-    """Angaben eines Terminplans für den Kern (core/prepare_core_impl.h): (si, start, days, dcode)
+    """Angaben eines Terminplans für den Kern (core/slk_sim_prepare.h): (si, start, days, dcode)
     wie ``.sched_spec`` in R; den Schritt liest R aus ``"<span> months"`` (``as.integer``), den Tag von ``days`` für
     anchor = "start" aus ``as.Date("2000-1-<days>")`` (0 = NA)."""
     if not mode or unit is None or (value is not None and value <= 0):
@@ -623,7 +436,7 @@ def _check_taxable_income(x: Any, years: list[int], who: str = "simulation", pla
             yc, vc = 0, 1
         for j in (yc, vc):   # bis 1.6.3 Jahr still als Text
             if isinstance(x.iloc[:, j].dtype, pd.CategoricalDtype):
-                from ._pruefen import chk_stop
+                from ._ipr_pruefen import chk_stop
                 chk_stop("spalte_faktor", who, str(x.columns[j]))
         kind, col = _column(x.iloc[:, vc])
         if kind != "numeric":
@@ -633,7 +446,7 @@ def _check_taxable_income(x: Any, years: list[int], who: str = "simulation", pla
         ycol = list(x.iloc[:, yc])
         for i, v in enumerate(ycol):
             if v is None or v is pd.NA or v is pd.NaT or (isinstance(v, float) and math.isnan(v)):
-                from ._pruefen import chk_stop
+                from ._ipr_pruefen import chk_stop
                 chk_stop("a.zve_jahr_na", who, i + 1, str(x.columns[yc]))
         names = [r_as_character(v) if _is_num(v) else str(v) for v in ycol]
     elif isinstance(x, pd.Series):
@@ -710,7 +523,7 @@ _XIRR_WARN = {k: _MELD_EVAL_WARN[str(k)] for k in (1, 2, 3)}
 
 def _xirr_rate(t: np.ndarray, amount: np.ndarray, end_value: float, horizon: float) -> float:
     """``.xirr_rate()``: interner Zinsfuß p. a. (Brent über u = T log(1 + r)); im Kern
-    (``core/evaluate_core_impl.h``, ``_ext.sim_xirr``), Warnungen von ``uniroot`` mit den Texten von R."""
+    (``core/slk_sim_evaluate.h``, ``_ext.sim_xirr``), Warnungen von ``uniroot`` mit den Texten von R."""
     v, msgs = _ext.sim_xirr(np.ascontiguousarray(t, dtype=np.float64), np.ascontiguousarray(amount, dtype=np.float64),
                             float(end_value), float(horizon))
     for m in msgs:
@@ -719,37 +532,13 @@ def _xirr_rate(t: np.ndarray, amount: np.ndarray, end_value: float, horizon: flo
 
 
 def _skew_kurt(x: np.ndarray, na_rm: bool, excess: bool) -> np.ndarray:
-    """Schiefe und Kurtosis im Kern (seit 1.6.7: research_vec op 38, ``sl_num_moments`` in core/slc_num.h, dieselbe
-    Rechnung wie die Auswertung von simulation() und result_analysis(), seit 1.6.7 auch deren Rauschschwelle: eine
+    """Schiefe und Kurtosis im Kern (seit 1.7.0: research_vec op 38, ``sl_num_moments`` in core/slc_gnu_num.h, dieselbe
+    Rechnung wie die Auswertung von simulation() und result_analysis(), seit 1.7.0 auch deren Rauschschwelle: eine
     Streuung im Rundungsrauschen gilt als 0); out: Schiefe, Kurtosis, je 1 = NA."""
     out = np.empty(4)
     _ext.research_vec(38, np.ascontiguousarray(x, dtype=np.float64),
                       np.array([1.0 if na_rm else 0.0, 1.0 if excess else 0.0, 1.0]), out)
     return out
-
-
-def _calculate_skewness(x: np.ndarray) -> float:
-    o = _skew_kurt(x, True, True)
-    return NA if o[2] != 0 else float(o[0])
-
-
-def _calculate_kurtosis(x: np.ndarray, excess: bool = True) -> float:
-    o = _skew_kurt(x, True, excess)
-    return NA if o[3] != 0 else float(o[1])
-
-
-# ── Öffentliche Helfer für andere Module (Namen wie in R) ──────────────────
-
-def calculate_skewness(x, na_rm: bool = True) -> float:
-    """``calculate_skewness(x, na.rm = TRUE)`` (Stichproben-Schiefe wie in simulation.R)."""
-    o = _skew_kurt(np.asarray(x, dtype=np.float64).ravel(), na_rm, True)
-    return NA if o[2] != 0 else float(o[0])
-
-
-def calculate_kurtosis(x, na_rm: bool = True, excess: bool = True) -> float:
-    """``calculate_kurtosis(x, na.rm = TRUE, excess = TRUE)`` (Stichproben-Kurtosis wie in simulation.R)."""
-    o = _skew_kurt(np.asarray(x, dtype=np.float64).ravel(), na_rm, excess)
-    return NA if o[3] != 0 else float(o[1])
 
 
 def calculate_dates_flags(mode, span, unit, days, dates, value=None, anchor=("start", "end"), start_date=None,
@@ -765,14 +554,13 @@ def calculate_dates_flags(mode, span, unit, days, dates, value=None, anchor=("st
                                   skip_start, liquidate)
 
 
-def xirr_rate(t, amount, end_value: float, horizon: float) -> float:
-    """``.xirr_rate()``: geldgewichtete Rendite p. a. (interner Zinsfuß) wie in ``simulation()``."""
-    return _xirr_rate(np.asarray(t, dtype=np.float64), np.asarray(amount, dtype=np.float64), float(end_value),
-                      float(horizon))
-
-
 # R rechnet mit NA (signalisierendes NaN) ohne Gleitkomma-Warnungen; numpy meldete sonst
 # "invalid value encountered" bei jeder Rechnung mit NA.
-from ._r.base import quiet_fp  # noqa: E402
+from ._ipr_pruefen import quiet_fp  # noqa: E402
 
-quiet_fp(globals(), __all__)
+
+quiet_fp(globals(), ["calculate_dates_flags"])
+
+
+# Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
+from ._kon_sim_base import _column  # noqa: E402

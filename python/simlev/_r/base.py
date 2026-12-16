@@ -9,7 +9,7 @@
 # Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 # Änderungen:         Übertragung nach Python bzw. Julia (Julia nach der Python-Fassung) im von
 #                     SimLev genutzten Umfang: Summen und Kumulationen rechnen die C-Kerne
-#                     core/slc_rbase*.
+#                     core/slc_g*_rbase*.
 """Basis-Numerik wie in R (long-double-Akkumulation).
 
 Re-exportiert die Summenhilfen aus :mod:`simlev._r.rnum` (unterste Schicht:
@@ -17,18 +17,17 @@ Re-exportiert die Summenhilfen aus :mod:`simlev._r.rnum` (unterste Schicht:
 Textausgabe der Engine in :mod:`simlev._r.rformat`) und ergänzt
 Funktionen von R's base mit R-Namen für Vektoren, Matrizen und DataFrames
 (``mean``, ``diff``, ``pmin``, ``pmax``, ``range``; seit 1.6.1 ohne
-``colSums``/``rowMeans``/``cumprod``/``cummax``/``cummin``, die nur Referenzfälle nutzten) sowie ``quiet_fp``/``env_from_caller`` für die
-öffentlichen Funktionen der Module.
+``colSums``/``rowMeans``/``cumprod``/``cummax``/``cummin``, die nur Referenzfälle nutzten). ``quiet_fp`` und
+``env_from_caller`` für die öffentlichen Funktionen der Module stehen in :mod:`simlev._ipr_pruefen`.
 """
 from __future__ import annotations
-from .. import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
+from .. import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 
 from .rnum import (  # noqa: F401
     r_cumsum,
     r_mean,
     r_mean_int,
     r_pow,
-    r_pow_vec,
     r_prod,
     r_rowsums,
     r_sd,
@@ -38,17 +37,14 @@ from .rnum import (  # noqa: F401
 from .rnum import NA_REAL, r_isna_arr  # noqa: F401
 
 import builtins as _bi
-import functools as _functools
-import inspect as _inspect
 import math as _math
-import sys as _sys
 
 import numpy as _np
 import pandas as _pd
 
 
 
-__all__ = ["r_cumsum", "r_mean", "r_mean_int", "r_pow", "r_pow_vec", "r_prod", "r_rowsums", "r_sd", "r_sum", "r_var",
+__all__ = ["r_cumsum", "r_mean", "r_mean_int", "r_pow", "r_prod", "r_rowsums", "r_sd", "r_sum", "r_var",
            "mean", "diff", "pmin", "pmax", "range"]
 
 
@@ -210,77 +206,6 @@ def range(*args, na_rm=False, finite=False):  # noqa: A001 - Name wie in R
     return _np.array([float(v.min()), float(v.max())])
 
 
-def caller_env(frame):
-    """Namensraum eines Frames wie ``parent.frame()``: globale Namen, überlagert von den lokalen."""
-    env = dict(frame.f_globals)
-    env.update(frame.f_locals)
-    return env
-
-
-def env_from_caller(f):
-    """Markiert eine Funktion, deren Argument ``env`` wie in R ``parent.frame()`` voreingestellt ist.
-
-    :func:`quiet_fp` hüllt so markierte Funktionen so, dass ``env=None``
-    (bzw. ein fehlendes ``env``) durch den Namensraum des Aufrufers
-    (:func:`caller_env`) ersetzt wird, bevor die Funktion läuft. Die Funktion
-    selbst liest keinen Frame; ein ausdrücklich übergebenes ``env`` bleibt
-    unverändert.
-    """
-    f._simlev_env_from_caller = True
-    return f
-
-
-def _quiet(f):
-    g = _np.errstate(invalid="ignore")(f)
-    if getattr(f, "_simlev_env_from_caller", False):
-        sig = _inspect.signature(f)
-        par = sig.parameters["env"]
-        pos = (list(sig.parameters).index("env")
-               if par.kind is _inspect.Parameter.POSITIONAL_OR_KEYWORD else None)
-        inner = g
-
-        @_functools.wraps(f)
-        def g(*args, **kwargs):
-            if pos is not None and len(args) > pos:
-                if args[pos] is None:
-                    fr = _sys._getframe(1)
-                    try:
-                        args = args[:pos] + (caller_env(fr),) + args[pos + 1:]
-                    finally:
-                        del fr
-            elif kwargs.get("env") is None:
-                fr = _sys._getframe(1)
-                try:
-                    kwargs["env"] = caller_env(fr)
-                finally:
-                    del fr
-            return inner(*args, **kwargs)
-    g._simlev_quiet_fp = True
-    return g
-
-
-def quiet_fp(ns, names):
-    """Öffentliche Funktionen ``names`` im Namensraum ``ns`` in ``np.errstate(invalid="ignore")`` hüllen.
-
-    R's ``NA_real_`` ist ein signalisierendes NaN; numpy meldet für jede
-    Rechnung damit "invalid value encountered". R kennt diese Warnung nicht,
-    darum werden Gleitkomma-Ausnahmen der Klasse *invalid* in den
-    öffentlichen Funktionen unterdrückt (wie in R).
-
-    Funktionen mit :func:`env_from_caller` (Bedingungen in R-Syntax mit
-    ``env = parent.frame()``) bekommen zusätzlich den Namensraum ihres
-    Aufrufers als ``env``, wenn keiner übergeben wird.
-    """
-    for nm in names:
-        f = ns.get(nm)
-        if isinstance(f, type):           # Klassen: öffentliche Methoden
-            for mn, m in list(vars(f).items()):
-                if (not mn.startswith("_") and _inspect.isfunction(m)
-                        and not getattr(m, "_simlev_quiet_fp", False)):
-                    setattr(f, mn, _quiet(m))
-            continue
-        if callable(f) and not getattr(f, "_simlev_quiet_fp", False):
-            ns[nm] = _quiet(f)
-
+from .._ipr_pruefen import quiet_fp  # noqa: E402  (nach den Definitionen: _pruefen bindet _r.rformat ein)
 
 quiet_fp(globals(), __all__)

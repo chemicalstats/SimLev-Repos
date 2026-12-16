@@ -36,7 +36,12 @@ Tief; für eine vergleichbare Breite k etwa verdoppeln). Donchian: oben max_n x,
 2. Hüllkurve: Mitte (1 ± k), Kurse > 0.
 
 \code{pctb} = (x_t − unten) / (oben − unten) (Breite 0: 0,5), \code{width} = (oben − unten) / Mitte (Mitte ≤ 0:
-\code{NA}), beide mit dem Kurs der Zeile t und dem Band aus Zeile t − \code{lag}. Die Mitte nutzt die Standards von
+\code{NA}), beide mit dem Kurs der Zeile t und dem Band aus Zeile t − \code{lag}.
+Keltner: an Tagen ohne Kursänderung rechnet SimLev seit 1.7.1 \code{pctb} = 0,5 + (x_t − Mitte) / (2 k ATR) mit x_t −
+Mitte = −MA(x − x_t), dem Mittel der um x_t verschobenen Kurse (mathematisch gleich); so bleibt \%B in einem langen
+flachen Abschnitt, in dem die ATR abklingt, ohne Rundungsrauschen (bis 1.7.0 Abweichungen bis etwa 3e-5 oder fest
+0,5).
+Die Mitte nutzt die Standards von
 \code{\link{indicator_ma}} für die übrigen Argumente. Bei \code{"bollinger"} wächst der Aufwand mit Zeilen mal Fenster (Laufzeit bei \code{\link{indicator_ma}}).
 
 \strong{Standards} (Wert des Erfinders, sonst TTR, sonst TA-Lib; ohne alle drei Pflicht):

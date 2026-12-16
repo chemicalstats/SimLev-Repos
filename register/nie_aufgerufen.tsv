@@ -1,0 +1,854 @@
+datei	name	signatur	schicht	klasse
+core/cabi_gfe.cpp	simlev_c_roll_cov_core	const double *, int64_t, const double *, int64_t, int, double *	B	ungeprueft
+core/cabi_iho.cpp	simlev_c_flat_layout	int64_t	B	ungeprueft
+core/cabi_iho.h	cabi::Alloc::Alloc		B	nicht_uebersetzt
+core/cabi_iho.h	cabi::Alloc::~Alloc		B	nicht_uebersetzt
+core/cabi_iho.h	cabi::AllocRelease::AllocRelease		B	nicht_uebersetzt
+core/cabi_iho.h	cabi::BadCall::BadCall		B	nicht_uebersetzt
+core/cabi_iho.h	cabi::BadCall::BadCall	BadCall &&	B	nicht_uebersetzt
+core/cabi_iho.h	cabi::KernelError::KernelError		B	nicht_uebersetzt
+core/cabi_iho.h	cabi::KernelError::KernelError	KernelError &&	B	nicht_uebersetzt
+core/cabi_iho.h	cabi::Mat::Mat	Mat &&	B	nicht_uebersetzt
+core/cabi_iho.h	cabi::Mat::Mat	const Mat &	B	nicht_uebersetzt
+core/cabi_iho.h	cabi::Mat::end		B	nicht_uebersetzt
+core/cabi_iho.h	cabi::VecT::end		B	nicht_uebersetzt
+core/cabi_iho.h	cabi::badcall	const char *, A...	B	ungeprueft
+core/cabi_por.cpp	simlev_c_proj_box_simplex	const double *, const double *, const double *, int64_t, double *	B	pruefzugang
+core/slc.h	sl_ctx::sl_ctx		K	nicht_uebersetzt
+core/slc.h	sl_rng::operator=	const sl_rng &	K	nicht_uebersetzt
+core/slc.h	sl_rng::sl_rng		K	nicht_uebersetzt
+core/slc.h	sl_rng::sl_rng	const sl_rng &	K	nicht_uebersetzt
+core/slc_abh_cop.cpp	cquad_t		K	nicht_uebersetzt
+core/slc_abh_cop.cpp	fcn1_data		K	nicht_uebersetzt
+core/slc_abh_cop.cpp	fit_t		K	nicht_uebersetzt
+core/slc_abh_cop.cpp	hinv_t		K	nicht_uebersetzt
+core/slc_abh_cop.cpp	pc_t		K	nicht_uebersetzt
+core/slc_abh_cop.cpp	pe_t		K	nicht_uebersetzt
+core/slc_abh_cop.cpp	tawn_q		K	nicht_uebersetzt
+core/slc_abh_cop.cpp	tp_t		K	nicht_uebersetzt
+core/slc_abh_dcc.cpp	dcc_data		K	nicht_uebersetzt
+core/slc_abh_dcc.cpp	dcc_fg_impl	int, int, const double *, double, double, const double *, double *, double *	K	nicht_uebersetzt
+core/slc_abh_dep.cpp	Mem::Mem		K	nicht_uebersetzt
+core/slc_abh_tcop.cpp	cop_t		K	nicht_uebersetzt
+core/slc_abh_tcop.cpp	fcn1_data_tcop		K	nicht_uebersetzt
+core/slc_abh_tcop.cpp	nu_t		K	nicht_uebersetzt
+core/slc_abh_vine.cpp	dd_t		K	nicht_uebersetzt
+core/slc_abh_vine.cpp	dd_t	dd_t &&	K	nicht_uebersetzt
+core/slc_abh_vine.cpp	fitw_t		K	nicht_uebersetzt
+core/slc_abh_vine.cpp	ftask_t		K	nicht_uebersetzt
+core/slc_abh_vine.cpp	operator=	const ve_t &	K	nicht_uebersetzt
+core/slc_abh_vine.cpp	operator=	dd_t &&	K	nicht_uebersetzt
+core/slc_abh_vine.cpp	vine_t		K	nicht_uebersetzt
+core/slc_aus_da.cpp	Epi::Epi	Epi &&	K	nicht_uebersetzt
+core/slc_aus_da.cpp	Epi::operator=	Epi &&	K	nicht_uebersetzt
+core/slc_aus_da.cpp	Mem::Mem		K	nicht_uebersetzt
+core/slc_aus_da.cpp	ntot_pruef_	int, const int64_t *	K	ungeprueft
+core/slc_boo_boot.cpp	cross_state		K	nicht_uebersetzt
+core/slc_gel_elem.cpp	slc_elem_log2	double	K	ungeprueft
+core/slc_gel_elem.h	sl_libm_exp	double	K	ungeprueft
+core/slc_gel_elem.h	sl_libm_expm1	double	K	ungeprueft
+core/slc_gel_elem.h	sl_libm_log1p	double	K	ungeprueft
+core/slc_gel_elem.h	sl_libm_log2	double	K	ungeprueft
+core/slc_gel_elem.h	sl_libm_powl	long double, long double	K	ungeprueft
+core/slc_gel_elem.h	sl_log2	double	K	ungeprueft
+core/slc_gfm_rbase_fmt.cpp	operator=	const sbuf &	K	nicht_uebersetzt
+core/slc_gfm_rbase_fmt.cpp	sarg		K	nicht_uebersetzt
+core/slc_gfm_rbase_fmt.cpp	sbuf	const sbuf &	K	nicht_uebersetzt
+core/slc_gka_rbase_date.cpp	composite_	obuf_ *, const spec_ *, int64_t, const char *	K	ungeprueft
+core/slc_gka_rbase_date.cpp	tfill_	const spec_ *	K	ungeprueft
+core/slc_gla_spline.cpp	spl		K	nicht_uebersetzt
+core/slc_gla_stine.cpp	circle_slope_scaled	double, double, double, double	K	ungeprueft
+core/slc_gmo_garch.cpp	fg_cache		K	nicht_uebersetzt
+core/slc_gmo_garch.cpp	garch_data		K	nicht_uebersetzt
+core/slc_gmo_garch.cpp	garch_fg	int, const double *, const double *, double, double *, const int	K	nicht_uebersetzt
+core/slc_gmo_garch.cpp	nll_screen	int, const double *, double, const double (*)[3], double, double *, const int	K	nicht_uebersetzt
+core/slc_gmo_garch.cpp	sg_fgh	int, const double *, const double *, double, double *, double *, const int	K	nicht_uebersetzt
+core/slc_gmo_garch.cpp	sg_prob		K	nicht_uebersetzt
+core/slc_gmo_gpd.cpp	gpd_data		K	nicht_uebersetzt
+core/slc_gmo_msgarch.cpp	ms_cache		K	nicht_uebersetzt
+core/slc_gmo_msgarch.cpp	ms_data		K	nicht_uebersetzt
+core/slc_gmo_msgarch.cpp	ms_grad_core	const ms_data *, const double *, double *, double *, double *, const int, const int	K	nicht_uebersetzt
+core/slc_gmo_msgarch.cpp	ms_pool		K	nicht_uebersetzt
+core/slc_gnu_rbase_cov.cpp	sgnprod	double, double	K	ungeprueft
+core/slc_gnu_rbase_sort.cpp	ord_t		K	nicht_uebersetzt
+core/slc_gnu_rbase_sort.cpp	qsort_singleton	double *, int64_t	K	ungeprueft
+core/slc_gnu_scen.h	Mem::Mem		K	nicht_uebersetzt
+core/slc_gop_opt.cpp	W		K	nicht_uebersetzt
+core/slc_gop_opt.h	sl_opt_ctrl::operator=	const sl_opt_ctrl &	K	nicht_uebersetzt
+core/slc_gop_opt.h	sl_opt_ctrl::sl_opt_ctrl		K	nicht_uebersetzt
+core/slc_gre_ret.cpp	Mem::Mem		K	nicht_uebersetzt
+core/slc_gsp_special.cpp	ibeta_par		K	nicht_uebersetzt
+core/slc_gsp_special.cpp	t_job		K	nicht_uebersetzt
+core/slc_gsp_special.cpp	t_par		K	nicht_uebersetzt
+core/slc_gzu_sample.cpp	fenwick		K	nicht_uebersetzt
+core/slc_idx_idx.cpp	bond_tag		K	nicht_uebersetzt
+core/slc_idx_idx.cpp	operator=	const bond_tag &	K	nicht_uebersetzt
+core/slc_kon_backcast.cpp	bc1_data		K	nicht_uebersetzt
+core/slc_kon_backcast.cpp	bc_data		K	nicht_uebersetzt
+core/slc_kon_backcast.cpp	bc_prob		K	nicht_uebersetzt
+core/slc_por_scen.cpp	EpDual::EpDual		K	nicht_uebersetzt
+core/slc_prn_opt_test.cpp	tf_data		K	nicht_uebersetzt
+core/slc_prn_opt_test.cpp	tf_g	const double *, double *, void *	K	ungeprueft
+core/slc_tak_tac.cpp	Mem::Mem		K	nicht_uebersetzt
+core/slc_ueb_ps.cpp	ukey	double	K	ungeprueft
+core/slk_abh_research.h	simlev::qp_gi_ratio_cons::qp_gi_ratio_cons		K	nicht_uebersetzt
+core/slk_abh_research.h	simlev::qp_gi_ratio_cons::~qp_gi_ratio_cons		K	nicht_uebersetzt
+core/slk_ent_withdrawal.h	simlev::FifoLots::FifoLots		K	nicht_uebersetzt
+core/slk_ent_withdrawal.h	simlev::FifoLots::~FifoLots		K	nicht_uebersetzt
+core/slk_ent_withdrawal.h	simlev::TaxState::TaxState	const TaxState &	K	nicht_uebersetzt
+core/slk_ent_withdrawal.h	simlev::TaxState::operator=	TaxState &&	K	nicht_uebersetzt
+core/slk_ent_withdrawal.h	simlev::TaxState::operator=	const TaxState &	K	nicht_uebersetzt
+core/slk_gnu_la.h	operator=	const slc_acc &	K	nicht_uebersetzt
+core/slk_gnu_la.h	operator=	slc_acc &&	K	nicht_uebersetzt
+core/slk_gnu_la.h	slc_acc		K	nicht_uebersetzt
+core/slk_gnu_la.h	slc_acc	const slc_acc &	K	nicht_uebersetzt
+core/slk_gnu_la.h	slc_sum::operator=	const slc_sum &	K	nicht_uebersetzt
+core/slk_gnu_la.h	slc_sum::operator=	slc_sum &&	K	nicht_uebersetzt
+core/slk_gnu_la.h	slc_sum::slc_sum	const slc_sum &	K	nicht_uebersetzt
+core/slk_ind_core.h	simlev::ind::Call::Call		K	nicht_uebersetzt
+core/slk_ind_ehlers.h	simlev::ind::ind_hilbert::~ind_hilbert		K	nicht_uebersetzt
+core/slk_ind_ehlers.h	simlev::ind::ind_zweipol::ind_zweipol		K	nicht_uebersetzt
+core/slk_ind_ehlers.h	simlev::ind::ind_zweipol::ind_zweipol	ind_zweipol &&	K	nicht_uebersetzt
+core/slk_ind_persist.h	simlev::ind::ind_dfa_plan::ind_dfa_plan		K	nicht_uebersetzt
+core/slk_ind_persist.h	simlev::ind::ind_dfa_plan::~ind_dfa_plan		K	nicht_uebersetzt
+core/slk_ind_persist.h	simlev::ind::ind_hurst_plan::ind_hurst_plan		K	nicht_uebersetzt
+core/slk_ind_persist.h	simlev::ind::ind_hurst_plan::~ind_hurst_plan		K	nicht_uebersetzt
+core/slk_ind_persist.h	simlev::ind::ind_p_maxabs::ind_p_maxabs		K	nicht_uebersetzt
+core/slk_ind_persist.h	simlev::ind::ind_p_maxabs::~ind_p_maxabs		K	nicht_uebersetzt
+core/slk_ind_persist.h	simlev::ind::ind_turb_qr	const double *, int64_t, int, int64_t, const double *, std::vector<double> &, std::vector<double> &	K	ungeprueft
+core/slk_ind_roll.h	simlev::ind::ind_skala::ind_skala		K	nicht_uebersetzt
+core/slk_ind_stat.h	simlev::ind::ind_mom::ind_mom		K	nicht_uebersetzt
+core/slk_ind_stat.h	simlev::ind::ind_mom::ind_mom	ind_mom &&	K	nicht_uebersetzt
+core/slk_ind_stat.h	simlev::ind::ind_ordnung::ind_ordnung		K	nicht_uebersetzt
+core/slk_ind_stat.h	simlev::ind::ind_ordnung::~ind_ordnung		K	nicht_uebersetzt
+core/slk_ind_stat.h	simlev::ind::ind_sortfenster::ind_sortfenster		K	nicht_uebersetzt
+core/slk_ind_stat.h	simlev::ind::ind_sortfenster::~ind_sortfenster		K	nicht_uebersetzt
+core/slk_por_research.h	simlev::BkLp::BkLp		K	nicht_uebersetzt
+core/slk_por_research.h	simlev::BkLp::~BkLp		K	nicht_uebersetzt
+core/slk_por_research.h	simlev::cdar_of	const std::vector<double> &, double, std::vector<double> &	K	ungeprueft
+core/slk_por_research.h	simlev::logistic	double	K	ungeprueft
+core/slk_por_research.h	simlev::rv_op_20	int64_t, const double *, int64_t, const double *, int64_t, double *, sl_ctx *	K	ungeprueft
+core/slk_por_research.h	simlev::softplus	double	K	ungeprueft
+core/slk_sim_engine.h	simlev_engine::AssetIn::AssetIn		K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::AssetIn::AssetIn	const AssetIn &	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::AssetIn::operator=	const AssetIn &	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::DueInfo::DueInfo	DueInfo &&	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Engine::BtSale::BtSale	BtSale &&	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Engine::Engine		K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Engine::Neumaier::Neumaier		K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Engine::PSTax::PSTax	PSTax &&	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Engine::PSTax::operator=	PSTax &&	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Engine::PayReq::PayReq	PayReq &&	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Engine::TaxRes::operator=	TaxRes &&	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Engine::TaxRes::operator=	const TaxRes &	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Engine::~Engine		K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Event::Event	const Event &	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Fee::operator=	Fee &&	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Input::Input		K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Input::Input	const Input &	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Lot::Lot	Lot &&	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Lot::operator=	const Lot &	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::NAError::operator=	const NAError &	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::ReportOut::operator=	ReportOut &&	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::ReportOut::operator=	const ReportOut &	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Sell::Sell	Sell &&	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Sell::operator=	const Sell &	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Status::Status	const Status &	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Status::operator=	Status &&	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Status::operator=	const Status &	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::TaxEntry::TaxEntry	TaxEntry &&	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::TaxEntry::operator=	const TaxEntry &	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Totals::Totals		K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Totals::Totals	const Totals &	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::Totals::~Totals		K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::VPPend::VPPend	VPPend &&	K	nicht_uebersetzt
+core/slk_sim_engine.h	simlev_engine::VPPend::operator=	const VPPend &	K	nicht_uebersetzt
+core/slk_sim_evaluate.h	simlev_eval::In::In		K	nicht_uebersetzt
+core/slk_sim_evaluate.h	simlev_eval::Msg::Msg	Msg &&	K	nicht_uebersetzt
+core/slk_sim_evaluate.h	simlev_eval::Result::Result		K	nicht_uebersetzt
+core/slk_sim_evaluate.h	simlev_eval::Result::operator=	Result &&	K	nicht_uebersetzt
+core/slk_sim_evaluate.h	simlev_eval::Result::~Result		K	nicht_uebersetzt
+core/slk_sim_evaluate.h	simlev_eval::Row::Row	Row &&	K	nicht_uebersetzt
+core/slk_sim_evaluate.h	simlev_eval::Row::Row	const Row &	K	nicht_uebersetzt
+core/slk_sim_evaluate.h	simlev_eval::Row::operator=	Row &&	K	nicht_uebersetzt
+core/slk_sim_evaluate.h	simlev_eval::XirrFn::XirrFn		K	nicht_uebersetzt
+core/slk_sim_evaluate.h	simlev_eval::XirrFn::~XirrFn		K	nicht_uebersetzt
+core/slk_sim_evaluate.h	simlev_run::EvalStatic::EvalStatic		K	nicht_uebersetzt
+core/slk_sim_prepare.h	simlev_prepare::DayInfo::DayInfo		K	nicht_uebersetzt
+core/slk_sim_prepare.h	simlev_prepare::DayInfo::DayInfo	DayInfo &&	K	nicht_uebersetzt
+core/slk_sim_prepare.h	simlev_prepare::DayInfo::~DayInfo		K	nicht_uebersetzt
+core/slk_sim_prepare.h	simlev_prepare::PrepFlat::PrepFlat		K	nicht_uebersetzt
+core/slk_sim_prepare.h	simlev_prepare::PrepIn::PrepIn		K	nicht_uebersetzt
+core/slk_sim_prepare.h	simlev_prepare::PrepOut::PrepOut		K	nicht_uebersetzt
+core/slk_sim_prepare.h	simlev_prepare::Sched::Sched		K	nicht_uebersetzt
+core/slk_sim_prepare.h	simlev_prepare::Sched::Sched	Sched &&	K	nicht_uebersetzt
+core/slk_sim_prepare.h	simlev_prepare::Sched::operator=	Sched &&	K	nicht_uebersetzt
+core/slk_sim_tariff.h	simlev::TariffCore::TariffCore		K	nicht_uebersetzt
+core/slk_sim_tariff.h	simlev::TariffCore::~TariffCore		K	nicht_uebersetzt
+core/slk_sim_tariff.h	simlev::TariffParts::TariffParts		K	nicht_uebersetzt
+core/slk_sim_tariff.h	simlev::TariffParts::TariffParts	const TariffParts &	K	nicht_uebersetzt
+core/slk_sim_tariff.h	simlev::TariffParts::operator=	TariffParts &&	K	nicht_uebersetzt
+core/slk_sim_tariff.h	simlev::TariffParts::operator=	const TariffParts &	K	nicht_uebersetzt
+core/slk_ueb_research.h	simlev::rv_mom::rv_mom		K	nicht_uebersetzt
+julia/src/abh_dependence.jl	Dependence._as_names	x::Symbol	H	ungeprueft
+julia/src/abh_dependence.jl	Dependence._fmat	X::AbstractVector	H	ungeprueft
+julia/src/abh_dependence.jl	Dependence._fmat	X::Real	H	ungeprueft
+julia/src/abh_dependence.jl	Dependence._fmat_r	X	H	ungeprueft
+julia/src/abh_dependence.jl	Dependence._fvec	::Missing	H	ungeprueft
+julia/src/abh_dependence.jl	Dependence._fvec	::Nothing	H	ungeprueft
+julia/src/abh_dependence.jl	Dependence._fvec	x::AbstractMatrix	H	ungeprueft
+julia/src/abh_dependence.jl	Dependence._fvec	x::Tuple	H	ungeprueft
+julia/src/abh_dependence.jl	Dependence._num1	::Missing	H	ungeprueft
+julia/src/abh_dependence.jl	Dependence._num1	::Nothing	H	ungeprueft
+julia/src/abh_dependence.jl	Dependence._num1	v	H	ungeprueft
+julia/src/abh_dependence.jl	Dependence._num1	v::AbstractString	H	ungeprueft
+julia/src/abh_dependence.jl	Dependence._num1	v::Date	H	ungeprueft
+julia/src/abh_dependence_core.jl	DependenceCore._fvec	x::AbstractMatrix	H	ungeprueft
+julia/src/aus_deep_analysis.jl	DeepAnalysis._day1	::Nothing	H	ungeprueft
+julia/src/aus_deep_analysis.jl	DeepAnalysis._day1	x::DateTime	H	ungeprueft
+julia/src/aus_deep_analysis.jl	DeepAnalysis._days	x	H	ungeprueft
+julia/src/aus_deep_analysis.jl	DeepAnalysis._f64	::Missing	H	ungeprueft
+julia/src/aus_deep_analysis.jl	DeepAnalysis._f64	x::Real	H	ungeprueft
+julia/src/aus_deep_analysis.jl	DeepAnalysis._f64	x::Tuple	H	ungeprueft
+julia/src/aus_deep_analysis.jl	DeepAnalysis._rround	M::AbstractArray, d = 0	H	ungeprueft
+julia/src/b_iho.jl	SLib.simlev_c_flat_layout	x1	B	ungeprueft
+julia/src/boo_bootstrap.jl	Bootstrap.Base.CoreLogging.catch_exceptions	::_CollectLogger	H	ungeprueft
+julia/src/boo_bootstrap.jl	Bootstrap.Base.CoreLogging.shouldlog	::_CollectLogger, args...	H	ungeprueft
+julia/src/boo_bootstrap.jl	Bootstrap._as_lgl	v::AbstractVector	H	ungeprueft
+julia/src/boo_bootstrap.jl	Bootstrap._as_lgl	v::AbstractVector{<:Real}	H	ungeprueft
+julia/src/boo_bootstrap.jl	Bootstrap._as_lgl	v::AbstractVector{Bool}	H	ungeprueft
+julia/src/boo_bootstrap.jl	Bootstrap._as_lgl	v::_LGL	H	ungeprueft
+julia/src/dsh_dashboard.jl	_dash_custom_layout	n::Int	H	ungeprueft
+julia/src/dsh_dates.jl	to_days	d	H	ungeprueft
+julia/src/dsh_dates.jl	to_days	d::AbstractFloat	H	ungeprueft
+julia/src/dsh_dates.jl	to_days	d::AbstractString	H	ungeprueft
+julia/src/dsh_dates.jl	to_days	d::DateTime	H	ungeprueft
+julia/src/dsh_dates.jl	to_days	d::Integer	H	ungeprueft
+julia/src/ent_bootstrap.jl	Bootstrap._matro	x::NamedMat	H	ungeprueft
+julia/src/ent_sensitivity.jl	Sensitivity._near_eq	a::AbstractVector, b::Real, tol = 1.0e-12	H	ungeprueft
+julia/src/gnu_deep_analysis.jl	DeepAnalysis._as_frame	x::NamedTuple	H	ungeprueft
+julia/src/gnu_deep_analysis.jl	DeepAnalysis._as_frame	x::Union{AbstractVector{<:Pair}, AbstractDict}	H	ungeprueft
+julia/src/gnu_dependence.jl	Dependence._getopt	x, k	H	ungeprueft
+julia/src/gnu_dependence.jl	Dependence._getopt	x::AbstractVector{<:Pair}, k	H	ungeprueft
+julia/src/gnu_dependence.jl	Dependence._getopt	x::NamedTuple, k	H	ungeprueft
+julia/src/gnu_dependence.jl	Dependence._r_round	x::Real	H	ungeprueft
+julia/src/grx_data_prep.jl	DataPrep._day_of	d::DateTime	H	ungeprueft
+julia/src/gzu_slib.jl	SLib.rnorm	n, mean = 0.0, sd = 1.0; stream = nothing	H	ungeprueft
+julia/src/iau_svg.jl	Base.write	io::IO, d::SimLevPlot	H	ungeprueft
+julia/src/iau_svg.jl	_color_table		H	ungeprueft
+julia/src/iau_svg.jl	_fmt_day	day::Real	H	ungeprueft
+julia/src/idx_data_prep.jl	DataPrep._col	x, k	H	ungeprueft
+julia/src/idx_data_prep.jl	DataPrep._is_named_numeric	x	H	ungeprueft
+julia/src/idx_data_prep.jl	DataPrep._is_named_numeric	x::AbstractDict	H	ungeprueft
+julia/src/idx_data_prep.jl	DataPrep._is_named_numeric	x::AbstractVector{<:Pair}	H	ungeprueft
+julia/src/idx_data_prep.jl	DataPrep._is_named_numeric	x::Pair	H	ungeprueft
+julia/src/idx_data_prep.jl	DataPrep._named_parts	x::AbstractDict	H	ungeprueft
+julia/src/idx_data_prep.jl	DataPrep._named_parts	x::AbstractVector{<:Pair}	H	ungeprueft
+julia/src/idx_data_prep.jl	DataPrep._named_parts	x::Pair	H	ungeprueft
+julia/src/idx_data_prep.jl	DataPrep._nrow	x	H	ungeprueft
+julia/src/ipr_pruefen.jl	chk_as_num	::Missing	H	ungeprueft
+julia/src/ipr_pruefen.jl	chk_oder	x	H	ungeprueft
+julia/src/kon_data_prep.jl	DataPrep._colvec	v::RVector	H	ungeprueft
+julia/src/kon_data_prep.jl	DataPrep._days	x	H	ungeprueft
+julia/src/kon_data_prep.jl	DataPrep._days	x::DateTime	H	ungeprueft
+julia/src/kon_data_prep.jl	DataPrep._days	x::Missing	H	ungeprueft
+julia/src/kon_data_prep.jl	DataPrep._days	x::Nothing	H	ungeprueft
+julia/src/kon_data_prep.jl	DataPrep._days	x::RVector	H	ungeprueft
+julia/src/kon_data_prep.jl	DataPrep._days	x::Real	H	ungeprueft
+julia/src/kon_data_prep.jl	DataPrep._names	x	H	ungeprueft
+julia/src/kon_data_prep.jl	DataPrep._names	x::AbstractDict	H	ungeprueft
+julia/src/kon_data_prep.jl	DataPrep._names	x::NamedTuple	H	ungeprueft
+julia/src/kon_data_prep.jl	DataPrep._parse_num	s::AbstractString	H	ungeprueft
+julia/src/pla_dependence_core.jl	DependenceCore.Base.showerror	io::IO, e::QuantileRegError	H	ungeprueft
+julia/src/pla_dependence_core.jl	DependenceCore._fmat	X::AbstractVector	H	ungeprueft
+julia/src/pla_dependence_core.jl	DependenceCore._fmat	X::Real	H	ungeprueft
+julia/src/pla_dependence_core.jl	DependenceCore._fmat	X::SimLev.NamedMat	H	ungeprueft
+julia/src/por_data_prep.jl	DataPrep._template_list		H	ungeprueft
+julia/src/por_optimize.jl	Optimize._asvec	x::NamedMat	H	ungeprueft
+julia/src/por_optimize.jl	Optimize._asvec	x::Real	H	ungeprueft
+julia/src/por_optimize.jl	Optimize.print_SimLevCPCV	x	H	ungeprueft
+julia/src/por_optimize.jl	Optimize.print_SimLevFrontier	x	H	ungeprueft
+julia/src/por_optimize.jl	Optimize.print_SimLevOptimization	x	H	ungeprueft
+julia/src/por_optimize_core.jl	OptimizeCore._fl	x::AbstractMatrix	H	ungeprueft
+julia/src/por_optimize_core.jl	OptimizeCore._fl	x::SimLev.RVector	H	ungeprueft
+julia/src/por_optimize_core.jl	OptimizeCore._fl	x::Tuple	H	ungeprueft
+julia/src/por_optimize_core.jl	OptimizeCore._mat	x::AbstractVector	H	ungeprueft
+julia/src/por_optimize_core.jl	OptimizeCore._mat	x::Real	H	ungeprueft
+julia/src/por_tactical.jl	Tactical.print_SimLevWeights	x	H	ungeprueft
+julia/src/por_util.jl	Base.getindex	e::_UserEnv, k::Symbol	H	ungeprueft
+julia/src/por_util.jl	Base.haskey	e::_UserEnv, k::Symbol	H	ungeprueft
+julia/src/por_util.jl	Base.iterate	::_UserEnv, st...	H	ungeprueft
+julia/src/por_util.jl	Base.length	::_UserEnv	H	ungeprueft
+julia/src/precompile.jl	_precompile_engine		H	ungeprueft
+julia/src/precompile.jl	_precompile_ext		H	ungeprueft
+julia/src/precompile.jl	_precompile_fail	label, e	H	ungeprueft
+julia/src/precompile.jl	_precompile_init		H	ungeprueft
+julia/src/precompile.jl	_precompile_more	d, nt, dates, A3, st, stn, ra, rb, rc, rd, sh, step	H	ungeprueft
+julia/src/precompile.jl	_precompile_reset		H	ungeprueft
+julia/src/precompile.jl	_precompile_uninit	vorher	H	ungeprueft
+julia/src/precompile_alle.jl	_pc_daten	step, zeig, d, dates, ra	H	ungeprueft
+julia/src/precompile_alle.jl	_pc_ersetze	@nospecialize, @nospecialize, @nospecialize	H	ungeprueft
+julia/src/precompile_alle.jl	_pc_indikatoren	step, zeig, x::Vector{Float64}, y::Vector{Float64}, z::Vector{Float64}, dw::Vector{Date}	H	ungeprueft
+julia/src/precompile_alle.jl	_pc_konfig	step, zeig, io, d, dates	H	ungeprueft
+julia/src/precompile_alle.jl	_pc_modelle	step, zeig, d, dates, ra, rb, rc	H	ungeprueft
+julia/src/precompile_alle.jl	_pc_signale	step, zeig, x::Vector{Float64}, y::Vector{Float64}, dw::Vector{Date}	H	ungeprueft
+julia/src/precompile_alle.jl	_pc_strom	step, d	H	ungeprueft
+julia/src/precompile_alle.jl	_pc_try	f	H	ungeprueft
+julia/src/precompile_alle.jl	_pc_vine	step, zeig, io	H	ungeprueft
+julia/src/precompile_alle.jl	_pc_zeig	io::IO, x	H	ungeprueft
+julia/src/precompile_alle.jl	_pc_zwillinge	alt = Base.IOStream, neu = Base.TTY	H	ungeprueft
+julia/src/precompile_alle.jl	_precompile_alle	step	H	ungeprueft
+julia/src/precompile_alle.jl	_precompile_ausgabe		H	ungeprueft
+julia/src/precompile_statements.jl	_precompile_statements		H	ungeprueft
+julia/src/precompile_vine.jl	_precompile_vine	zeig = (x->begin             sprint(show, (@MIME_str())(), x)             x         end), io::IO = IOBuffer()	H	ungeprueft
+julia/src/pz_abh_dependence.jl	Dependence._seq_len_out	a::Float64, b::Float64, n::Int	H	pruefzugang
+julia/src/pz_abh_slib.jl	SLib.dcc_filter	Z, a, b, Qbar, keep	B	pruefzugang
+julia/src/pz_gfe_signalscore.jl	SignalsCore.roll_cov_core	x::AbstractVector, y::AbstractVector, n::Integer	H	ungeprueft
+julia/src/pz_gfe_slib.jl	SLib.simlev_c_roll_cov_core	x1, x2, x3, x4, x5, x6	B	ungeprueft
+julia/src/pz_gla.jl	SLib.logdet_spd	a	B	pruefzugang
+julia/src/pz_gla.jl	SLib.logit_irls	x, y; maxit = 25, tol = 1.0e-8	B	pruefzugang
+julia/src/pz_gla.jl	SLib.stineman	x, y, xout	B	pruefzugang
+julia/src/pz_gla.jl	SLib.tcrossprod	x, y = nothing	B	pruefzugang
+julia/src/pz_gop.jl	SLib.fmin_ask!	ws::Vector{Float64}	B	ungeprueft
+julia/src/pz_gop.jl	SLib.fmin_init!	ws::Vector{Float64}, ax::Float64, bx::Float64, tol::Float64	B	ungeprueft
+julia/src/pz_gop.jl	SLib.fmin_tell!	ws::Vector{Float64}, f::Float64	B	ungeprueft
+julia/src/pz_gzu.jl	SLib.pnorm	q, mean = 0.0, sd = 1.0; lower_tail = true	H	ungeprueft
+julia/src/pz_gzu.jl	SLib.pt	q, df; lower_tail = true	H	ungeprueft
+julia/src/pz_gzu.jl	SLib.rchisq	n, df; stream = nothing	H	pruefzugang
+julia/src/pz_iba.jl	_precompile_check		H	pruefzugang
+julia/src/pz_iba.jl	_precompile_init_fehlt		H	pruefzugang
+julia/src/pz_ind_indicators.jl	Indicators._ind_mask	x; filled = nothing, day = nothing, mode = "auto", regel = "keine"	H	pruefzugang
+julia/src/pz_ind_signals.jl	Signals._lglvec	v	H	pruefzugang
+julia/src/pz_ind_signals.jl	Signals._roll_cov	x, y, n	H	pruefzugang
+julia/src/pz_ind_signals.jl	Signals._roll_mean	x, n	H	ungeprueft
+julia/src/pz_ind_signals.jl	Signals._roll_var	x, n	H	pruefzugang
+julia/src/pz_ind_signals.jl	Signals._sig_out	buy, sell, lag = 0	H	pruefzugang
+julia/src/pz_irn_slib.jl	SLib._fmin_ws	ws	H	ungeprueft
+julia/src/pz_kon_dataprep.jl	DataPrep._civil_to_days	y::Integer, m::Integer, d::Integer	H	pruefzugang
+julia/src/pz_por_optimizecore.jl	OptimizeCore.proj_box_simplex	v, lo, hi	H	pruefzugang
+julia/src/pz_por_simlev.jl	_cagr_q	q::Real, yrs::Real	H	pruefzugang
+julia/src/pz_por_simlev.jl	_geo_ann	x::AbstractVector, yrs::Real	H	pruefzugang
+julia/src/pz_por_simlev.jl	_geo_ret	x::AbstractVector	H	pruefzugang
+julia/src/pz_por_simlev.jl	_log1mr2	r::Real	H	pruefzugang
+julia/src/pz_por_simlev.jl	_num39	w, a::Vector{Float64}, nb, extra, nout	H	pruefzugang
+julia/src/pz_por_simlev.jl	_pow1m	x::Real, e::Real	H	pruefzugang
+julia/src/pz_por_slib.jl	SLib.simlev_c_proj_box_simplex	x1, x2, x3, x4, x5	B	pruefzugang
+julia/src/pz_ueb_overfitting.jl	Overfitting._of_psr	r, benchmark, ppy	H	pruefzugang
+julia/src/pz_ueb_overfitting.jl	Overfitting._of_rank_tol	v, j	H	pruefzugang
+julia/src/pz_ueb_overfitting.jl	Overfitting._of_which_max_tol	v	H	pruefzugang
+julia/src/pz_ueb_overfitting.jl	Overfitting._vf	x	H	ungeprueft
+julia/src/pz_ueb_paramsearch.jl	ParamSearch._seq_len_out	frm, to, len	H	pruefzugang
+julia/src/r/_collate.jl	RStats._bytecmp	a::AbstractString, b::AbstractString	H	ungeprueft
+julia/src/r/_collate.jl	RStats._warn_cp	S	H	ungeprueft
+julia/src/r/_fmt_core.jl	RFmt.Base.copy	f::RFactor	H	ungeprueft
+julia/src/r/_fmt_core.jl	RFmt.Base.getindex	f::RFactor, I::AbstractVector	H	ungeprueft
+julia/src/r/_fmt_core.jl	RFmt._days	d::DateTime	H	ungeprueft
+julia/src/r/_fmt_core.jl	RFmt.fprec	x::Real, digits::Real	H	ungeprueft
+julia/src/r/_fmt_core.jl	RFmt.fround	x::Real, digits::Real	H	ungeprueft
+julia/src/r/_fmt_format.jl	RFmt.format	x::SimLev.RFrame, fmt = nothing; format = fmt, trim = false, digits = nothing, nsmall = 0, justify = "none", width = nothing, na_encode = true, scientific = nothing, big_mark = "", big_interval = 3, small_mark = "", small_interval = 5, decimal_mark = nothing, zero_print = nothing, drop0trailing = false, type = nothing	H	ungeprueft
+julia/src/r/_fmt_print.jl	RFmt._as_frame	df::AbstractDict	H	ungeprueft
+julia/src/r/_fmt_print.jl	RFmt._as_frame	df::AbstractVector{<:Pair}	H	ungeprueft
+julia/src/r/_fmt_print.jl	RFmt._as_frame	df::NamedTuple	H	ungeprueft
+julia/src/r/_fmt_print.jl	RFmt._chop_last	l::Vector{String}	H	ungeprueft
+julia/src/r/_fmt_print.jl	RFmt._default_print	io::IO, x	H	ungeprueft
+julia/src/r/_fmt_print.jl	RFmt._print_factor_lines	v::_V, quote_ = false, max_levels = nothing, right = false	H	ungeprueft
+julia/src/r/base.jl	RBase._vec	::Missing	H	ungeprueft
+julia/src/r/base.jl	RBase._vec	::Nothing	H	ungeprueft
+julia/src/r/base.jl	RBase._vec	x::NamedMat	H	ungeprueft
+julia/src/r/base.jl	RBase._vec	x::RVector	H	ungeprueft
+julia/src/r/base.jl	RBase._vec	x::Tuple	H	ungeprueft
+julia/src/r/env.jl	REnv.skip_precompile		H	ungeprueft
+julia/src/r/env.jl	REnv.skip_precompile_ext		H	ungeprueft
+julia/src/r/libm.jl	RLibm._expm1	x::Float64	H	ungeprueft
+julia/src/r/libm.jl	RLibm._log1p	x::Float64	H	ungeprueft
+julia/src/r/libm.jl	RLibm._sin	x::Float64	H	ungeprueft
+julia/src/r/libm.jl	RLibm._tanh	x::Float64	H	ungeprueft
+julia/src/r/libm.jl	RLibm.log	x, ::Nothing	H	ungeprueft
+julia/src/r/libm.jl	RLibm.log	x, base::Real	H	ungeprueft
+julia/src/r/libm.jl	RLibm.log	x::Real	H	ungeprueft
+julia/src/r/libm.jl	RLibm.log	x::Union{AbstractString, AbstractChar}	H	ungeprueft
+julia/src/r/linalg.jl	RLinalg._as_integer1	v	H	ungeprueft
+julia/src/r/linalg.jl	RLinalg._as_r	x::AbstractArray	H	ungeprueft
+julia/src/r/linalg.jl	RLinalg._as_r	x::AbstractMatrix	H	ungeprueft
+julia/src/r/linalg.jl	RLinalg._as_r	x::NamedMat	H	ungeprueft
+julia/src/r/linalg.jl	RLinalg._as_r	x::RFrame	H	ungeprueft
+julia/src/r/linalg.jl	RLinalg._as_r	x::RVector	H	ungeprueft
+julia/src/r/linalg.jl	RLinalg._as_r	x::Tuple	H	ungeprueft
+julia/src/r/linalg.jl	RLinalg._as_r	x::Union{Number, Missing}	H	ungeprueft
+julia/src/r/linalg.jl	RLinalg._as_r	x::_M	H	ungeprueft
+julia/src/r/linalg.jl	RLinalg._rerr	msg	H	ungeprueft
+julia/src/r/linalg.jl	RLinalg.diag	x = 1; nrow = nothing, ncol = nothing, names::Bool = true	H	ungeprueft
+julia/src/r/linalg.jl	RLinalg.len	m::_M	H	ungeprueft
+julia/src/r/linalg.jl	RLinalg.mat	m::_M	H	ungeprueft
+julia/src/r/parallel.jl	RParallel.Base.CoreLogging.catch_exceptions	l::_RecLogger	H	ungeprueft
+julia/src/r/parallel.jl	RParallel.Base.CoreLogging.handle_message	l::_RecLogger, level, message, _module, group, id, file, line; kwargs...	H	ungeprueft
+julia/src/r/parallel.jl	RParallel.Base.CoreLogging.shouldlog	l::_RecLogger, level, _module, group, id	H	ungeprueft
+julia/src/r/parallel.jl	RParallel.Base.flush	::_CapStream	H	ungeprueft
+julia/src/r/parallel.jl	RParallel.Base.isopen	::_CapStream	H	ungeprueft
+julia/src/r/parallel.jl	RParallel.Base.iswritable	::_CapStream	H	ungeprueft
+julia/src/r/parallel.jl	RParallel.Base.unsafe_write	c::_CapStream, p::Ptr{UInt8}, n::UInt	H	ungeprueft
+julia/src/r/parallel.jl	RParallel.Base.write	c::_CapStream, b::UInt8	H	ungeprueft
+julia/src/r/parallel.jl	RParallel.defer_hint		H	ungeprueft
+julia/src/r/parallel.jl	RParallel.r_stdout		H	ungeprueft
+julia/src/r/pz_gel.jl	RLibm._nanw	y::Float64, x::Real, b::Real = 0.0	H	ungeprueft
+julia/src/r/pz_gel.jl	RLibm.apply1	f, x::Real	H	ungeprueft
+julia/src/r/pz_gel.jl	RLibm.apply1	f, x::Tuple	H	ungeprueft
+julia/src/r/pz_gel.jl	RLibm.apply1	f, x::Union{AbstractString, AbstractChar}	H	ungeprueft
+julia/src/r/pz_irn_rfmt.jl	RFmt.set_options	; kw...	H	pruefzugang
+julia/src/r/pz_irn_rstats.jl	RStats.SimLev.attrs	F::ApproxFun	H	ungeprueft
+julia/src/r/pz_irn_rstats.jl	RStats._bypairs	by::AbstractDict	H	ungeprueft
+julia/src/r/pz_irn_rstats.jl	RStats._bypairs	by::NamedTuple	H	ungeprueft
+julia/src/r/pz_irn_rstats.jl	RStats._num1	v	H	ungeprueft
+julia/src/r/pz_irn_rstats.jl	RStats._r_alloc_msg	nbytes::Float64	H	ungeprueft
+julia/src/r/pz_irn_rstats.jl	RStats._warn1!	seen::Set{String}, msg::String	H	ungeprueft
+julia/src/r/pz_irn_rstats.jl	RStats.as_dist	m; diag::Bool = false, upper::Bool = false	H	pruefzugang
+julia/src/r/pz_irn_rstats.jl	RStats.seq_out	frm, to, length_out	H	pruefzugang
+julia/src/r/pz_irn_simlev.jl	_rb_cov	x::Vector{Float64}, n::Int, ncx::Int, y::Union{Nothing, Vector{Float64}}, ncy::Int, use::Int, kendall::Bool, cor::Bool	B	pruefzugang
+julia/src/r/pz_irn_simlev.jl	_rb_prod	x::Vector{Float64}, narm::Bool	B	pruefzugang
+julia/src/r/pz_irn_simlev.jl	_rb_seq_out	from::Float64, to::Float64, n::Int	B	pruefzugang
+julia/src/r/rbase_c.jl	_rbv	x	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr.Base.copy	t::_TM	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._as_chr	v::DIF	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._as_date	v::CHR, what = "x"	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._as_date	v::DIF, what = "x"	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._as_date	v::LGL, what = "x"	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._as_date	v::Union{NUM, INT}, what = "x"	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._as_difftime	v	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._as_int	v::DAT	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._as_int	v::DIF	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._columns	::Nothing	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._date_math	fname	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._depth_error		H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._dif_math	fname	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._dif_summary	vals	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._difftime_ops	op, a, b	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._f_diff	args, nms, ex	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._f_head	args, nms, ex	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._f_rev	args, nms, ex	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._f_seq_len	args, nms, ex	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._f_tail	args, nms, ex	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._f_which	args, nms, ex	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._ht_n	x, n, ex	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._int_ok	x	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._internal_cls	r, a, b	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._isna_vec	v	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._len_error		H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._na_of	::DIF	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._oror_cond	x, yfn	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._pminmax_obj	xs, narm, greater::Bool	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._quantile_date_check	xv, probs, narm, typ	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rclass	::CHR	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rclass	::DAT	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rclass	::DIF	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rclass	::INT	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rclass	::LGL	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rep_len	v, n::Int	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._round0	v	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rtype	::CHR	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rtype	::DAT	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rtype	::DIF	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rtype	::INT	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rtype	::LGL	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rtype	::NUM	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rtypeof	::CHR	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rtypeof	::DAT	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rtypeof	::DIF	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rtypeof	::INT	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rtypeof	::LGL	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._rtypeof	::NUM	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._seq_len_n	v	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._strptime_secs	x, fmt::String	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._subassign	x, mask::AbstractVector{Bool}, value	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._trunc_monat	t::Float64, monat::Bool	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr._yv	y	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr.parse_r	s::AbstractVector{<:AbstractString}; kurz::Bool = false	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr.to_julia	v::CHR	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr.to_julia	v::DAT	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr.to_julia	v::INT	H	ungeprueft
+julia/src/r/rexpr.jl	RExpr.to_julia	v::LGL	H	ungeprueft
+julia/src/r/rformat.jl	_as_str	@nospecialize	H	ungeprueft
+julia/src/r/rformat.jl	_insert_big_mark	s::String, mark::String	H	ungeprueft
+julia/src/r/rformat.jl	_r_date_text	z::Integer	H	ungeprueft
+julia/src/r/rformat.jl	r_deparse_str	s::AbstractString	H	ungeprueft
+julia/src/r/rnum.jl	_dropnan	x	H	ungeprueft
+julia/src/r/rnum.jl	_pick_lib	cands...	H	ungeprueft
+julia/src/r/rnum.jl	_r_nan2	a::Float64, b::Float64	H	ungeprueft
+julia/src/r/rnum.jl	isna_strict	x	H	ungeprueft
+julia/src/r/rnum.jl	isna_strict	x::Real	H	ungeprueft
+julia/src/r/rnum.jl	r_cummax	x	H	ungeprueft
+julia/src/r/rnum.jl	r_cumprod	x	H	ungeprueft
+julia/src/r/rnum.jl	r_prod	x; na_rm::Bool = false	H	pruefzugang
+julia/src/r/rnum.jl	r_rowsums	cols::AbstractVector; na_rm::Bool = false	H	pruefzugang
+julia/src/r/stats_models.jl	RStats.coef	obj	H	ungeprueft
+julia/src/r/stats_models.jl	RStats.fitted	obj	H	ungeprueft
+julia/src/r/stats_models.jl	RStats.residuals	obj	H	ungeprueft
+julia/src/r/stats_sort.jl	RStats._is_int_like	x	H	ungeprueft
+julia/src/r/stats_sort.jl	RStats._is_int_like	x::Integer	H	ungeprueft
+julia/src/r/stats_sort.jl	RStats._is_int_like	x::RVector	H	ungeprueft
+julia/src/r/stats_sort.jl	RStats._quantile_lower	xv::Vector{Float64}, pp::Vector{Float64}	H	ungeprueft
+julia/src/r/stats_sort.jl	RStats._rsum	a	H	ungeprueft
+julia/src/r/stats_sort.jl	RStats._stat_reject	fn, what	H	ungeprueft
+julia/src/r/stats_sort.jl	RStats._switch_int	t::Float64	H	ungeprueft
+julia/src/r/stats_sort.jl	RStats._type13	t	H	ungeprueft
+julia/src/r/stats_sort.jl	RStats._vec	::Missing	H	ungeprueft
+julia/src/r/stats_sort.jl	RStats._vec	::Nothing	H	ungeprueft
+julia/src/r/stats_sort.jl	RStats._vec	x::NamedMat	H	ungeprueft
+julia/src/r/stats_sort.jl	RStats._vec	x::RFrame	H	ungeprueft
+julia/src/r/stats_sort.jl	RStats._vec	x::SimLev.RFmt.RFactor	H	ungeprueft
+julia/src/r/stats_sort.jl	RStats._vec	x::Tuple	H	ungeprueft
+julia/src/r/types.jl	Base.display	d::TextDisplay, M::@MIME_str(), x::Union{RList, RFrame}	H	ungeprueft
+julia/src/r/types.jl	Base.getindex	df::RFrame, i::Integer, k::Union{AbstractString, Symbol}	H	ungeprueft
+julia/src/r/types.jl	Base.getindex	df::RFrame, k::Symbol	H	ungeprueft
+julia/src/r/types.jl	Base.getindex	m::NamedMat, i::_NMIdx, j	H	ungeprueft
+julia/src/r/types.jl	Base.getindex	m::NamedMat, i::_NMIdx, j::_NMIdx	H	ungeprueft
+julia/src/r/types.jl	Base.getindex	x::RList, i::Integer	H	ungeprueft
+julia/src/r/types.jl	Base.getindex	x::RList, k::Symbol	H	ungeprueft
+julia/src/r/types.jl	Base.haskey	x::RVector, k::AbstractString	H	ungeprueft
+julia/src/r/types.jl	Base.setindex!	df::RFrame, v, k::Symbol	H	ungeprueft
+julia/src/r/types.jl	Base.setindex!	m::NamedMat, v, i, j::_NMIdx	H	ungeprueft
+julia/src/r/types.jl	Base.setindex!	m::NamedMat, v, i::_NMIdx, j	H	ungeprueft
+julia/src/r/types.jl	Base.setindex!	m::NamedMat, v, i::_NMIdx, j::_NMIdx	H	ungeprueft
+julia/src/r/types.jl	Base.setindex!	x::RList, v, k::Symbol	H	ungeprueft
+julia/src/r/types.jl	Base.setindex!	x::RVector, v, i::Int	H	ungeprueft
+julia/src/r/types.jl	Base.setindex!	x::RVector, v, k::AbstractString	H	ungeprueft
+julia/src/r/types.jl	_as_col	v	H	ungeprueft
+julia/src/r/types.jl	_default_print	io, x	H	ungeprueft
+julia/src/r/types.jl	_display_text	d::TextDisplay, M::@MIME_str(), x	H	ungeprueft
+julia/src/r/types.jl	_nm_idx	nm, k	H	ungeprueft
+julia/src/r/types.jl	_nm_idx	nm, k::AbstractVector{<:AbstractString}	H	ungeprueft
+julia/src/r/types.jl	attrs	x::NamedMat	H	ungeprueft
+julia/src/r/types.jl	inherits	x, cls	H	ungeprueft
+julia/src/r/types.jl	named	ps...	H	ungeprueft
+julia/src/r/types.jl	ncol	@nospecialize	H	ungeprueft
+julia/src/r/types.jl	register_plain_rows!	cls::AbstractString	H	ungeprueft
+julia/src/reg_dependence.jl	Dependence._as_frame	data	H	ungeprueft
+julia/src/reg_dependence.jl	Dependence._as_frame	data::AbstractDict	H	ungeprueft
+julia/src/reg_dependence.jl	Dependence._as_frame	data::AbstractVector{<:Pair}	H	ungeprueft
+julia/src/reg_dependence.jl	Dependence._as_frame	data::NamedTuple	H	ungeprueft
+julia/src/sim_blocks.jl	_blk_custody_text	x	H	ungeprueft
+julia/src/sim_cabi.jl	CAbi.throw_err	::Type{T}, msg	H	ungeprueft
+julia/src/sim_config.jl	Base.show	io::IO, a::AssetConfig	H	ungeprueft
+julia/src/sim_config.jl	Base.show	io::IO, s::Strategy	H	ungeprueft
+julia/src/sim_data.jl	_isna_vec	v::AbstractVector	H	ungeprueft
+julia/src/sim_data_prep.jl	DataPrep._named	x::AbstractDict	H	ungeprueft
+julia/src/sim_data_prep.jl	DataPrep._named	x::Pair	H	ungeprueft
+julia/src/sim_engine.jl	_cabi_layout_check		H	ungeprueft
+julia/src/sim_engine.jl	_flat_len_fail	what, got, n	H	ungeprueft
+julia/src/sim_phases.jl	@study	fdef	H	ungeprueft
+julia/src/sim_phases.jl	_signal_other	v::AbstractVector	H	ungeprueft
+julia/src/sim_phases.jl	_sim_nohandel_raster	nh0::Matrix{Bool}, fill_src	H	ungeprueft
+julia/src/sim_prepared.jl	Base.CoreLogging.catch_exceptions	::_ProbeLogger	H	ungeprueft
+julia/src/sim_prepared.jl	Base.CoreLogging.handle_message	l::_ProbeLogger, args...; kwargs...	H	ungeprueft
+julia/src/sim_prepared.jl	Base.CoreLogging.shouldlog	::_ProbeLogger, args...	H	ungeprueft
+julia/src/sim_result.jl	Base.copy	x::SimLevResult	H	ungeprueft
+julia/src/sim_result.jl	Base.delete!	x::SimLevResult, k::AbstractString	H	ungeprueft
+julia/src/sim_result.jl	Base.display	d::TextDisplay, M::@MIME_str(), x::SimLevResult	H	ungeprueft
+julia/src/sim_result.jl	Base.getindex	x::SimLevResult, i::Integer	H	ungeprueft
+julia/src/sim_result.jl	Base.getindex	x::SimLevResult, k::Symbol	H	ungeprueft
+julia/src/sim_result.jl	Base.length	x::SimLevResult	H	ungeprueft
+julia/src/sim_result.jl	Base.propertynames	x::SimLevResult, private::Bool = false	H	ungeprueft
+julia/src/sim_result.jl	Base.setindex!	x::SimLevResult, v, k::Symbol	H	ungeprueft
+julia/src/sim_result.jl	Base.setproperty!	x::SimLevResult, s::Symbol, v	H	ungeprueft
+julia/src/sim_result.jl	Base.show	io::IO, x::SimLevResult	H	ungeprueft
+julia/src/sim_result.jl	Base.show	io::IO, x::SimLevSummary	H	ungeprueft
+julia/src/sim_result.jl	Base.values	x::SimLevResult	H	ungeprueft
+julia/src/sim_wrapper.jl	Base.CoreLogging.catch_exceptions	l::_WrapperWarnLogger	H	ungeprueft
+julia/src/sim_wrapper.jl	Base.isopen	::_WrapperMsgIO	H	ungeprueft
+julia/src/sim_wrapper.jl	Base.iswritable	::_WrapperMsgIO	H	ungeprueft
+julia/src/sim_wrapper.jl	Base.unsafe_write	s::_WrapperMsgIO, p::Ptr{UInt8}, n::UInt	H	ungeprueft
+julia/src/sim_wrapper.jl	Base.write	s::_WrapperMsgIO, b::UInt8	H	ungeprueft
+julia/src/sim_wrapper.jl	_wmsg_add!	s::_WrapperMsgIO, bytes	H	ungeprueft
+julia/src/sim_wrapper.jl	_wmsg_emit!	s::_WrapperMsgIO	H	ungeprueft
+julia/src/sim_wrapper.jl	_wn_days_t	v::AbstractVector	H	ungeprueft
+julia/src/stu_bootstrap.jl	Bootstrap._quantile7	x, probs	H	ungeprueft
+julia/src/tak_tactical.jl	Tactical._col	x::AbstractDict, k	H	ungeprueft
+julia/src/tak_tactical.jl	Tactical._col	x::NamedTuple, k	H	ungeprueft
+julia/src/tak_tactical.jl	Tactical._dnum	::Missing	H	ungeprueft
+julia/src/tak_tactical.jl	Tactical._nrow	x	H	ungeprueft
+julia/src/ueb_overfitting.jl	Overfitting._as_rlist	x	H	ungeprueft
+julia/src/ueb_overfitting.jl	Overfitting._kv	x	H	ungeprueft
+julia/src/ueb_overfitting.jl	Overfitting._kv	x::AbstractDict	H	ungeprueft
+julia/src/ueb_overfitting.jl	Overfitting._kv	x::NamedTuple	H	ungeprueft
+julia/src/ueb_overfitting.jl	Overfitting._kv	x::SL.RFrame	H	ungeprueft
+julia/src/ueb_overfitting.jl	Overfitting._kv	x::Tuple	H	ungeprueft
+julia/src/ueb_overfitting.jl	Overfitting._of_col_metric	R::AbstractMatrix, metric	H	ungeprueft
+julia/src/ueb_overfitting.jl	Overfitting._of_col_metric	R::AbstractVector, metric	H	ungeprueft
+julia/src/ueb_sim_blocks.jl	_sim_class	x	H	ungeprueft
+python/simlev/_abh_dependence.py	_bincode		H	ungeprueft
+python/simlev/_ent_withdrawal.py	SimLevWithdrawal.print		H	ungeprueft
+python/simlev/_ent_withdrawal.py	_Dflt.__repr__		H	ungeprueft
+python/simlev/_ent_withdrawal.py	_DfltTrue.__repr__		H	ungeprueft
+python/simlev/_iau_svg.py	_fmt_day		H	ungeprueft
+python/simlev/_idx_bonds.py	RVector.convexity		H	ungeprueft
+python/simlev/_ils_lib.py	unit_threads		H	ungeprueft
+python/simlev/_ind_signals.py	_is_zahlen_spalte		H	ungeprueft
+python/simlev/_ipr_pruefen.py	chk_oder		H	ungeprueft
+python/simlev/_kon_backcast.py	SimLevBackcast._constructor		H	ungeprueft
+python/simlev/_kon_backcast.py	SimLevBackcastFit.summary		H	ungeprueft
+python/simlev/_kon_util.py	_Missing.__repr__		H	ungeprueft
+python/simlev/_por_data_prep.py	_template_list		H	ungeprueft
+python/simlev/_por_tactical.py	SimLevWeights.__repr__		H	ungeprueft
+python/simlev/_por_tactical.py	SimLevWeights._constructor		H	ungeprueft
+python/simlev/_por_tactical.py	SimLevWeights._repr_html_		H	ungeprueft
+python/simlev/_pz_abh.py	_seq_len_out		H	pruefzugang
+python/simlev/_pz_abh.py	dcc_filter		H	pruefzugang
+python/simlev/_pz_gfe.py	roll_cov_core		H	ungeprueft
+python/simlev/_pz_gfe.py	rolling_vol_days		H	pruefzugang
+python/simlev/_pz_gla.py	logdet_spd		H	pruefzugang
+python/simlev/_pz_gla.py	logit_irls		H	pruefzugang
+python/simlev/_pz_gla.py	stineman		H	pruefzugang
+python/simlev/_pz_gla.py	tcrossprod		H	pruefzugang
+python/simlev/_pz_gzu.py	lgamma		H	ungeprueft
+python/simlev/_pz_gzu.py	pnorm		H	ungeprueft
+python/simlev/_pz_gzu.py	pt		H	ungeprueft
+python/simlev/_pz_gzu.py	rchisq		H	pruefzugang
+python/simlev/_pz_gzu.py	rnorm		H	pruefzugang
+python/simlev/_pz_ind.py	_ind_mask		H	ungeprueft
+python/simlev/_pz_ind.py	_roll_cov		H	pruefzugang
+python/simlev/_pz_ind.py	_roll_mean		H	ungeprueft
+python/simlev/_pz_ind.py	_roll_var		H	pruefzugang
+python/simlev/_pz_ind.py	_sig_clean		H	pruefzugang
+python/simlev/_pz_ind.py	_sig_out		H	pruefzugang
+python/simlev/_pz_kon.py	_num39_1		H	pruefzugang
+python/simlev/_pz_kon.py	_pow1m1		H	pruefzugang
+python/simlev/_pz_por.py	_cagr_q		H	pruefzugang
+python/simlev/_pz_por.py	_geo_ann		H	pruefzugang
+python/simlev/_pz_por.py	_geo_ret		H	pruefzugang
+python/simlev/_pz_por.py	_log1mr2		H	pruefzugang
+python/simlev/_pz_por.py	_num39		H	pruefzugang
+python/simlev/_pz_por.py	_pow1m		H	pruefzugang
+python/simlev/_pz_por.py	proj_box_simplex		H	pruefzugang
+python/simlev/_pz_sim.py	xirr_rate		H	ungeprueft
+python/simlev/_pz_ueb.py	_of_psr		H	pruefzugang
+python/simlev/_pz_ueb.py	_of_rank_tol		H	pruefzugang
+python/simlev/_pz_ueb.py	_of_which_max_tol		H	pruefzugang
+python/simlev/_pz_ueb.py	_seq_len_out		H	pruefzugang
+python/simlev/_r/_collate.py	_warn_cp		H	ungeprueft
+python/simlev/_r/fmt.py	_is_default		H	ungeprueft
+python/simlev/_r/fmt.py	_is_rnan		H	ungeprueft
+python/simlev/_r/fmt.py	_print_factor_lines		H	ungeprueft
+python/simlev/_r/libm.py	_expm1		H	ungeprueft
+python/simlev/_r/libm.py	_log1p		H	ungeprueft
+python/simlev/_r/libm.py	apply1		H	ungeprueft
+python/simlev/_r/libm.py	atan		H	ungeprueft
+python/simlev/_r/libm.py	cos		H	ungeprueft
+python/simlev/_r/libm.py	exp		H	ungeprueft
+python/simlev/_r/libm.py	expm1		H	ungeprueft
+python/simlev/_r/libm.py	log10		H	ungeprueft
+python/simlev/_r/libm.py	log1p		H	ungeprueft
+python/simlev/_r/libm.py	log2		H	ungeprueft
+python/simlev/_r/libm.py	sin		H	ungeprueft
+python/simlev/_r/libm.py	tanh		H	ungeprueft
+python/simlev/_r/linalg.py	_M.length		H	ungeprueft
+python/simlev/_r/linalg.py	_as_integer1		H	ungeprueft
+python/simlev/_r/linalg.py	diag		H	ungeprueft
+python/simlev/_r/parallel.py	_Stream.encoding		H	ungeprueft
+python/simlev/_r/parallel.py	_Stream.isatty		H	ungeprueft
+python/simlev/_r/parallel.py	_Stream.writable		H	ungeprueft
+python/simlev/_r/parallel.py	_in_parent		H	ungeprueft
+python/simlev/_r/parallel.py	_plain_error		H	ungeprueft
+python/simlev/_r/parallel.py	_warn_again		H	ungeprueft
+python/simlev/_r/rexpr.py	_as_difftime		H	ungeprueft
+python/simlev/_r/rexpr.py	_d		H	ungeprueft
+python/simlev/_r/rexpr.py	_date_math		H	ungeprueft
+python/simlev/_r/rexpr.py	_day_of		H	ungeprueft
+python/simlev/_r/rexpr.py	_dayf		H	ungeprueft
+python/simlev/_r/rexpr.py	_depth_error		H	ungeprueft
+python/simlev/_r/rexpr.py	_dif_math		H	ungeprueft
+python/simlev/_r/rexpr.py	_dif_summary		H	ungeprueft
+python/simlev/_r/rexpr.py	_difftime_ops		H	ungeprueft
+python/simlev/_r/rexpr.py	_eg		H	ungeprueft
+python/simlev/_r/rexpr.py	_f_diff		H	ungeprueft
+python/simlev/_r/rexpr.py	_f_head		H	ungeprueft
+python/simlev/_r/rexpr.py	_f_rev		H	ungeprueft
+python/simlev/_r/rexpr.py	_f_seq_len		H	ungeprueft
+python/simlev/_r/rexpr.py	_f_tail		H	ungeprueft
+python/simlev/_r/rexpr.py	_f_which		H	ungeprueft
+python/simlev/_r/rexpr.py	_ht_n		H	ungeprueft
+python/simlev/_r/rexpr.py	_internal_cls		H	ungeprueft
+python/simlev/_r/rexpr.py	_is_na_obj		H	ungeprueft
+python/simlev/_r/rexpr.py	_isna_vec		H	ungeprueft
+python/simlev/_r/rexpr.py	_len_error		H	ungeprueft
+python/simlev/_r/rexpr.py	_oror_cond		H	ungeprueft
+python/simlev/_r/rexpr.py	_pminmax_obj		H	ungeprueft
+python/simlev/_r/rexpr.py	_quantile_date_check		H	ungeprueft
+python/simlev/_r/rexpr.py	_rep_len		H	ungeprueft
+python/simlev/_r/rexpr.py	_round0		H	ungeprueft
+python/simlev/_r/rexpr.py	_seq_len_n		H	ungeprueft
+python/simlev/_r/rexpr.py	_strptime_secs		H	ungeprueft
+python/simlev/_r/rexpr.py	_subassign		H	ungeprueft
+python/simlev/_r/rexpr.py	_yv		H	ungeprueft
+python/simlev/_r/rformat.py	_as_str		H	ungeprueft
+python/simlev/_r/rformat.py	_date_days		H	ungeprueft
+python/simlev/_r/rformat.py	_day_na		H	ungeprueft
+python/simlev/_r/rformat.py	_insert_big_mark		H	ungeprueft
+python/simlev/_r/rformat.py	_r_date_text		H	ungeprueft
+python/simlev/_r/rformat.py	r_deparse_str		H	ungeprueft
+python/simlev/_r/rlist.py	_PrintFormat.print		H	ungeprueft
+python/simlev/_r/rnum.py	_drop_na		H	ungeprueft
+python/simlev/_r/rnum.py	r_colsums		H	ungeprueft
+python/simlev/_r/rnum.py	r_prod		H	pruefzugang
+python/simlev/_r/rnum.py	r_rowmeans		H	pruefzugang
+python/simlev/_r/stats_cluster.py	RDist.__reduce__		H	ungeprueft
+python/simlev/_r/stats_cluster.py	RDist.__setstate__		H	ungeprueft
+python/simlev/_r/stats_cluster.py	as_dist		H	pruefzugang
+python/simlev/_r/stats_cor.py	_ScaledArray.__reduce__		H	ungeprueft
+python/simlev/_r/stats_cor.py	_ScaledArray.__setstate__		H	ungeprueft
+python/simlev/_r/stats_models.py	_r_alloc_msg		H	ungeprueft
+python/simlev/_r/stats_optim.py	_num1		H	ungeprueft
+python/simlev/_r/stats_sort.py	_quantile_lower		H	ungeprueft
+python/simlev/_r/stats_sort.py	_rmean		H	ungeprueft
+python/simlev/_r/stats_sort.py	_stat_reject		H	ungeprueft
+python/simlev/_r/stats_sort.py	_switch_int		H	ungeprueft
+python/simlev/_r/stats_sort.py	seq_out		H	pruefzugang
+python/simlev/_reg_dependence.py	_cut_n		H	ungeprueft
+python/simlev/_sim_backcast.py	summary		H	ungeprueft
+python/simlev/_sim_base.py	_Default.__repr__		H	ungeprueft
+python/simlev/_sim_base.py	_Frame.r_class		H	ungeprueft
+python/simlev/_sim_deep_analysis.py	summary		H	ungeprueft
+python/simlev/_sim_phases.py	_sim_nohandel_raster		H	ungeprueft
+python/simlev/_sim_prepared.py	_col_same		H	ungeprueft
+python/simlev/_sim_tax_tariff.py	SimLevTaxTariff.print		H	ungeprueft
+python/simlev/_sim_wrapper.py	_MsgPrefix._emit		H	ungeprueft
+python/simlev/_sim_wrapper.py	_MsgPrefix.writable		H	ungeprueft
+python/simlev/_sim_wrapper.py	_MsgPrefix.write		H	ungeprueft
+python/simlev/_sim_wrapper.py	_Tee.writable		H	ungeprueft
+python/simlev/_sim_wrapper.py	_Tee.write		H	ungeprueft
+python/simlev/_stu_bootstrap.py	_quantile7		H	ungeprueft
+python/simlev/_stu_sensitivity.py	_RFrame.__repr__		H	ungeprueft
+python/simlev/_stu_sensitivity.py	_RFrame._constructor		H	ungeprueft
+python/simlev/_stu_sensitivity.py	_RFrame.format		H	ungeprueft
+python/simlev/_ueb_overfitting.py	_cor		H	ungeprueft
+python/simlev/_ueb_overfitting.py	_stats		H	ungeprueft
+python/simlev/_ueb_param_search.py	SimLevParamSearch.print		H	ungeprueft
+python/simlev/_ueb_param_search.py	_quiet		H	ungeprueft
+python/simlev/_ueb_sim_blocks.py	_class_of		H	ungeprueft
+python/simlev/_wra_wrapper.py	SimLevWrapperNav.__copy__		H	ungeprueft
+python/simlev/_wra_wrapper.py	SimLevWrapperNav.__deepcopy__		H	ungeprueft
+python/simlev/_wra_wrapper.py	SimLevWrapperNav._repr_html_		H	ungeprueft
+python/simlev/_wra_wrapper.py	SimLevWrapperNav.attrs		H	ungeprueft
+python/simlev/_wra_wrapper.py	SimLevWrapperNav.copy		H	ungeprueft
+python/src/_ext_abh.cpp	slc_dcc_filter	PyObject *, PyObject *	B	pruefzugang
+python/src/_ext_boo.cpp	cross_args		B	nicht_uebersetzt
+python/src/_ext_common.h	ext::Alloc::Alloc		B	nicht_uebersetzt
+python/src/_ext_common.h	ext::Alloc::~Alloc		B	nicht_uebersetzt
+python/src/_ext_common.h	ext::KernelError::KernelError		B	nicht_uebersetzt
+python/src/_ext_common.h	ext::KernelError::KernelError	KernelError &&	B	nicht_uebersetzt
+python/src/_ext_common.h	ext::KernelError::operator=	const KernelError &	B	nicht_uebersetzt
+python/src/_ext_common.h	ext::Mat::Mat	Mat &&	B	nicht_uebersetzt
+python/src/_ext_common.h	ext::Mat::Mat	const Mat &	B	nicht_uebersetzt
+python/src/_ext_common.h	ext::Mat::end		B	nicht_uebersetzt
+python/src/_ext_common.h	ext::VecT::end		B	nicht_uebersetzt
+python/src/_ext_common.h	ext::set_interrupted		B	ungeprueft
+python/src/_ext_gel.cpp	slc_elem1	PyObject *, PyObject *	B	pruefzugang
+python/src/_ext_gel.cpp	slc_elem2	PyObject *, PyObject *	B	pruefzugang
+python/src/_ext_gel.cpp	slc_elem_eigen1	PyObject *, PyObject *	B	pruefzugang
+python/src/_ext_gel.cpp	slc_elem_eigen2	PyObject *, PyObject *	B	pruefzugang
+python/src/_ext_gfe.cpp	State::State		B	nicht_uebersetzt
+python/src/_ext_gfe.cpp	State::~State		B	nicht_uebersetzt
+python/src/_ext_gfe.cpp	r_rcov	PyObject *, PyObject *	B	ungeprueft
+python/src/_ext_gfe.cpp	slc_rolling_vol_days	PyObject *, PyObject *	B	pruefzugang
+python/src/_ext_gka.cpp	len_fehler	const char *	B	ungeprueft
+python/src/_ext_gka.cpp	nomem		B	ungeprueft
+python/src/_ext_gka.cpp	slc_r_days	PyObject *, PyObject *	B	ungeprueft
+python/src/_ext_gla.cpp	slc_chol	PyObject *, PyObject *	B	ungeprueft
+python/src/_ext_gla.cpp	slc_crossprod	PyObject *, PyObject *	B	ungeprueft
+python/src/_ext_gla.cpp	slc_logdet_spd	PyObject *, PyObject *	B	pruefzugang
+python/src/_ext_gla.cpp	slc_logit_irls	PyObject *, PyObject *	B	pruefzugang
+python/src/_ext_gla.cpp	slc_stineman	PyObject *, PyObject *	B	pruefzugang
+python/src/_ext_gla.cpp	slc_tcrossprod	PyObject *, PyObject *	B	pruefzugang
+python/src/_ext_gnu.cpp	nomem		B	ungeprueft
+python/src/_ext_gnu.cpp	slc_r_findinterval	PyObject *, PyObject *	B	pruefzugang
+python/src/_ext_gnu.cpp	slc_r_seq_out	PyObject *, PyObject *	B	pruefzugang
+python/src/_ext_gnu.cpp	slc_r_tabulate	PyObject *, PyObject *	B	pruefzugang
+python/src/_ext_gop.cpp	buf	PyObject *, Py_buffer *, int, Py_ssize_t, const char *, const char *, int	B	ungeprueft
+python/src/_ext_gop.cpp	slc_fmin_ask	PyObject *, PyObject *	B	ungeprueft
+python/src/_ext_gop.cpp	slc_fmin_init	PyObject *, PyObject *	B	ungeprueft
+python/src/_ext_gop.cpp	slc_fmin_tell	PyObject *, PyObject *	B	ungeprueft
+python/src/_ext_gop.cpp	ws_of	PyObject *, Py_buffer *	B	ungeprueft
+python/src/_ext_gsp.cpp	slc_lgamma	PyObject *, PyObject *	B	ungeprueft
+python/src/_ext_gsp.cpp	slc_pnorm	PyObject *, PyObject *	B	ungeprueft
+python/src/_ext_gsp.cpp	slc_pt_mt	PyObject *, PyObject *	B	ungeprueft
+python/src/_ext_gzu.cpp	slc_rchisq	PyObject *, PyObject *	B	pruefzugang
+python/src/_ext_gzu.cpp	slc_rnorm	PyObject *, PyObject *	B	pruefzugang
+python/src/_ext_iba.cpp	State::State		B	nicht_uebersetzt
+python/src/_ext_iba.cpp	State::~State		B	nicht_uebersetzt
+python/src/_ext_idx.cpp	felder		B	nicht_uebersetzt
+python/src/_ext_ind.cpp	fehler	const char *	B	ungeprueft
+python/src/_ext_kon.cpp	bc_in		B	nicht_uebersetzt
+python/src/_ext_kon.cpp	felder		B	nicht_uebersetzt
+python/src/_ext_kon.cpp	len_fehler	const char *	B	ungeprueft
+python/src/_ext_por.cpp	State::State		B	nicht_uebersetzt
+python/src/_ext_por.cpp	State::~State		B	nicht_uebersetzt
+python/src/_ext_por.cpp	r_proj	PyObject *, PyObject *	B	pruefzugang
+python/src/_ext_reg.cpp	State::State		B	nicht_uebersetzt
+python/src/_ext_reg.cpp	State::~State		B	nicht_uebersetzt
+python/src/_ext_sim.cpp	EngineArgs::EngineArgs		B	nicht_uebersetzt
+python/src/_ext_sim.cpp	EngineArgs::~EngineArgs		B	nicht_uebersetzt
+python/src/_ext_sim.cpp	State::State		B	nicht_uebersetzt
+python/src/_ext_sim.cpp	State::~State		B	nicht_uebersetzt
+python/src/_ext_tak.cpp	TacBufs::TacBufs		B	nicht_uebersetzt
+r/R/boo_slc.R	.onLoad		H	ungeprueft
+r/R/gnu_slc_stats.R	.sl_cor_sym		H	ungeprueft
+r/R/gnu_tactical.R	.sp_rexpr_colon		H	ungeprueft
+r/R/gnu_tactical.R	.sp_rexpr_len_stop		H	ungeprueft
+r/R/gnu_tactical.R	.sp_rexpr_num1		H	ungeprueft
+r/R/gnu_tactical.R	.sp_rexpr_rep		H	ungeprueft
+r/R/gnu_tactical.R	.sp_rexpr_rep_len		H	ungeprueft
+r/R/ipr_pruefen.R	chk_oder		H	ungeprueft
+r/R/kon_backcast.R	plot.SimLevBackcast		H	ungeprueft
+r/R/kon_backcast.R	plot.SimLevBackcastFit		H	ungeprueft
+r/R/kon_slc_stats.R	.sl_fmin_msg		H	ungeprueft
+r/R/por_optimize.R	.R_NA_BED		H	ungeprueft
+r/R/por_slc_stats.R	.sl_st_call		H	ungeprueft
+r/R/pz_ent.R	.roll_cov_core		H	pruefzugang
+r/R/pz_ind.R	.roll_cov		H	pruefzugang
+r/R/pz_ind.R	.roll_mean		H	pruefzugang
+r/R/pz_ind.R	.roll_var		H	pruefzugang
+r/R/pz_ind.R	.sig_out		H	pruefzugang
+r/R/pz_por.R	.proj_box_simplex		H	pruefzugang
+r/R/pz_sim.R	.cagr_q		H	pruefzugang
+r/R/pz_sim.R	.geo_ann		H	pruefzugang
+r/R/pz_sim.R	.geo_ret		H	pruefzugang
+r/R/pz_sim.R	.log1mr2		H	pruefzugang
+r/R/pz_sim.R	.num_kern		H	pruefzugang
+r/R/pz_sim.R	.pow1m		H	pruefzugang
+r/R/pz_ueb.R	.of_psr		H	pruefzugang
+r/R/pz_ueb.R	.of_rank_tol		H	pruefzugang
+r/R/pz_ueb.R	.of_which_max_tol		H	pruefzugang
+r/R/stu_bootstrap.R	plot.SimLevBootstrapStudy		H	ungeprueft
+r/R/stu_slc.R	.sl_unit_threads		H	ungeprueft
+r/src/b_abh.cpp	bad	const char *	B	ungeprueft
+r/src/b_aus.cpp	bad	const char *	B	ungeprueft
+r/src/b_boo.cpp	bad	const char *	B	ungeprueft
+r/src/b_boo.cpp	cross_args		B	nicht_uebersetzt
+r/src/b_ent.cpp	bad	const char *	B	ungeprueft
+r/src/b_gfe.cpp	C_roll_cov_core	SEXP, SEXP, SEXP	B	pruefzugang
+r/src/b_gfe.cpp	need_len	R_xlen_t, R_xlen_t, const char *, const char *	B	pruefzugang
+r/src/b_gka.cpp	bad	const char *	B	ungeprueft
+r/src/b_gnu.cpp	err_text	const char *, int	B	ungeprueft
+r/src/b_gpa.cpp	bad	const char *	B	ungeprueft
+r/src/b_gre.cpp	bad	const char *	B	ungeprueft
+r/src/b_gsp.cpp	bad	const char *	B	ungeprueft
+r/src/b_idx.cpp	bad	const char *	B	ungeprueft
+r/src/b_ind.cpp	bad	const char *	B	ungeprueft
+r/src/b_kon.cpp	approx_fehler	sl_ctx *	B	ungeprueft
+r/src/b_kon.cpp	bad	const char *	B	ungeprueft
+r/src/b_kon.cpp	bc_args		B	nicht_uebersetzt
+r/src/b_por.cpp	C_proj_box_simplex	SEXP, SEXP, SEXP	B	pruefzugang
+r/src/b_por.cpp	bad	const char *	B	ungeprueft
+r/src/b_por.cpp	proj_box_simplex_r	sl::NumVec, sl::NumVec, sl::NumVec	B	pruefzugang
+r/src/b_sim.cpp	EngineIn::EngineIn		B	nicht_uebersetzt
+r/src/b_sim.cpp	EngineIn::~EngineIn		B	nicht_uebersetzt
+r/src/b_sim.cpp	bad	const char *	B	ungeprueft
+r/src/b_sze.cpp	bad	const char *	B	ungeprueft
+r/src/b_tak.cpp	bad	const char *	B	ungeprueft
+r/src/b_ueb.cpp	bad	const char *	B	ungeprueft
+r/src/huelle_r.h	r_sprungziel		B	nicht_uebersetzt
+r/src/simlev_capi.h	sl::NumMat::NumMat	NumMat &&	B	nicht_uebersetzt
+r/src/simlev_capi.h	sl::NumMat::NumMat	const NumMat &	B	nicht_uebersetzt
+r/src/simlev_capi.h	sl::NumMat::end		B	nicht_uebersetzt
+r/src/simlev_capi.h	sl::detail::jump_target::jump_target		B	nicht_uebersetzt
+r/src/simlev_capi.h	sl::error::~error		B	nicht_uebersetzt
+r/src/simlev_capi.h	sl::frame::frame		B	nicht_uebersetzt
+r/src/simlev_capi.h	sl::type_name	SEXP	B	ungeprueft

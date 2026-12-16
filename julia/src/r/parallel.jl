@@ -5,7 +5,7 @@
 # Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 # Änderungen:         Übertragung nach Python bzw. Julia (Julia nach der Python-Fassung) im von
 #                     SimLev genutzten Umfang.
-# RParallel – Nachbildung von SimLev's `.par_lapply` (r/R/bootstrap.R):
+# RParallel – Nachbildung von SimLev's `.par_lapply` (r/R/stu_bootstrap.R):
 # `parallel::mclapply(X, FUN, mc.cores = cores, mc.preschedule = FALSE,
 # mc.set.seed = FALSE)`. Vorlage: python/simlev/_r/parallel.py.
 #
@@ -207,7 +207,7 @@ function par_lapply(X, FUN, cores = 1)
     (cores === nothing || cores <= 1 || length(xs) <= 1) && return Any[_unit(FUN, x) for x in xs]
     n = min(_ncores(cores), length(xs))
     n < 2 && return Any[_unit(FUN, x) for x in xs]   # mclapply: cores < 2 -> lapply
-    nt = Threads.nthreads()
+    nt = _ntasks()
     if nt < 2
         _PRECOMPILE_THREADED[] || return Any[_unit(FUN, x) for x in xs]
         return _threaded(xs, FUN, min(n, 2))   # nur in der Arbeitslast beim Vorkompilieren (seit 1.6.3)
@@ -217,7 +217,11 @@ function par_lapply(X, FUN, cores = 1)
     return _auto(xs, FUN; max_runs = _ncores(cores))
 end
 
-"Nur für die Vorkompilier-Arbeitslast (precompile.jl): `_threaded` auch mit einem Thread übersetzen (J4, seit 1.6.3)."
+"""Höchstzahl gleichzeitiger Aufgaben: `Threads.nthreads()`; mit dem Prüfschalter `SIMLEV_TEST_PARALLEL` (Kern
+`sl_par_test`, nur für Tests) `SLib.nprocs()` = p, auch mit einem Thread (Aufgaben wechseln sich dann ab)."""
+_ntasks() = SimLev.SLib.par_test() > 0 ? SimLev.SLib.nprocs() : Threads.nthreads()
+
+"Nur für die Vorkompilier-Arbeitslast (precompile.jl): `_threaded` auch mit einem Thread übersetzen (seit 1.6.3)."
 const _PRECOMPILE_THREADED = Ref(false)
 
 """
@@ -241,7 +245,7 @@ Fehler wie `cores = 1`:
 function _auto(xs, FUN; max_runs::Union{Nothing,Integer} = nothing)
     n = length(xs)
     _PAR_LAST[] = (n, 1, 0)             # letzter Plan (gemessene Elemente, Aufgaben, Threads; intern, für Proben)
-    (n <= 1 || Threads.nthreads() < 2 || SimLev.SLib.nprocs() < 2) && return Any[_unit(FUN, x) for x in xs]
+    (n <= 1 || _ntasks() < 2 || SimLev.SLib.nprocs() < 2) && return Any[_unit(FUN, x) for x in xs]
     probe = SimLev.SLib.par_probe(2)
     res = Any[]
     k = 0; t_first = 0.0; t_rest = 0.0
@@ -256,7 +260,7 @@ function _auto(xs, FUN; max_runs::Union{Nothing,Integer} = nothing)
     k >= n && return res
     u = k >= 2 ? t_rest / (k - 1) : t_first
     c, cap = SimLev.SLib.par_plan(n - k, u, 0.0; sys = 2,
-                                  max_runs = max_runs === nothing ? Threads.nthreads() : min(Threads.nthreads(), max_runs))
+                                  max_runs = max_runs === nothing ? _ntasks() : min(_ntasks(), max_runs))
     _PAR_LAST[] = (k, c, cap)
     rest = xs[k+1:n]
     if c < 2

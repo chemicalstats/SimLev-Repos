@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# simulation(), Phasen 4 und 5 über den gemeinsamen C++-Kern: Tagesengine core/engine_core_impl.h
+# simulation(), Phasen 4 und 5 über den gemeinsamen C++-Kern: Tagesengine core/slk_sim_engine.h
 #
 # Der Kern rechnet die Tagesschleife (Batch- und Marktupdate, Aktivierung, Splits, Sparplan, Handel, Rebalancing,
 # Freibetrag, Vorabpauschale, Liquidation, Jahreswechsel und Abrechnungen mit Steuer) und den Abschluss des letzten
@@ -11,8 +11,8 @@
 
 # Feldlagen der flachen Felder: teilen Julia und die Kerne keine Strukturen mehr; diese Datei und
 # sim_evaluate.jl nehmen aber feste Größen und Schrittweiten an (Eingaben ai, ad, ci, cd, tot0, pint, pdbl, Termine
-# _sched_spec in engine.jl; Ausgaben status, Lots, Verkäufe, Steuerbuchungen, Ereignisse, Jahreszeilen,
-# Kennzahlen). Sie stehen hier und werden beim Vorkompilieren mit simlev_c_flat_layout (core/simlev_cabi.cpp,
+# _sched_spec in sim_simulation.jl; Ausgaben status, Lots, Verkäufe, Steuerbuchungen, Ereignisse, Jahreszeilen,
+# Kennzahlen). Sie stehen hier und werden beim Vorkompilieren mit simlev_c_flat_layout (core/cabi_iho.cpp,
 # Werte aus den Aufzählungen der Kerne) verglichen; sonst läse oder schriebe der Kern neben die Felder.
 const _CABI_LAYOUT = (AI_N = 8, AD_N = 3, CI_N = 15, CD_N = 14, TT_N = 13, PI_N = 21, PD_N = 6, SI_N = 7, TR_N = 25,
                       ST_N = 20, status = 8, lot = 7, sell = 8, tax = 8, event_int = 9, event_dbl = 2)
@@ -20,7 +20,7 @@ const _CABI_LAYOUT = (AI_N = 8, AD_N = 3, CI_N = 15, CD_N = 14, TT_N = 13, PI_N 
 "Feldlagen der flachen Felder mit der C-Hülle vergleichen (beim Vorkompilieren); Abweichung: Fehler mit Namen."
 function _cabi_layout_check()
     want = collect(Int64, values(_CABI_LAYOUT))
-    got = Int64[ccall((:simlev_c_flat_layout, LIBSLC), Int64, (Int64,), k) for k in 0:length(want)]
+    got = Int64[SLib.simlev_c_flat_layout(k) for k in 0:length(want)]
     got[1:end-1] == want && got[end] == -1 && return nothing
     bad = [string(k, ": Julia ", want[i], ", Hülle ", got[i] < 0 ? "fehlt" : string(got[i]))
            for (i, k) in enumerate(keys(_CABI_LAYOUT)) if got[i] != want[i]]
@@ -38,7 +38,7 @@ _engine_fee(f::Nothing) = (0.0, 0.0, 0.0, 0.0, 0.0)
 _engine_fee(f::FeeSpec) = (1.0, f.fixed, f.percent, f.min, f.max)
 
 const _ENGINE_REGIME = Dict("investment_fund" => Int32(1), "capital_gains" => Int32(2), "private_sale" => Int32(3))
-const _ENGINE_REGIME_NAME = VALID_REGIMES   # config.jl (eine Liste, seit 1.6.3)
+const _ENGINE_REGIME_NAME = VALID_REGIMES   # sim_config.jl (eine Liste, seit 1.6.3)
 const _ENGINE_ROWS = ("year", "taxable_income", "church_tax_paid_deductible", "church_tax_refunded",
                       "church_tax_net_deduction", "taxable_income_net", "deduction_effect", "gain_p23", "income_tax_p23",
                       "soli_p23", "church_tax_p23", "tax_p23", "capital_income", "abgeltung_burden",
@@ -92,7 +92,7 @@ function _sim_engine_input(R::Run, sim::Sim, fr::_Frame, liquidate, event_weight
                  harvest_on ? _harvest_md(harvest_day) : 0, fl.dca[1]..., fl.balance[1]..., cfg.nohandel !== nothing]
     pdbl = Float64[stopp_date, lo, hi, cfg.start_value, fl.dca[2], fl.balance[2]]
     starts = Float64[sim.assets[a].start for a in 1:na]
-    # seit 1.6.7: hinter den Tagen je Anlage die Tage ohne eigenen Handel (cfg.nohandel, Kalenderraster)
+    # seit 1.7.0: hinter den Tagen je Anlage die Tage ohne eigenen Handel (cfg.nohandel, Kalenderraster)
     filled = cfg.nohandel !== nothing ? vcat(Int32.(fl.flag_filled), Int32.(vec(cfg.nohandel))) :
              any(fl.flag_filled) ? Int32.(fl.flag_filled) : Int32[]
     event = fl.flag_event === nothing ? Int32[] : Int32.(fl.flag_event)
@@ -156,25 +156,14 @@ function _engine_ccall(h::Ptr{Cvoid}, he::Ptr{Cvoid}, E, sim::Sim, fl::Flags, fl
         GC.@preserve prices sb ss ewp brp reps begin
             dd, dc, bd, bc = fl.dca[3], fl.dca[4], fl.balance[3], fl.balance[4]
             if ev === nothing
-                rc = ccall((:simlev_c_engine_run, LIBSLC), Cint,
-                           (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{Ptr{Float64}}, Ptr{Ptr{Float64}},
-                            Ptr{Ptr{Float64}}, Ptr{Ptr{Float64}}, Ptr{Ptr{Float64}}, Ptr{Int32}, Ptr{Float64},
-                            Ptr{Int32}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64},
-                            Int64, Ptr{Ptr{Float64}}, Ptr{Int32}, Ptr{Float64}, Ptr{Float64}, Ptr{Int32}, Ptr{Int32},
-                            Int64, Ptr{Float64}, Ptr{Int32}, Int64, Ptr{Float64}, Ptr{Int32}, Ptr{Int32}),
+                rc = SLib.simlev_c_engine_run(
                            h, n, na, day, prices, sb, ss, ewp, brp, ai, ad, ci, cd, fees, tot0, tariff_par,
                            length(tariff_par), zve, length(zve) ÷ 2, reps, pint, pdbl, starts,
                            isempty(filled) ? Ptr{Int32}(C_NULL) : pointer(filled),
                            fl.flag_event === nothing ? Ptr{Int32}(C_NULL) : pointer(event),
                            length(dd), dd, dc, length(bd), bd, bc, flags_out)
             else
-                rc = ccall((:simlev_c_run_prepared, LIBSLC), Cint,
-                           (Ptr{Cvoid}, Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{Ptr{Float64}}, Ptr{Ptr{Float64}},
-                            Ptr{Ptr{Float64}}, Ptr{Ptr{Float64}}, Ptr{Ptr{Float64}}, Ptr{Int32}, Ptr{Float64},
-                            Ptr{Int32}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64},
-                            Int64, Ptr{Ptr{Float64}}, Ptr{Int32}, Ptr{Float64}, Ptr{Float64}, Ptr{Int32}, Ptr{Int32},
-                            Int64, Ptr{Float64}, Ptr{Int32}, Int64, Ptr{Float64}, Ptr{Int32}, Ptr{Int32},
-                            Ptr{Float64}, Ptr{Int32}, Ptr{Float64}, Ptr{Float64}, Int64, Int32, Ptr{Int64}),
+                rc = SLib.simlev_c_run_prepared(
                            h, he, n, na, day, prices, sb, ss, ewp, brp, ai, ad, ci, cd, fees, tot0, tariff_par,
                            length(tariff_par), zve, length(zve) ÷ 2, reps, pint, pdbl, starts,
                            isempty(filled) ? Ptr{Int32}(C_NULL) : pointer(filled),
@@ -182,7 +171,7 @@ function _engine_ccall(h::Ptr{Cvoid}, he::Ptr{Cvoid}, E, sim::Sim, fl::Flags, fl
                            length(dd), dd, dc, length(bd), bd, bc, flags_out,
                            ev.day, isempty(ev.filled) ? Ptr{Int32}(C_NULL) : pointer(ev.filled), ev.sc,
                            ev.rf_ok ? pointer(ev.rf) : Ptr{Float64}(C_NULL), ev.rf_ok ? length(ev.rf) : 0,
-                           Int32(ev.rf_ok) + Int32(2) * Int32(ev.sc[4]), ev.cnt)   # seit 1.6.7 Bits 1-2: dd_basis
+                           Int32(ev.rf_ok) + Int32(2) * Int32(ev.sc[4]), ev.cnt)   # seit 1.7.0 Bits 1-2: dd_basis
             end
         end
     end
@@ -195,26 +184,24 @@ function _sim_engine_output!(h::Ptr{Cvoid}, rc, R::Run, sim::Sim, E, flags_out::
     fl, n, na, T = R.fl, E.n, E.na, sim.totals
     env = E.person ? R.cfg.tariff_env : nothing   # Tarifzustand dieses Laufs (Studienkern: eigene Kopie)
     rc == 0 || rc == 6 || CAbi.check(rc)
-    fl.flag_harvest = BitVector((flags_out .& Int32(128 | 32768)) .!= 0)   # seit 1.6.7 mit vorgezogener Ernte
+    fl.flag_harvest = BitVector((flags_out .& Int32(128 | 32768)) .!= 0)   # seit 1.7.0 mit vorgezogener Ernte
     status = zeros(8na); tv = zeros(13); nlots = zeros(Int64, na); nsells = zeros(Int64, na)
     ntaxes = zeros(Int64, na); pxc = zeros(Int32, na); cnt = zeros(Int64, 5); scal = zeros(2)
     err = zeros(Int32, 1); err_d0 = Ref{Float64}(0.0)
-    ccall((:simlev_c_engine_counts, LIBSLC), Cvoid,
-          (Ptr{Cvoid}, Ptr{Float64}, Ptr{Float64}, Ptr{Int64}, Ptr{Int64}, Ptr{Int64}, Ptr{Int32}, Ptr{Int64},
-           Ptr{Float64}, Ptr{Int32}, Ref{Float64}),
+    SLib.simlev_c_engine_counts(
           h, status, tv, nlots, nsells, ntaxes, pxc, cnt, scal, err, err_d0)
     for a in 1:na
         o = 8 * (a - 1)
         sim.status[a].money = status[o+4]   # Status je Asset: gelesen wird nur money (wie R seit 1.6.3)
         tr = sim.trades[a]
         L = zeros(7 * nlots[a])
-        ccall((:simlev_c_engine_lots, LIBSLC), Cvoid, (Ptr{Cvoid}, Int64, Ptr{Float64}), h, a - 1, L)
+        SLib.simlev_c_engine_lots(h, a - 1, L)
         empty!(tr.buys)
         for j in 0:(nlots[a] - 1)
             push!(tr.buys, Lot(Int(L[7j+1]), L[7j+2], L[7j+3], L[7j+4], L[7j+5], L[7j+6]))
         end
         S = zeros(8 * nsells[a])
-        ccall((:simlev_c_engine_sells, LIBSLC), Cvoid, (Ptr{Cvoid}, Int64, Ptr{Float64}), h, a - 1, S)
+        SLib.simlev_c_engine_sells(h, a - 1, S)
         empty!(tr.sells)
         for j in 0:(nsells[a] - 1)
             rg = Int(S[8j+6])
@@ -223,7 +210,7 @@ function _sim_engine_output!(h::Ptr{Cvoid}, rc, R::Run, sim::Sim, E, flags_out::
                                       S[8j+8] != 0 ? S[8j+7] : NA))
         end
         X = zeros(8 * ntaxes[a])
-        ccall((:simlev_c_engine_taxes, LIBSLC), Cvoid, (Ptr{Cvoid}, Int64, Ptr{Float64}), h, a - 1, X)
+        SLib.simlev_c_engine_taxes(h, a - 1, X)
         empty!(tr.taxes)
         for j in 0:(ntaxes[a] - 1)
             if Int(X[8j+1]) == 1
@@ -235,7 +222,7 @@ function _sim_engine_output!(h::Ptr{Cvoid}, rc, R::Run, sim::Sim, E, flags_out::
         end
         if pxc[a] != 0
             P = zeros(n)
-            ccall((:simlev_c_engine_prices, LIBSLC), Cvoid, (Ptr{Cvoid}, Int64, Ptr{Float64}), h, a - 1, P)
+            SLib.simlev_c_engine_prices(h, a - 1, P)
             sim.market[a].asset_price = P
         end
     end
@@ -247,7 +234,7 @@ function _sim_engine_output!(h::Ptr{Cvoid}, rc, R::Run, sim::Sim, E, flags_out::
     if env !== nothing   # Tarifweg: Jahreszeilen (wie _tariff_close), KiSt-Salden, Erstattung
         nr, nk = Int(cnt[3]), Int(cnt[4])
         rows = zeros(25 * nr); ks = zeros(2 * nk)
-        ccall((:simlev_c_engine_rows, LIBSLC), Cvoid, (Ptr{Cvoid}, Ptr{Float64}, Ptr{Float64}), h, rows, ks)
+        SLib.simlev_c_engine_rows(h, rows, ks)
         for i in 0:(nr - 1)
             x = rows[25i+1:25i+25]
             push!(env.rows, RList(Pair{String,Any}[f => (f == "year" ? Int(x[k]) : f == "guenstiger" ? x[k] != 0 : x[k])
@@ -259,7 +246,7 @@ function _sim_engine_output!(h::Ptr{Cvoid}, rc, R::Run, sim::Sim, E, flags_out::
     end
     nev = Int(cnt[1])
     evi = zeros(Int32, 9 * nev); evd = zeros(2 * nev); evy = zeros(Int32, Int(cnt[2])); evv = zeros(Int(cnt[5]))
-    ccall((:simlev_c_engine_events, LIBSLC), Cvoid, (Ptr{Cvoid}, Ptr{Int32}, Ptr{Float64}, Ptr{Int32}, Ptr{Float64}),
+    SLib.simlev_c_engine_events(
           h, evi, evd, evy, evv)
     R.fee_paid = scal[1]
     R.tax_unpaid_total = scal[2]
@@ -267,12 +254,12 @@ function _sim_engine_output!(h::Ptr{Cvoid}, rc, R::Run, sim::Sim, E, flags_out::
     return nothing
 end
 
-# Texte aus core/meldungen.tsv (meldungen.jl); Anlass der Käufe und Verkäufe (enum Reason in engine_core_impl.h)
+# Texte aus core/meldungen.tsv (meldungen.jl); Anlass der Käufe und Verkäufe (enum Reason in slk_sim_engine.h)
 const _ENGINE_REASONS = Tuple(_MELD_ENGINE_REASON[string(k)] for k in 0:length(_MELD_ENGINE_REASON)-1)
 
 "Bezeichnung einer Steuerzahlung (.pay_tax label): Vorabpauschale, § 23-Steuer oder Veranlagung der Jahre."
 _engine_label(aux::Int, ints) = aux == 3 ? chk_msg("a.label_depot") :   # 3 (Depotgebühr) seit 1.6.5
-                                aux == 4 ? chk_msg("a.label_zins") :    # 4 (Steuer auf Zinsen) seit 1.6.7
+                                aux == 4 ? chk_msg("a.label_zins") :    # 4 (Steuer auf Zinsen) seit 1.7.0
                                 aux < 2 ? _MELD_ENGINE_LABEL[string(aux)] :
                                 r_sprintf(_MELD_ENGINE_LABEL["2"], join(string.(ints), "/"))
 
@@ -306,11 +293,11 @@ function _sim_engine_signal(R::Run, fl::Flags, evi::Vector{Int32}, evd::Vector{F
             @warn r_sprintf(m["6"], d0, d1) * m["6.rest"]
         elseif code == 7   # seit 1.6.5: Hinweis zu unbrauchbaren event_weight an Ereignistagen
             _message(chk_msg("a.event_gewicht", string(Int(d0)), fmt_date(fl.flag_date[day])))
-        elseif code == 8   # seit 1.6.7: Hinweis zu Tagen mit Kauf- und Verkaufssignal zugleich
+        elseif code == 8   # seit 1.7.0: Hinweis zu Tagen mit Kauf- und Verkaufssignal zugleich
             _message(chk_msg("a.signal_beide", string(Int(d0)), fmt_date(fl.flag_date[day])))
-        elseif code == 9   # seit 1.6.7: Hinweis zu Terminen an Tagen, an denen eine Anlage nicht handelt
+        elseif code == 9   # seit 1.7.0: Hinweis zu Terminen an Tagen, an denen eine Anlage nicht handelt
             _message(chk_msg("a.termin_je_anlage", string(Int(d0)), fmt_date(fl.flag_date[day])))
-        elseif code == 10   # seit 1.6.7: Hinweis zu vorgezogenen Ernten
+        elseif code == 10   # seit 1.7.0: Hinweis zu vorgezogenen Ernten
             _message(chk_msg("a.ernte_vorgezogen", string(Int(d0)), fmt_date(fl.flag_date[day])))
         else
             error(r_sprintf(m["unbekannt"], Int(code)))
@@ -325,7 +312,7 @@ function _sim_engine_signal(R::Run, fl::Flags, evi::Vector{Int32}, evd::Vector{F
     return nothing
 end
 
-"details-Ausgabe eines Ereignisses (DT_* in engine_core_impl.h), wortgleich zu R 1.3.0; Texte aus `_MELD_ENGINE_DETAIL`."
+"details-Ausgabe eines Ereignisses (DT_* in slk_sim_engine.h), wortgleich zu R 1.3.0; Texte aus `_MELD_ENGINE_DETAIL`."
 function _sim_engine_detail(R::Run, fl::Flags, code::Int, name::AbstractString, aux::Int, v, ints, ds::String)
     out(s) = _cat(R, s)
     anames(ix) = join((fl.flag_assets[k+1] for k in ix), ", ")
@@ -445,7 +432,7 @@ function _sim_engine_detail(R::Run, fl::Flags, code::Int, name::AbstractString, 
         out(sp(m["248"], v[1]))
     elseif code == 249
         out(sp(m["249"], v[1], Int(v[2]), v[3], v[4]))
-    elseif code == 250   # Jahreszeile in der Reihenfolge TR_* (tariff_core_impl.h)
+    elseif code == 250   # Jahreszeile in der Reihenfolge TR_* (slk_sim_tariff.h)
         year, X1, D = Int(v[1]), v[21], v[23]
         out(sp(m["250.1"], year, v[2], v[5], v[3], v[4], v[6], v[7]))
         aux & 2 != 0 && out(sp(m["250.p23"], v[8], v[9], v[10], v[11], v[12]))

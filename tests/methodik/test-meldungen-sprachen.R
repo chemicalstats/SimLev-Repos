@@ -1,5 +1,5 @@
 # test-meldungen-sprachen.R
-# Meldungen, Sprachgleichheit und R-Nachbildung (seit 1.6.7): unsortierte Tabellen werden ueberall mit Hinweis sortiert
+# Meldungen, Sprachgleichheit und R-Nachbildung (seit 1.7.0): unsortierte Tabellen werden ueberall mit Hinweis sortiert
 # (Ergebnis je Zeile in der Folge der Eingabe), series_check meldet 0 Zeilen, eine Regel fuer Datumstexte und
 # Datum-Uhrzeit, Abbruch und Warnung bei unmoeglichen bzw. wirkungslosen Angaben, res$trades, var(use) in Regeltexten.
 # Sollwerte aus Handrechnung, R-Hilfe oder der Eingabe selbst (Herleitung je Test), ohne Blick in den Code.

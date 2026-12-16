@@ -15,7 +15,7 @@ EIN <- list()   # Eingaben je bisherigem Fall (Momentaufnahme an der Stelle, an 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul withdrawal
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-P <- "from simlev.bootstrap import *\nfrom simlev.withdrawal import *\nimport simlev.withdrawal as W\nimport simlev._withdrawal_core as WC\n"
+P <- "from simlev._boo_bootstrap import *\nfrom simlev._stu_bootstrap import *\nfrom simlev._sim_bootstrap import *\nfrom simlev._iau_bootstrap import *\nfrom simlev._aus_withdrawal import *\nfrom simlev._ent_withdrawal import *\nfrom namensraum import namensraum\nW = namensraum('_ent_withdrawal', '_pz_ent', '_aus_withdrawal')\nimport simlev._ent_withdrawal_core as WC\n"
 JP <- "using SimLev.Bootstrap, SimLev.Withdrawal\nconst B = SimLev.Bootstrap\nconst W = SimLev.Withdrawal\nconst WC = SimLev.WithdrawalCore\n"
 # ── Daten ───────────────────────────────────────────────────────────────────
 set.seed(1); R <- matrix(exp(rnorm(30 * 12, 0.05, 0.15)), 30)
@@ -119,7 +119,7 @@ PE <- list(med = c("withdrawal_perfect_rate(c(0.05, 0.02, -0.1))", "withdrawal_p
            inf = c("withdrawal_perfect_rate(c(1.05, Inf))", "withdrawal_perfect_rate([1.05, np.inf])",
     'withdrawal_perfect_rate([1.05, Inf])'))
 for (k in names(PE)) EIN[[paste0("withdrawal/", paste0("pwr_err_", k))]] <- list()
-for (k in c("vektor", "tabelle", "feld")) EIN[[paste0("withdrawal/pwr_rand_", k)]] <- list()   # seit 1.6.7
+for (k in c("vektor", "tabelle", "feld")) EIN[[paste0("withdrawal/pwr_rand_", k)]] <- list()   # seit 1.7.0
 for (t in setdiff(types, "cape")) EIN[[paste0("withdrawal/", paste0("ws_", t))]] <- I
 EIN[["withdrawal/ws_income1"]] <- list()
 # seit 1.1.0: Kirchensteuer und Günstigerprüfung in der Entnahme (Satz wie simulation(), .tax_rates)
@@ -522,10 +522,12 @@ FI_P <- function(a2 = "simlev.asset_config(asset_class='etf', trading='bnh', sha
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
-            py = r"(from simlev.bootstrap import *
-from simlev.withdrawal import *
-import simlev.withdrawal as W
-import simlev._withdrawal_core as WC)",
+            py = r"(from simlev._boo_bootstrap import *; from simlev._stu_bootstrap import *; from simlev._sim_bootstrap import *; from simlev._iau_bootstrap import *
+from simlev._aus_withdrawal import *
+from simlev._ent_withdrawal import *
+from namensraum import namensraum
+W = namensraum('_ent_withdrawal', '_pz_ent', '_aus_withdrawal')
+import simlev._ent_withdrawal_core as WC)",
             jl = r"(using SimLev.Bootstrap, SimLev.Withdrawal
 const B = SimLev.Bootstrap
 const W = SimLev.Withdrawal
@@ -876,7 +878,7 @@ TB("withdrawal_perfect_rate", "Meldungen und Warnungen von withdrawal_perfect_ra
     r"(withdrawal_perfect_rate(c(1.05, Inf)))",
     r"(result = withdrawal_perfect_rate([1.05, np.inf]))",
     r"(result = withdrawal_perfect_rate([1.05, Inf]))", inp = ein("withdrawal/pwr_err_inf", c())),
-  # seit 1.6.7 Randformen eines withdrawal_paths-Objekts in allen Sprachen gleich: zwei Vektoren mit Perioden als ein
+  # seit 1.7.0 Randformen eines withdrawal_paths-Objekts in allen Sprachen gleich: zwei Vektoren mit Perioden als ein
   # Pfad, Tabellen wie Matrizen (ein Jahr: ein Wert je Spalte), Feld mit drei Dimensionen mit der Meldung m.wpr_matrix
   zeile("pwr_rand_vektor",
     r"(withdrawal_perfect_rate(structure(list(returns = c(1.02, 0.99, 1.03, 1.01, 1.02, 0.98, 1.04, 1.01), inflation = rep(1.005, 8), frequency = 'quarter'), class = 'withdrawal_paths')))",
@@ -1528,7 +1530,7 @@ result = withdrawal_paths(st, inflation='zins'))",
 ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Grenzfälle der Kalenderhilfen der Entnahme (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den
+# Grenzfälle der Kalenderhilfen der Entnahme (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den
 # gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed), die Fälle davor bleiben unverändert.
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 ref_init("withdrawal", gruppe = "gleichlauf")
@@ -1587,7 +1589,7 @@ b = bootstrap(db, cfg, "stationary"; n = 3, params = (L = 60,), seed = 9, progre
     r"(result = [W._draw_horizon(withdrawal_horizon("uniform"; min = 3, max = 6, seed = 3), 20), W._draw_horizon(withdrawal_horizon("uniform"; min = 6, max = 6, seed = 3), 4), W._draw_horizon(withdrawal_horizon("triangular"; min = 7, mode = 7, max = 7, seed = 4), 5), W._draw_horizon(withdrawal_horizon("normal"; mean = 20, sd = 6, min = 10, max = 25, seed = 5), 12), W._draw_horizon(withdrawal_horizon("discrete"; years = [5, 10, 15], prob = [0.2, 0.5, 0.3], seed = 6), 12), W._draw_horizon(withdrawal_horizon("sample"; years = [3, 9, 9, 4], seed = 7), 10), W._draw_horizon(withdrawal_horizon("fixed"; years = 8), 3)])"),
   wq_raender = teil(
     r"(pr <- c(0, 0.1, 0.5, 0.9, 1); list(SimLev:::.wquantile(c(3, 1, 3, 2, 3, 5), c(0.5, 2, 1, 1, 0.25, 3), pr), SimLev:::.wquantile(c(3, 1, 4, 2), c(1, 0, 2, 1), pr), SimLev:::.wquantile(7, 2, pr), SimLev:::.wquantile(c(1, NA, 3), c(1, 1, 1), pr), SimLev:::.wquantile(c(2, 4), c(0, 0), pr)))",
-    r"(import simlev.bootstrap as BB
+    r"(import simlev._ent_bootstrap as BB
 pr = [0, 0.1, 0.5, 0.9, 1]
 result = [BB._wquantile(np.array([3., 1, 3, 2, 3, 5]), np.array([0.5, 2, 1, 1, 0.25, 3]), pr), BB._wquantile(np.array([3., 1, 4, 2]), np.array([1., 0, 2, 1]), pr), BB._wquantile(np.array([7.]), np.array([2.]), pr), BB._wquantile(np.array([1., simlev._r.fmt.NA_REAL, 3]), np.array([1., 1, 1]), pr), BB._wquantile(np.array([2., 4]), np.array([0., 0]), pr)])",
     r"(pr = [0, 0.1, 0.5, 0.9, 1]
@@ -1608,13 +1610,13 @@ TB("withdrawal_cohorts_rate", "withdrawal_cohorts mit Inflationsrate, deren Fakt
 ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Lots für die Entnahme, Steuersätze, Index alter Form und Dashboard-Renditen direkt (seit 1.6.7; Erwartung mit dem
+# Lots für die Entnahme, Steuersätze, Index alter Form und Dashboard-Renditen direkt (seit 1.7.0; Erwartung mit dem
 # Stand vor dem Umzug in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed).
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 VOR <- list(r = r"()",
-            py = r"(import simlev.withdrawal as W
+            py = r"(from namensraum import namensraum; W = namensraum('_ent_withdrawal', '_pz_ent', '_aus_withdrawal')
 import simlev._sim_phases as SP
-import simlev.dashboard as DB)",
+import simlev._dsh_dashboard as DB)",
             jl = r"(W = SL.Withdrawal)")
 set.seed(191); n14 <- 400
 d14 <- data.frame(date = seq.Date(as.Date("2019-01-01"), by = "day", length.out = n14))
@@ -1656,7 +1658,7 @@ SZ("steuersaetze_zweige", ".tax_rates: Günstigerprüfung geprüft (bleibt), akt
 ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Entnahmepfade aus Ergebnislisten mit Inflation als Zahl; dates mit fehlendem Datum und falscher Länge (seit 1.6.7;
+# Entnahmepfade aus Ergebnislisten mit Inflation als Zahl; dates mit fehlendem Datum und falscher Länge (seit 1.7.0;
 # Erwartung mit dem Stand vor dem Umzug der Rechnungen von withdrawal_paths in den gemeinsamen Kern erzeugt). Ohne
 # Zufallszahlen (Daten dsim, db von oben).
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -1676,7 +1678,7 @@ r1 = SL.simulation(dsim, st; start_value = 1000); r2 = SL.simulation(dsim, st, s
     r"(result = Any[W.withdrawal_paths([r1, r2]; inflation = 2, frequency = "quarter"), W.withdrawal_paths((a = r1, b = r2); inflation = -1.5, frequency = "month")])")),
   inp = list(dsim = dsim))
 ref_done()
-# Kohorten von einem Monat mit CAPE und Basiszins (seit 1.6.7 eine Matrix 1 x Kohorten in allen drei Sprachen; bis
+# Kohorten von einem Monat mit CAPE und Basiszins (seit 1.7.0 eine Matrix 1 x Kohorten in allen drei Sprachen; bis
 # 1.6.6 brach R mit "incorrect number of dimensions" ab, Python und Julia rechneten). Mit dem neuen Stand erzeugt.
 ref_init("withdrawal", gruppe = "gleichlauf")
 SZ("kohorten_ein_monat_cape", "withdrawal_cohorts mit periods = 1 und frequency month, CAPE und Basiszins, step month und year", vor = VOR,
@@ -1700,14 +1702,14 @@ result = W.withdrawal_paths(b; column = "us", dates = vcat(Union{Missing, Date}[
 ref_done()
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Dashboard-Daten (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Dashboard-Rechnungen in den gemeinsamen Kern
+# Dashboard-Daten (seit 1.7.0; Erwartung mit dem Stand vor dem Umzug der Dashboard-Rechnungen in den gemeinsamen Kern
 # erzeugt): Tagesrenditen mit Zahlungen mehrerer Anlagen, alter Form, Zahlung der Länge 1 und fehlender Zahlung;
 # Kennzahlentexte, Vergleichszeilen, rollierende Renditen, Monatsrenditen, rollierende Korrelation und Beträge der
 # Achsen wie in plot.SimLevResult (R-Ausdrücke wie dort). Eigene Zufallsfolge (set.seed).
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 VOR_D <- list(r = r"()",
               py = r"(import copy
-import simlev.dashboard as DB
+import simlev._dsh_dashboard as DB
 from simlev._r.fmt import NA_REAL)",
               jl = r"()")
 set.seed(377); n15 <- 900
@@ -1781,7 +1783,7 @@ result = [cm(r, cc), cm(cc, r), cm(rs, cs), cm(r, r)])---",
     r"---(cm(x, c) = (rows = SL._comparison_rows(x, c, Dict{String,Any}("neutral" => "neutral", "positive" => "positive", "negative" => "negative")); String[getfield(z, k) for k in (:metric, :v1, :v2, :diff, :diff_col) for z in rows])
 result = Any[cm(r, cc), cm(cc, r), cm(rs, cs), cm(r, r)])---"),
   dash_rollierend = teil(
-    r"---(rr <- function(x) { dates <- as.numeric(x$dates); D <- 365   # seit 1.6.7: ein Jahr = round(365.25) Kalendertage
+    r"---(rr <- function(x) { dates <- as.numeric(x$dates); D <- 365   # seit 1.7.0: ein Jahr = round(365.25) Kalendertage
   growth <- cumprod(1 + c(0, SimLev:::.dashboard_returns(x)$all_returns)); j <- findInterval(dates - D, dates)
   ii <- which(j >= 1); jj <- j[ii]
   list(D, if (length(ii)) ((growth[ii] / growth[jj])^(365.25 / (dates[ii] - dates[jj])) - 1) * 100 else NULL) }

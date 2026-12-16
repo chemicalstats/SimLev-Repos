@@ -10,7 +10,7 @@ ref_bereich("breite_wrapper", alle = TRUE)
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul wrapper
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für den Fonds-Wrapper (wrapper.R, seit 0.10.0): wrapper_config, asset_config(wrapper = ),
+# Referenzfälle für den Fonds-Wrapper (wra_wrapper.R, seit 0.10.0): wrapper_config, asset_config(wrapper = ),
 # wrapper_nav (Anteilswert mit täglicher Verwaltungsgebühr und Performancegebühr über der High-Water-Mark),
 # simulation() mit Wrapper-Assets (Zertifikat, Investmentfonds mit Vorabpauschale, Kirchensteuer, Sparplan,
 # gemischtes Depot, Splits, details), Aufrufer (bootstrap_study, param_search, sensitivity_grid,

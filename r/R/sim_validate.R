@@ -1,22 +1,14 @@
 # =============================================================================
 # simulation(), Phase 1: Eingabepruefung
 # =============================================================================
-#
-# simulation() (simulation.R) ruft nacheinander interne Phasenfunktionen auf:
+# simulation() (sim_simulation.R) ruft nacheinander interne Phasenfunktionen auf:
 #   sim_validate.R  .sim_check_inputs()            Eingabepruefung, Steuer- und Gebuehreneinstellungen
-#   sim_prepare.R   .sim_prepare_data()            Kalenderraster, LOCF
-#                   .sim_build_state()             Zentralstruktur sim_mem
-#                   .sim_build_calendar()          Angaben der Termine, Ereignis-Spalte, Pruefungen
-#   sim_engine.R    .sim_engine_input/_finish()    Termine, Tages-Flags und Startgewichte (core/prepare_core_impl.h;
-#                                                  bis 1.3.0 .sim_build_calendar(), .sim_init_weights(),
-#                                                  .sim_build_schedule()), Tagesschleife und Abschluss des letzten
-#                                                  Jahres im C++-Kern (core/engine_core_impl.h; bis 1.3.0
-#                                                  .sim_make_actions(), .sim_run_days() mit .sim_day_*() und
-#                                                  .sim_close_years())
-#   sim_evaluate.R  .sim_evaluate() (Kern core/evaluate_core_impl.h), .sim_risk_free(),
-#                   .sim_result()   Auswertung und Ergebnisobjekt
-# Die Phasen geben ihre Ergebnisse als Werte zurueck; Argumente von simulation() werden unausgewertet
-# durchgereicht und erst beim ersten Gebrauch ausgewertet (wie vorher in einem Funktionskoerper).
+#
+# Diese Datei enthaelt: .SIM_PHASES, .SL_ANTEIL_TOL, .sim_restore_call(), .sim_study_env, .sim_memo_get(),
+#   .sim_memo_set(), .sim_memo_val(), .sim_memo_quiet(), .sim_days(), .frac_warn_col(), .tax_rates(),
+#   .sim_check_asset_fields(), .sim_nohandel(), .sim_nohandel_raster().
+# .Call-Huellen: src/b_gka.cpp (C_ind_mask, C_sl_kal_termin), registriert in src/init.cpp; Rechnung in
+#   slc_gka_kal.cpp, slc_gka_kal.h, slk_gka_handel.h (Kopien von core/).
 
 # Namen der Phasenfunktionen: Bedingungen, die direkt in einer Phase entstehen (stop()/warning() ohne
 # call. = FALSE, R-Fehler im Phasencode), tragen den Aufruf von simulation() (.sim_restore_call)
@@ -24,7 +16,7 @@
                  ".sim_engine_signal", ".sim_evaluate", ".sim_risk_free", ".sim_result",
                  ".tax_rates")
 
-# Schwelle der Gewichtssumme (seit 1.6.7 eine Konstante fuer simulation() und summary(strategy)): |Summe - 1| <= 1e-6
+# Schwelle der Gewichtssumme (seit 1.7.0 eine Konstante fuer simulation() und summary(strategy)): |Summe - 1| <= 1e-6
 .SL_ANTEIL_TOL <- 1e-6
 
 #' Aufruf von simulation() in Bedingungen aus den Phasen wiederherstellen
@@ -60,16 +52,6 @@
 #' @keywords internal
 #' @noRd
 .sim_study_env <- new.env(parent = emptyenv())
-.sim_study <- function() {
-  if (isTRUE(.sim_study_env$on)) return(FALSE)
-  .sim_study_env$on <- TRUE; .sim_study_env$m <- list()
-  .sim_study_env$prep <- .sim_study_env$seen <- .sim_study_env$never <- list()   # Studienkern (seit 1.6.5)
-  TRUE
-}
-.sim_study_end <- function(own) if (isTRUE(own)) {
-  .sim_study_env$on <- FALSE; .sim_study_env$m <- NULL
-  .sim_study_env$prep <- .sim_study_env$seen <- .sim_study_env$never <- NULL
-}
 .sim_memo_get <- function(what, key) {
   if (!isTRUE(.sim_study_env$on)) return(NULL)
   e <- .sim_study_env$m[[what]]
@@ -139,7 +121,7 @@
 #' @noRd
 .tax_rates <- function(rate, church_tax, guenstigerpruefung, marginal_rate, include_soli, soli_rate, who,
                        details = FALSE, tariff_on = FALSE) {
-  # seit 1.6.7 im Kern (research_vec op 36): Kirchensteuer (§ 32d Abs. 1 EStG: ESt = 25 % / (1 + 0,25 k), dazu Soli
+  # seit 1.7.0 im Kern (research_vec op 36): Kirchensteuer (§ 32d Abs. 1 EStG: ESt = 25 % / (1 + 0,25 k), dazu Soli
   # 5,5 % und KiSt k; die KiSt auf die ESt mit church_tax Prozent, ihr Sonderausgabenabzug wird bei der ESt nicht
   # abgebildet), Prozent-Konvention (Prozent -> Anteil) und Guenstigerpruefung (§ 32d Abs. 6 EStG: persoenlicher Satz
   # einschliesslich Soli und KiSt gegen den Abgeltungsteuersatz; im Tarifweg erst im Jahresabschluss). Fall: 0 keine
@@ -166,7 +148,7 @@
 #' Felder eines Assets der Strategie pruefen (seit 1.6.4)
 #'
 #' Zweck: Listen-Assets (ohne asset_config()) gehen durch dieselben Regeln wie asset_config(): share in (0, 1],
-#' spread >= 0 und endlich, partial_exemption in [0, 100], deliverable TRUE/FALSE, start als Datum, Signalspalten
+#' spread >= 0 und endlich, partial_exemption in \[0, 100\], deliverable TRUE/FALSE, start als Datum, Signalspalten
 #' als Name (bis 1.6.3 liefen negative Spreads, Teilfreistellung ueber 100 % oder start = NA still durch).
 #' Meldungen aus der Tabelle eingabe mit "simulation: Asset '<name>'" als Funktion.
 #' @keywords internal
@@ -179,12 +161,12 @@
     chk_stop("ke.zahl_bereich_prozent", w, "share", chk_range_text(0, 1, lo_open = TRUE))
   chk_num1(a[["share"]], w, "share", lo = 0, hi = 1, lo_open = TRUE)
   chk_num1(a[["spread"]], w, "spread", lo = 0, null_ok = TRUE)
-  if (!is.null(a[["spread"]])) .pruef_spread(a[["spread"]], w)   # seit 1.6.7 Grenze 200, Warnung ueber 20
+  if (!is.null(a[["spread"]])) .pruef_spread(a[["spread"]], w)   # seit 1.7.0 Grenze 200, Warnung ueber 20
   chk_num1(a[["partial_exemption"]], w, "partial_exemption", lo = 0, hi = 100, null_ok = TRUE)
   if (!is.null(a[["deliverable"]])) chk_bool1(a[["deliverable"]], w, "deliverable")   # Feld fehlt: Standard FALSE
   st <- a[["start"]]
   if (!is.null(st)) {
-    # seit 1.6.7 nach der Regel von .to_date() wie asset_config(start) (bis 1.6.6 as.Date: Text mit Anhang hinter dem
+    # seit 1.7.0 nach der Regel von .to_date() wie asset_config(start) (bis 1.6.6 as.Date: Text mit Anhang hinter dem
     # Tag still angenommen, Datum-Uhrzeit als Tag in UTC)
     d <- if (length(st) == 1L && (inherits(st, c("Date", "POSIXt")) || is.character(st)))
            tryCatch(.to_date(st, paste0(w, ": start"), strict = FALSE), error = function(e) NA) else NA
@@ -233,7 +215,7 @@
 
   # --- Eingabepruefung der Daten ---
   filled_attr <- attr(data, "filled")                 # series_align(): gefuellte Werte (Matrix)
-  rollen <- .sl_rollen(data)   # seit 1.6.7: Rollen vor der Umwandlung (Signalspalten mit Rolle "ereignis")
+  rollen <- .sl_rollen(data)   # seit 1.7.0: Rollen vor der Umwandlung (Signalspalten mit Rolle "ereignis")
   if (!identical(class(data), "data.frame")) data <- as.data.frame(data, stringsAsFactors = FALSE)  # z. B. tibble
   if (is.null(names(strategy)) || any(is.na(names(strategy)) | names(strategy) == ""))   # seit 1.6.4 auch NA
     stop(chk_msg("a.m_sim_check_inputs_3"))
@@ -261,7 +243,7 @@
       chk_stop("a.m_sim_check_inputs_8", nm, "tax = NULL")
     if (!is.character(a$trading) || length(a$trading) != 1L || !a$trading %in% c("bnh", "signal"))
       chk_stop("a.m_sim_check_inputs_9", nm)
-    if (!is.null(a[["wrapper"]])) {   # Fonds-Wrapper (wrapper.R)
+    if (!is.null(a[["wrapper"]])) {   # Fonds-Wrapper (wra_wrapper.R)
       if (!inherits(a[["wrapper"]], "SimLevWrapperConfig"))
         chk_stop("a.m_sim_check_inputs_10", nm)
       if (a$trading != "bnh")
@@ -298,7 +280,7 @@
   # eindeutig); sonst je Lauf wie bisher mit Meldung bzw. Fehler
   dates_ok <- !is.null(.sim_memo_get("dates", data$date))
   if (!dates_ok && anyNA(data$date)) stop(chk_msg("m.sim_check_inputs_2", which(is.na(data$date))[1]))
-  if (!dates_ok) chk_tage_ab1(data$date, "simulation: date")   # seit 1.6.7 kein Tag vor dem 01.01.0001
+  if (!dates_ok) chk_tage_ab1(data$date, "simulation: date")   # seit 1.7.0 kein Tag vor dem 01.01.0001
   if (!dates_ok && is.unsorted(data$date)) {
     o <- order(data$date)
     data <- data[o, , drop = FALSE]; rownames(data) <- NULL
@@ -308,7 +290,7 @@
   if (!dates_ok && anyDuplicated(data$date))
     stop(chk_msg("m.sim_check_inputs_3", format(data$date[anyDuplicated(data$date)]), sum(duplicated(data$date))))
   if (!dates_ok) .sim_memo_set("dates", data$date)
-  # Fonds-Wrapper: Anteilswert je Wrapper-Asset aus den inneren Spalten (wrapper.R) als Kursspalte mit dem
+  # Fonds-Wrapper: Anteilswert je Wrapper-Asset aus den inneren Spalten (wra_wrapper.R) als Kursspalte mit dem
   # Asset-Namen anhaengen (NA vor dem Beginn und an Tagen ohne inneren Kurs); danach ist das Asset ein
   # gewoehnliches asset_config ohne wrapper. splits gelten fuer die inneren Spalten, nicht fuer den Anteilswert.
   wrapper_navs <- NULL
@@ -344,7 +326,7 @@
   all_na <- Reduce(`&`, lapply(names(strategy), function(nm) is.na(data[[nm]])))
   if (all_na[1]) stop(chk_msg("a.m_sim_check_inputs_16"))
   pre_filled <- pre_filled | all_na
-  # seit 1.6.7 ohne passendes Attribut filled die Regel auto der Indikatoren (Kern trading_mask, Modus auto, Regel "nur
+  # seit 1.7.0 ohne passendes Attribut filled die Regel auto der Indikatoren (Kern trading_mask, Modus auto, Regel "nur
   # mit Wert") je Anlage: eine Zeile, an der keine Anlage handelt (bei Daten mit Sonntagszeilen Kurs wie die Vorzeile
   # oder NA), gilt als aufgefuellter Tag; Hinweis mit der Zahl dieser Tage
   if (!(is.matrix(filled_attr) && nrow(filled_attr) == nrow(data) && length(fc)) && nrow(data) > 1L &&
@@ -359,7 +341,7 @@
       message(chk_msg("kal.sim_auto", "simulation", sum(neu)))
     }
   }
-  # seit 1.6.7: Tage ohne eigenen Handel je Anlage (Attribut filled der Spalte, NA im Kurs, Tage ohne Handel des
+  # seit 1.7.0: Tage ohne eigenen Handel je Anlage (Attribut filled der Spalte, NA im Kurs, Tage ohne Handel des
   # Depots); nur wenn eine Anlage ab ihrem ersten Kurs an einem Handelstag des Depots nicht handelt (sonst NULL wie
   # bisher). Die Regel auto der Indikatoren gilt nur fuer das Depot (eine Anlage mit konstantem Kurs handelt).
   nohandel <- .sim_nohandel(data, names(strategy), pre_filled, fc, filled_attr)
@@ -392,7 +374,7 @@
       data[[nm]] <- .fill_na(v, "locf")
     }
   }
-  # seit 1.6.7 Signal- und Ereignisspalten (signal_buy, signal_sell, event_col) wie logische: NA heisst kein Signal
+  # seit 1.7.0 Signal- und Ereignisspalten (signal_buy, signal_sell, event_col) wie logische: NA heisst kein Signal
   # (Hinweis mit Spalte, Zahl und erstem Datum; bis 1.6.6 in Kalendertabellen ein roher Abbruch), 0/1 als TRUE/FALSE
   # (an aufgefuellten Tagen FALSE, nie fortgeschrieben oder rueckwaerts gefuellt); andere Spalten prueft spaeter
   # chk_col_signal
@@ -410,7 +392,7 @@
       data[[cc]] <- v
     }
   }
-  # seit 1.6.7: Kauf-/Verkaufsspalten mit der Rolle "ereignis" (Einzeltag-Signale, series_roles()): ein Signal an einem
+  # seit 1.7.0: Kauf-/Verkaufsspalten mit der Rolle "ereignis" (Einzeltag-Signale, series_roles()): ein Signal an einem
   # Tag ohne Handel gilt am naechsten Handelstag (Kern sl_kal_termin, lag 0; ohne Handelstag danach entfaellt es); ohne
   # Rolle bleibt eine Signalspalte ein Pegel (der Wert eines Tags ohne Handel wirkt nicht)
   for (cc in intersect(setdiff(sig_cols, event_col), names(rollen)[rollen == "ereignis"])) {
@@ -510,7 +492,7 @@
   fee_dca <- if (is.null(dca_fee)) fee_order else .fee_spec(dca_fee, "simulation", "dca_fee")
   fees_on <- !is.null(fee_order) || !is.null(fee_dca)
   .fee_env$paid <- 0
-  # base_rate: KEINE Division hier; die Tagesengine teilt bei der Vorabpauschale durch 100 (core/engine_core_impl.h)
+  # base_rate: KEINE Division hier; die Tagesengine teilt bei der Vorabpauschale durch 100 (core/slk_sim_engine.h)
 
   # Gewichtssumme validieren
   total_weight <- .sim_memo_val("share", strategy, function() sum(sapply(strategy, function(a) a$share), na.rm = TRUE))
@@ -540,7 +522,7 @@
        no_split = wraps, wrappers = if (isTRUE(details)) wrapper_navs)
 }
 
-# seit 1.6.7: Tage ohne eigenen Handel je Anlage (Zeilen x Anlagen, TRUE = handelt nicht): Tage ohne Handel des Depots,
+# seit 1.7.0: Tage ohne eigenen Handel je Anlage (Zeilen x Anlagen, TRUE = handelt nicht): Tage ohne Handel des Depots,
 # NA im Kurs und das Attribut filled der Spalte; NULL, wenn alle Anlagen an jedem Handelstag des Depots handeln (Kern:
 # wie bisher) oder nur eine Anlage
 .sim_nohandel <- function(data, nms, pre_filled, fc, filled_attr) {
@@ -554,7 +536,7 @@
   if (any(nhm & !pre_filled)) nhm else NULL
 }
 
-# seit 1.6.7: Tage ohne eigenen Handel je Anlage (.sim_nohandel, Datenzeilen) auf die Tage der Engine (Kalenderraster:
+# seit 1.7.0: Tage ohne eigenen Handel je Anlage (.sim_nohandel, Datenzeilen) auf die Tage der Engine (Kalenderraster:
 # Tage ohne Datenzeile handeln nicht); Spalten in der Reihenfolge nm
 .sim_nohandel_raster <- function(nh, flag_date, dates, nm) {
   j <- .date_match(flag_date, dates)

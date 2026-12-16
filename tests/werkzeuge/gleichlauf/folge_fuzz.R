@@ -1,21 +1,19 @@
 # tests/werkzeuge/gleichlauf/folge_fuzz.R – Fuzz der R-Nachbildungen für Folgen, Einteilen und Datum in Python und
-# Julia (seit 1.6.7 im Kern: core/slc_rbase_vec.cpp sl_r_seq_colon, sl_r_seq_out, sl_r_seq_by, sl_r_cut_n;
-# core/slc_kal.cpp sl_kal_seq_month; Kalender über sl_r_civil_from_days/sl_r_days_from_civil; bis 1.6.6 je Sprache).
+# Julia (seit 1.7.0 im Kern: core/slc_gnu_rbase_vec.cpp sl_r_seq_out, sl_r_seq_by, sl_r_cut_n;
+# core/slc_gka_kal.cpp sl_kal_seq_month; Kalender über sl_r_civil_from_days/sl_r_days_from_civil; bis 1.6.6 je Sprache).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/folge_fuzz.R <n> <seed>
 #
 # Erzeugt <n> Fälle im Format der Referenzfälle (tests/gleichlauf/erzeugen/ref_tools.R) als Modul folge_fuzz. R rechnet
 # mit Basis-R, Python und Julia mit ihren Nachbildungen:
-#   c  seq(a, b) (`:`) ↔ withdrawal._seq_from_to: ganze und gebrochene a, Abstand knapp unter/über einer ganzen Zahl
-#      (auch im Band von FLT_EPSILON), absteigend, a = b, |a| über 2^31,
-#   l  seq(a, b, length.out = n) ↔ dependence._seq_len_out (n >= 1, endliche Differenz) und param_search._seq_len_out
+#   l  seq(a, b, length.out = n) ↔ _pz_abh._seq_len_out (n >= 1, endliche Differenz) und _pz_ueb._seq_len_out
 #      (n 0 bis 50 und gebrochen; a = b, ±0, Differenz mit Überlauf),
-#   b  seq(a, b, by = s) ↔ param_search._seq_by (Differenz 0, relative Spanne unter 100 eps, Überlauf, falsches
+#   b  seq(a, b, by = s) ↔ _pla_param_search._seq_by (Differenz 0, relative Spanne unter 100 eps, Überlauf, falsches
 #      Vorzeichen),
-#   k  cut(x, k, labels = FALSE) ↔ dependence._cut_n (NA, ±0, konstant, k 2 bis 10; NA als 0 umgesetzt),
-#   d  seq.Date(s, by = "<k> months|years", length.out = 2)[2] ↔ sensitivity._seq_date_2nd (Monatsenden 28. bis 31.,
+#   k  cut(x, k, labels = FALSE) ↔ _reg_dependence._cut_n (NA, ±0, konstant, k 2 bis 10; NA als 0 umgesetzt),
+#   d  seq.Date(s, by = "<k> months|years", length.out = 2)[2] ↔ _pla_sensitivity._seq_date_2nd (Monatsenden 28. bis 31.,
 #      29.02., k von -1200 bis 1200 Monaten; Jahre 101 bis 9899),
-#   v  (Jahr, Monat, Tag) eines Tages ↔ data_prep._days_to_civil und zurück ↔ data_prep._civil_to_days.
+#   v  (Jahr, Monat, Tag) eines Tages ↔ _sim_data_prep._days_to_civil und zurück ↔ _kon_data_prep._civil_to_days.
 # Warnungen und Fehler mit ihren Aufrufen (r_calls) wie sim_fuzz.R.
 #
 # Prüfung (tests/werkzeuge/gleichlauf/run.py, Schritt 5): abgelegte Referenz (R 1.6.6, run.py --ref-erzeugen 166), R neu
@@ -25,7 +23,7 @@ args <- commandArgs(TRUE)
 N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] else 20261128)
 ref_bereich("folge_fuzz", alle = TRUE); ref_init("folge_fuzz")
 
-PY <- paste0("import math\nfrom simlev import dependence as DEP, param_search as PS, sensitivity as SE, data_prep as DP, withdrawal as W\n",
+PY <- paste0("import math\nfrom simlev import _pla_sensitivity as SE, _ent_withdrawal as W\nfrom namensraum import namensraum\nPS = namensraum('_ueb_param_search', '_pz_ueb', '_pla_param_search')\nfrom namensraum import namensraum\nDEP = namensraum('_abh_dependence', '_pz_abh', '_reg_dependence')\nfrom namensraum import namensraum\nDP = namensraum('_sim_data_prep', '_kon_data_prep')\n",
              "NA = simlev._r.fmt.NA_REAL\nvek = lambda x: np.atleast_1d(np.asarray(x, dtype=np.float64))\n")
 JL <- paste0("DEP = SL.Dependence; PS = SL.ParamSearch; SE = SL.Sensitivity; DP = SL.DataPrep; W = SL.Withdrawal\n",
              "vek(x) = x isa AbstractVector ? collect(Float64, x) : [Float64(x)]\n")
@@ -36,18 +34,8 @@ ganz <- function(v) sprintf("%.0f", v)
 
 for (kk in seq_len(N)) {
   set.seed(seed0 + kk)
-  typ <- pick(c("c", "l", "l", "b", "k", "k", "d", "d", "v"))
-  if (typ == "c") {
-    a <- pick(list(sample(-50:150, 1), round(runif(1, -50, 50), pick(1:3)), pick(c(2^31 + 3, -2^31 - 7.5, 1e10))))
-    d <- sample(0:60, 1) + pick(c(0, 0, -1e-9, 1e-9, -1e-7, -1.3e-7, 1e-7, 0.5, -0.25))
-    if (d < 0) d <- 0
-    b <- a + if (coin(0.3)) -d else d
-    fuzz_case(sprintf("c%05d", kk),
-      r = sprintf("as.numeric(seq(%s, %s))", num(a), num(b)),
-      py = paste0(PY, sprintf("result = W._seq_from_to(%s, %s)", pnum(a), pnum(b))),
-      jl = paste0(JL, sprintf("result = W._seq_from_to(%s, %s)", jnum(a), jnum(b))),
-      inputs = list())
-  } else if (typ == "l") {
+  typ <- pick(c("l", "l", "b", "k", "k", "d", "d", "v"))
+  if (typ == "l") {
     a <- pick(list(runif(1, -10, 10), 0, -0, 1, round(rnorm(1) * 100), 1e-300, 1e308, -1.5e308))
     b <- pick(list(runif(1, -10, 10), a, 0, -0, 1, 1.7e308, -1e308, 2^53))
     fin <- is.finite(b - a)

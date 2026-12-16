@@ -11,7 +11,7 @@ Fallmenge:
   * Katalog: alle Fälle der Dateien ``tests/{gleichlauf,fehler,ausgabe}/faelle/*.jsonl.gz`` (Szenario = ein Fall,
     Tabelle = ein Fall je Zeile); Bereich ``<gruppe>/<datei>``.
   * Zufallsfamilien: die Eingaben der abgelegten Referenz ``<zufall>/{quick,full}/<name>_fuzz.jsonl.gz`` (Standard
-    ``/home/claude/gleichlauf_ref/166``, Modus quick bzw. voll = full); Bereich ``fuzz/<name>``. Familien, deren Fälle
+    ``$SIMLEV_GLEICHLAUF_REF/166``, ohne Variable ``~/gleichlauf_ref/166``; Modus quick bzw. voll = full); Bereich ``fuzz/<name>``. Familien, deren Fälle
     der Gleichlauf-Lauf frisch mit R erzeugt (date, rbase, tariff, ind, cop, vine, Engine-Zufallsfälle, Breite), fehlen:
     ohne R gibt es ihre Eingaben nicht.
   * ``--nur MUSTER``: nur Bereiche, auf die eines der Muster passt (``*`` = beliebige Zeichen).
@@ -53,7 +53,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 GRUPPEN = ("gleichlauf", "fehler", "ausgabe")
-ZUFALL_STANDARD = "/home/claude/gleichlauf_ref/166"
+ZUFALL_STANDARD = os.path.join(os.environ.get("SIMLEV_GLEICHLAUF_REF") or os.path.expanduser("~/gleichlauf_ref"), "166")
 MODUS_DIR = {"quick": "quick", "voll": "full"}
 # Familien des Gleichlauf-Laufs ohne abgelegte Eingaben (frisch mit R erzeugt), mit Grund
 OHNE_R_NICHT = {
@@ -548,7 +548,7 @@ def rss_mb(pid):
 
 def starte_arbeiter(log):
     env = dict(os.environ, LC_ALL="C.UTF-8", PYTHONDONTWRITEBYTECODE="1")
-    p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--arbeiter"], stdin=subprocess.PIPE,
+    p = subprocess.Popen([sys.executable, "-I", "-B", os.path.abspath(__file__), "--arbeiter"], stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, stderr=log, env=env, cwd=ROOT)
     return p, Zeilenleser(p.stdout.fileno())
 

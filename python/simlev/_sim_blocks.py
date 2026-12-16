@@ -1,10 +1,6 @@
 """Bausteine für ``simulation()`` (Gegenstück zu ``r/R/sim_blocks.R``).
 
-Jeder Baustein ist ein Konstruktor mit Prüfung der Argumente (deutsche Meldungen wie in R), einer
-R-Klasse (``RList`` mit ``r_class``) und einer Druckausgabe wie die R-``print``-Methode:
-
 - ``sim_costs(order_fee, dca_fee)``                                → ``costs``
-- ``dca_plan(value, span, days, unit, anchor, start, skip, fill_deficits, drawdown)``   → ``dca``
 - ``rebalance_plan(span, days, unit, anchor, start, skip, thresh, thresh_type, event_col, event_mode,
   event_weight)``                                                  → ``rebalance``
 - ``split_rule(thresh)``                                           → ``splits``
@@ -12,14 +8,15 @@ R-Klasse (``RList`` mit ``r_class``) und einer Druckausgabe wie die R-``print``-
   guenstigerpruefung, income, harvest)`` mit ``income_rate``, ``income_tariff``, ``harvest_rule``
                                                                    → ``tax``
 
-``None`` heißt aus. ``_sim_from_blocks`` übersetzt die Bausteine in die internen Werte der Engine
-(``engine._simulation_flat``), die unverändert rechnet. ``funds_costs(fee, performance_fee)`` ist der
-Kostenbaustein für den Fonds-Wrapper (folgt); ``simulation()`` nimmt ihn nicht an (der alte
-Fondsmodus ist entfernt).
+Diese Datei enthält: _Dflt(), _one_num(), _blk_num(), _blk_lgl(), _blk_frac_warn(), _blk_days(), _blk_start(),
+  _fee_norm(), _blk_span_max(), _blk_check(), _blk_print(), _custody_text(), _fee_text(), _sched_text(),
+  _start_text(), _is_scalar_income(), SimLevSimCosts(), SimLevRebalancePlan(), SimLevSplitRule(), _income_text(),
+  _harvest_text(), SimLevIncomeRate(), SimLevIncomeTariff(), SimLevHarvestRule(), SimLevTaxProfile(),
+  SimLevFundsCosts(), _mk(), _BLK_DOC_KOPF, _BLK_DOC_SCHLUSS, _blk_doc(), funds_costs(), _sim_from_blocks(),
+  _sim_call().
 """
 from __future__ import annotations
 
-import inspect
 import math
 import re
 from typing import Any, Mapping
@@ -29,17 +26,21 @@ import pandas as pd
 
 from ._r.rformat import r_as_character, r_deparse, r_format1
 from ._r.rlist import RList
-from ._sim_base import (_Default, _as_date, _check_taxable_income, _fee_spec, _is_bool, _is_num, _num_vec,
-                        _stop, _unwrap, _warn)
-from .config import _match_arg, _fmt15 as _fmt   # format(x, digits = 15), R: .blk_fmt (seit 1.6.4 eine Fassung)
-from ._tax_tariff import SimLevTaxTariff, tax_tariff
-from ._util import _MISSING, _Missing
-from ._pruefen import chk_msg   # seit 1.6.5
-from ._pruefen import _to_float, chk_int1, chk_scalar, chk_stop
+from ._sim_base import _Default, _as_date, _check_taxable_income, _fee_spec, _is_bool, _num_vec, _stop, _unwrap, _warn
+from ._r.rformat import _is_num
+from ._por_util import _match_arg  # format(x, digits = 15), R: .blk_fmt (seit 1.6.4 eine Fassung)
+from ._sim_config import _fmt15 as _fmt  # format(x, digits = 15), R: .blk_fmt (seit 1.6.4 eine Fassung)
+from ._sim_tax_tariff import SimLevTaxTariff, tax_tariff
+from ._grx_util import _MISSING
+from ._kon_util import _Missing
+from ._ipr_pruefen import chk_msg   # seit 1.6.5
+from ._ipr_pruefen import _to_float, chk_int1, chk_scalar, chk_stop
 
-__all__ = ["sim_costs", "dca_plan", "rebalance_plan", "split_rule", "tax_profile", "income_rate", "income_tariff",
-           "harvest_rule", "funds_costs", "SimLevSimCosts", "SimLevDcaPlan", "SimLevRebalancePlan", "SimLevSplitRule",
-           "SimLevTaxProfile", "SimLevIncomeRate", "SimLevIncomeTariff", "SimLevHarvestRule", "SimLevFundsCosts"]
+__all__ = [
+    "sim_costs", "rebalance_plan", "split_rule", "tax_profile", "income_rate", "income_tariff", "harvest_rule",
+    "funds_costs", "SimLevSimCosts", "SimLevRebalancePlan", "SimLevSplitRule", "SimLevTaxProfile", "SimLevIncomeRate",
+    "SimLevIncomeTariff", "SimLevHarvestRule", "SimLevFundsCosts"
+]
 
 
 class _Dflt(float):
@@ -95,7 +96,7 @@ def _blk_start(who: str, x: Any) -> None:
     Länge 1, Meldung ohne Eingabewert)."""
     if x is None:
         return
-    from .config import _is_date_like, _start_days
+    from ._sim_config import _is_date_like, _start_days
     try:
         # seit 1.6.5 Text nach der Regel von .to_date() (bis 1.6.4 wie as.Date)
         d = _start_days(x, "%s: start" % who) if _is_date_like(x) else None
@@ -176,7 +177,7 @@ def _sched_text(span: Any, unit: str, days: Any, anchor: str) -> str:
 def _start_text(x: Any) -> str:
     if x is None:
         return "erster Datentag"
-    from ._dates import fmt_date
+    from ._sim_dates import fmt_date
     return fmt_date(_as_date(x))
 
 
@@ -199,23 +200,6 @@ class SimLevSimCosts(RList):
         if self.get("custody_fee") is not None:   # seit 1.6.5
             rows.append(("Depotgebühr", _custody_text(self["custody_fee"])))
         return _blk_print("Kosten (sim_costs)", rows)
-
-
-class SimLevDcaPlan(RList):
-    """Sparplan (R: ``dca_plan()``)."""
-    r_class = ("SimLevDcaPlan",)
-
-    def format(self) -> str:
-        return _blk_print("Sparplan (dca_plan)",
-                          [("Betrag", "%s EUR je Termin" % _fmt(self["value"])),
-                           ("Termine", _sched_text(self["span"], self["unit"], self["days"], self["anchor"])),
-                           ("Bezugsdatum", _start_text(self["start"])),
-                           ("Erster Simulationstag", "ausgelassen" if self["skip"] is True else "mit Termin"),
-                           ("Verteilung", "zuerst Wert-Defizite auffüllen, Rest nach Strategie-Gewichten"
-                            if self["fill_deficits"] is True else "nach Strategie-Gewichten")]
-                          # seit 1.6.7: nur, wenn nicht der Standard (zeitgewichteter Wertindex)
-                          + ([("Drawdowns", "auf dem Depotwert (mit Einzahlungen)")]
-                             if self.get("drawdown") == "worth" else []))
 
 
 class SimLevRebalancePlan(RList):
@@ -365,7 +349,7 @@ def sim_costs(order_fee: Any = None, dca_fee: Any = None, *, custody_fee: Any = 
         order_fee: ``sim_costs``: Ordergebühr: ``None`` (keine, Standard), eine Zahl (feste Gebühr in EUR je
             Order) oder ``{"fixed": ..., "percent": ..., "min": ..., "max": ...}`` mit ``fixed``, ``min``, ``max``
             in EUR und ``percent`` in Prozent des Ordervolumens, z. B. ``{"fixed": 4.9, "percent": 0.25, "max":
-            59}``. Gebühr = min(max(fixed + percent / 100 · Volumen, min), max): ``min`` und ``max`` begrenzen die Summe, nicht nur den Prozentteil (z. B. fixed 1, percent 0,25, min 2, max 20: 2, 20 und 20 EUR bei 100, 10 000 und 100 000 EUR). Die Gebühr erhöht beim Kauf den Einstandskurs (Anschaffungsnebenkosten) und mindert beim
+            59}``. Gebühr = min(max(fixed + percent / 100 · Volumen, min), max): ``min`` und ``max`` begrenzen die Summe, nicht nur den Prozentteil (z. B. fixed 1, percent 0,25, min 2, max 20: 2, 20 und 20 EUR bei 100, 10 000 und 100 000 EUR). Das Volumen ist beim Kauf der Kaufbetrag nach Abzug der Gebühr (Startkauf von 2000 EUR mit fixed 1, percent 0,25: Gebühr 5,985 EUR, nicht 6 EUR), beim Verkauf der Verkaufsbetrag vor Abzug der Gebühr. Die Gebühr erhöht beim Kauf den Einstandskurs (Anschaffungsnebenkosten) und mindert beim
             Verkauf den Erlös (Veräußerungskosten); steuerlich wirkt sie damit gewinnmindernd. Zusätzlich zum
             Spread je Asset (``spread`` in ``asset_config``; einen Spread für die ganze Simulation gibt es nicht).
             Unbekannte Listenfelder (z. B. ``fix`` statt ``fixed``) und negative Gebühren führen zu einem Fehler;
@@ -400,83 +384,6 @@ def sim_costs(order_fee: Any = None, dca_fee: Any = None, *, custody_fee: Any = 
     # Feld custody_fee nur, wenn gesetzt (ohne Depotgebühr derselbe Baustein wie bis 1.6.4)
     return _mk(SimLevSimCosts, [("order_fee", order_fee), ("dca_fee", dca_fee)]
                + ([("custody_fee", custody_fee)] if custody_fee is not None else []))
-
-
-@_blk_doc
-def dca_plan(value: Any = _MISSING, span: Any = _MISSING, days: Any = None, *,
-             unit: Any = ("month", "quarter", "year"), anchor: Any = ("start", "end"), start: Any = None,
-             skip: Any = False, fill_deficits: Any = False, drawdown: Any = ("twr_index", "worth")) -> SimLevDcaPlan:
-    """Baustein für simulation (gemeinsamer Text in ``_BLK_DOC_KOPF`` und ``_BLK_DOC_SCHLUSS``).
-    Args:
-        value: ``dca_plan``: Betrag je Sparplan-Termin in EUR; Pflicht, eine einzelne endliche Zahl ``> 0``
-            (Vektor, ``NA`` oder Text: Fehler).
-        span: ``dca_plan``: Abstand zwischen zwei Terminen in Perioden von ``unit`` (z. B. ``3`` mit ``"month"`` =
-            alle drei Monate); Pflicht, eine einzelne ganze Zahl ``>= 1`` (sonst Fehler). ``rebalance_plan``:
-            Rebalancing-Intervall in Perioden von ``unit``; ``None`` (Standard) = 1, sonst eine einzelne endliche
-            Zahl ``>= 1`` (seit 1.6.4 eine ganze Zahl; vorher lief z. B. 1.5 wie 1), höchstens 2147483647 (bei ``"quarter"`` 715827882).
-        days: Integer-Vektor (keine Matrix, mindestens ein Tag) oder ``None``. Tag(e) innerhalb jeder Periode (1--31): bei ``"month"`` Tag des
-            Monats, bei ``"quarter"`` Tag im ersten Monat der Periode, bei ``"year"`` Tag im Januar; mit ``anchor
-            = "end"`` rückwärts vom Periodenende gezählt (1 = letzter Tag). Nicht existierende Tage entfallen (z.
-            B. Tag 31 im April, bei ``"end"`` Tag 31 vom Ende im Februar). Werte außerhalb von 1--31 oder nicht
-            ganzzahlig: Fehler; doppelte Tage ergeben nur einen Termin (Warnung, der Baustein enthält jeden Tag
-            einmal). Fallen bei Handelstagsdaten mehrere Sparplantermine auf denselben Handelstag (Verschiebung
-            von Wochenenden), wird je Termin eine Rate eingezahlt. ``None`` (Standard) = erster Tag der Periode.
-        unit: Einheit des Abstands: ``"month"`` (Standard), ``"quarter"`` oder ``"year"``. Perioden beginnen am
-            Monatsersten des Startmonats (``start`` bzw. erster Datentag), bei ``"year"`` am 1. Januar; Quartale
-            sind daher nicht zwingend Kalenderquartale.
-        anchor: Bezugspunkt für ``days``: ``"start"`` (Standard, ab Periodenbeginn) oder ``"end"`` (ab
-            Periodenende). Ohne ``days`` wirkungslos.
-        start: Date, Zeitpunkt oder ``"JJJJ-MM-TT"`` (keine Zahl) oder ``None``. Bezugsdatum des Terminplans: Die Perioden beginnen am
-            Monatsersten dieses Datums (bei ``"year"`` am 1. Januar); Termine vor dem ersten Datentag entfallen.
-            Kein Datum: Fehler beim Anlegen; liegt das Datum nach dem letzten Datentag, bricht ``simulation()``
-            mit Fehler ab. ``None`` (Standard) = erster Tag von ``data``.
-        skip: Logisch. ``dca_plan``: Sparplan-Termin am ersten Simulationstag auslassen (Termine an anderen Tagen
-            bleiben). ``rebalance_plan``: Rebalancing-Termin am ersten Simulationstag auslassen. Mit ``event_col``
-            und ``event_mode = "replace"`` (Rebalancing nur an Ereignistagen) heißt ``skip = True``: am ersten Tag
-            nicht umschichten, das Startkapital wird wie ohne Rebalancing angelegt; mit ``skip = False`` wird am
-            ersten Tag (und am Starttag später startender Assets) über das Rebalancing nach Zielgewichten gekauft.
-            Standard: ``False``.
-        fill_deficits: ``dca_plan``: ``False`` (Standard): Jede Rate wird fix nach den **Strategie-Gewichten**
-            (``share``) verteilt, renormiert über die aktiven Assets — 70:30 bleibt 70:30, unabhängig von der
-            Depot-Drift. ``True``: Die Rate wirkt als Mini-Rebalancing — sie füllt zuerst die Wert-Defizite zu den
-            Strategie-Zielen; ein Rest wird nach Strategie-Gewichten verteilt.
-        drawdown: ``dca_plan``: Grundlage der Drawdowns (und von ``max_drawdown``, Ulcer, Calmar, Martin, Serenity)
-            mit Sparplan: ``"twr_index"`` (Standard) = zeitgewichteter Wertindex (Einzahlungen heben keinen
-            Verlust auf, die Rendite dazu ist ``ttwror``) oder ``"worth"`` = Depotwert mit Einzahlungen (die
-            Rendite dazu ist ``cagr``). Ohne Sparplan gilt immer der Depotwert. Seit 1.6.7; bis 1.6.6 hing die
-            Grundlage vom ersten Zufluss in den Daten ab.
-
-    Beispiel::
-
-        import numpy as np, pandas as pd, simlev
-        rng = np.random.default_rng(1)
-        n = 730
-        d = pd.DataFrame({"date": pd.date_range("2020-01-01", periods=n)})
-        d["A"] = 100 * 1.0003 ** np.arange(n)
-        r = simlev.simulation(d, simlev.create_strategy(A=simlev.asset_config(asset_class="etf")),
-                              dca=simlev.dca_plan(100, 1))
-        print(r["worth"][-1], r["invested"][-1])
-    """
-    who = "dca_plan"
-    value = None if isinstance(value, _Missing) else chk_scalar(value)   # Länge 1 wie Einzelwert
-    span = None if isinstance(span, _Missing) else chk_scalar(span)
-    unit, anchor, start, skip, fill_deficits, drawdown = (chk_scalar(v) for v in (unit, anchor, start, skip,
-                                                                                   fill_deficits, drawdown))
-    if not _one_num(value) or value <= 0:
-        _stop(chk_msg("a.m_one", who))
-    days = _blk_days(who, days)
-    unit = _match_arg(unit, ("month", "quarter", "year"), "unit", fn="dca_plan")
-    anchor = _match_arg(anchor, ("start", "end"), "anchor", fn="dca_plan")
-    # seit 1.6.4 Obergrenze; eine Meldung (ganz_bis) statt zweier Formen
-    chk_int1(span, who, "span", lo=1, hi=_blk_span_max(unit))
-    _blk_start(who, start)
-    _blk_lgl(who, skip, "skip")
-    _blk_lgl(who, fill_deficits, "fill_deficits")
-    # seit 1.6.7: Grundlage der Drawdowns; Feld nur, wenn nicht der Standard (sonst derselbe Baustein wie bis 1.6.6)
-    drawdown = _match_arg(drawdown, ("twr_index", "worth"), "drawdown", fn="dca_plan")
-    return _mk(SimLevDcaPlan, [("value", value), ("span", span), ("days", days), ("unit", unit), ("anchor", anchor),
-                               ("start", start), ("skip", bool(skip)), ("fill_deficits", bool(fill_deficits))]
-               + ([("drawdown", drawdown)] if drawdown != "twr_index" else []))
 
 
 @_blk_doc
@@ -702,16 +609,16 @@ def harvest_rule(day: Any = "12-15", loss_pot: Any = True, cost_check: Any = Tru
     Args:
         day: ``harvest_rule``: Termin als ``"MM-TT"`` (Standard ``"12-15"``); genutzt wird der erste Handelstag ab
             diesem Datum, vor dem 31.12. (sonst Fehler). Nur Ziffern 0--9; seit 1.6.4 Monat 01 bis 12 und Tag 01 bis 31.
-            Seit 1.6.7 je Anlage ihr erster eigener Handelstag ab dem Termin; handelt sie bis zum 30.12. nicht mehr,
+            Seit 1.7.0 je Anlage ihr erster eigener Handelstag ab dem Termin; handelt sie bis zum 30.12. nicht mehr,
             erntet sie an ihrem letzten Handelstag vor dem Termin (Hinweis; bis 1.6.6 entfiel die Ernte des Jahres).
         loss_pot: ``harvest_rule``: Auch den Verlusttopf durch realisierte Gewinne nutzen? Standard True:
             realisierte Gewinne gehen zuerst gegen den Verlusttopf (§ 20 Abs. 6 EStG), die Ernte reicht bis
-            Verlusttopf plus freier Pauschbetrag; seit 1.6.7 nur, wenn sie dabei Pauschbetrag nutzt (den Topf allein
+            Verlusttopf plus freier Pauschbetrag; seit 1.7.0 nur, wenn sie dabei Pauschbetrag nutzt (den Topf allein
             zu verbrauchen spart keine Steuer, er verfällt nicht). False: mit Verlusttopf keine Ernte (der
             Pauschbetrag bliebe ungenutzt).
         cost_check: ``harvest_rule``: Nur ernten, wenn die Steuerersparnis (Steuersatz mal genutzter Sparer-
             Pauschbetrag) den Wertverlust durch Verkauf und Rückkauf (Spread und Ordergebühren beider Seiten, zum
-            Kurs des Tages) übersteigt? Standard True (seit 1.6.7); False erntet wie bis 1.6.6 auch, wenn die Kosten
+            Kurs des Tages) übersteigt? Standard True (seit 1.7.0); False erntet wie bis 1.6.6 auch, wenn die Kosten
             höher sind.
 
     Beispiel::
@@ -726,7 +633,7 @@ def harvest_rule(day: Any = "12-15", loss_pot: Any = True, cost_check: Any = Tru
         _stop(chk_msg("a.m_harvest_rule"))   # seit 1.6.4 mit den Bereichen (F8)
     _blk_lgl("harvest_rule", loss_pot, "loss_pot")
     _blk_lgl("harvest_rule", cost_check, "cost_check")
-    # seit 1.6.7: Prüfung der Kosten; Feld nur, wenn nicht der Standard (sonst derselbe Baustein wie bis 1.6.6)
+    # seit 1.7.0: Prüfung der Kosten; Feld nur, wenn nicht der Standard (sonst derselbe Baustein wie bis 1.6.6)
     return _mk(SimLevHarvestRule, [("day", day), ("loss_pot", bool(loss_pot))]
                + ([] if cost_check is True else [("cost_check", False)]))
 
@@ -740,7 +647,7 @@ def tax_profile(rate: Any = _Dflt(26.375), *, church_tax: Any = 0, sparer_pausch
         rate: ``tax_profile``: Kapitalertragsteuersatz inkl. Solidaritätszuschlag **in Prozent** (z. B. ``26.375``
             = 25 % KapESt + 5,5 % Soli), zulässig 0 bis 100. Werte zwischen 0 und 1 (vermutlich ein Anteil) werden
             mit Warnung als Prozent gelesen. Gilt nur ohne Kirchensteuer: ``rate`` zusammen mit ``church_tax > 0``
-            ergibt einen Fehler, seit 1.6.7 auch, wenn eine Studie ``church_tax`` über den Pfad
+            ergibt einen Fehler, seit 1.7.0 auch, wenn eine Studie ``church_tax`` über den Pfad
             ``"tax.church_tax"`` zu einem Profil mit eigenem Satz setzt (bis 1.6.6 wurde der eigene Satz dann still
             durch den Satz nach § 32d Abs. 1 EStG ersetzt). Standard: ``26.375``.
         church_tax: ``tax_profile``: Kirchensteuersatz in Prozent (``8`` oder ``9``; Standard ``0``). Setzt den
@@ -765,7 +672,7 @@ def tax_profile(rate: Any = _Dflt(26.375), *, church_tax: Any = 0, sparer_pausch
             einer Spalte in ``data`` mit täglichen Basiszinswerten in Prozent (wie ``risk_free``; seit 1.6.4 Zahlen ohne
             ``NA``, Jahre ohne Basiszins als 0; für ein Jahr zählt der Wert vom ersten Handelstag, § 18 Abs. 4 InvStG). Zahlen zwischen 0 und 0,05
             (vermutlich Anteil) werden mit Warnung als Prozent gelesen, für eine Spalte gilt dieselbe Schwelle für
-            den Median; fehlt die Spalte, bricht ``simulation()`` mit Fehler ab. Seit 1.6.7 gibt ``simulation()`` mit
+            den Median; fehlt die Spalte, bricht ``simulation()`` mit Fehler ab. Seit 1.7.0 gibt ``simulation()`` mit
             ``None`` und mindestens einem Investmentfonds einen Hinweis aus: ohne Basiszins fehlt die
             Vorabpauschale, bis zum Verkauf erscheinen Depotwert zu hoch und Steuern zu niedrig (ein Basiszins gilt
             nicht für alle Jahre).
@@ -783,7 +690,7 @@ def tax_profile(rate: Any = _Dflt(26.375), *, church_tax: Any = 0, sparer_pausch
             § 20-Produkten Gewinne bis zum noch freien Sparer-Pauschbetrag (und mit ``loss_pot`` bis zur Höhe des
             Verlusttopfs) realisiert und sofort wieder angelegt („Freibetrag ausschöpfen“); Spread und Gebühren
             fallen für Verkauf und Kauf an.
-            Seit 1.6.7 zählen die übrigen Verkäufe des Tages mit (Tages-Batch): reicht der freie Betrag nicht für
+            Seit 1.7.0 zählen die übrigen Verkäufe des Tages mit (Tages-Batch): reicht der freie Betrag nicht für
             alle Anlagen, erhält jede den Anteil ihres erntbaren Gewinns (bis 1.6.6 die zuerst genannte alles);
             geerntet wird nur, wenn dabei Sparer-Pauschbetrag genutzt wird, mit ``cost_check`` nur, wenn die
             Steuerersparnis Spread und Gebühren übersteigt, und nicht am Tag der Liquidation (alle Gewinne werden
@@ -883,7 +790,7 @@ def _sim_from_blocks(costs, dca, rebalance, splits, tax) -> dict:
         a.update(dca_mode=True, dca_value=dca["value"], dca_span=dca["span"], dca_days=dca["days"],
                  dca_unit=dca["unit"], dca_anchor=dca["anchor"], dca_start=dca["start"], dca_skip=dca["skip"],
                  balance_dca=dca["fill_deficits"], dca_drawdown=dca.get("drawdown") or "twr_index",
-                 dca_extra=dca.get("extra") or 0)   # extra: intern (planning_lumpsum_vs_dca, seit 1.6.7)
+                 dca_extra=dca.get("extra") or 0)   # extra: intern (planning_lumpsum_vs_dca, seit 1.7.0)
     if rebalance is not None:
         events_only = rebalance["event_col"] is not None and rebalance["event_mode"] == "replace"
         a.update(balance_mode=not (events_only and rebalance["skip"] is True), balance_span=rebalance["span"],
@@ -913,213 +820,6 @@ def _sim_from_blocks(costs, dca, rebalance, splits, tax) -> dict:
     return a
 
 
-# ── Aufrufer von simulation(): sim_args und Pfade ────────────────
-# R: Abschnitt „Aufrufer von simulation()“ in r/R/sim_blocks.R. sim_args der Aufrufer sind Argumente von
-# simulation() (auch Bausteine); Raster und Suchräume sprechen Parameter der Bausteine mit Pfad an
-# („dca.value“, „rebalance.thresh“, „tax.income.marginal_rate“). Alte flache Namen ergeben einen Fehler.
-
-_SIM_TOP = ("start_value", "costs", "dca", "rebalance", "splits", "tax", "risk_free", "fractions",
-            "liquidate", "details", "cash_rate")
-_SIM_BLOCKS = {"costs": "sim_costs", "dca": "dca_plan", "rebalance": "rebalance_plan", "splits": "split_rule",
-               "tax": "tax_profile"}
-_SIM_BLOCK_PARAMS = {
-    "sim_costs": ("order_fee", "dca_fee", "custody_fee"),
-    "dca_plan": ("value", "span", "days", "unit", "anchor", "start", "skip", "fill_deficits", "drawdown"),
-    "rebalance_plan": ("span", "days", "unit", "anchor", "start", "skip", "thresh", "thresh_type", "event_col",
-                       "event_mode", "event_weight"),
-    "split_rule": ("thresh",),
-    "tax_profile": ("rate", "church_tax", "sparer_pauschbetrag", "private_sale_threshold", "base_rate",
-                    "guenstigerpruefung", "income", "harvest"),
-    "income_rate": ("marginal_rate", "soli_rate"),
-    "income_tariff": ("taxable_income", "tariff"),
-    "harvest_rule": ("day", "loss_pot", "cost_check")}
-_SIM_SUB = {"income": ("income_rate", "income_tariff"), "harvest": ("harvest_rule",)}
-_SIM_CLASS_CTOR = {"SimLevIncomeRate": "income_rate", "SimLevIncomeTariff": "income_tariff",
-                   "SimLevHarvestRule": "harvest_rule"}
-# alte flache Argumente: (Pfad, Hinweis); leerer Hinweis = aus dem Pfad gebildet
-_SIM_FLAT = {
-    "spread": ("", "den Spread je Asset (asset_config(spread = \u2026))"),
-    "dca_mode": ("", "dca = dca_plan(\u2026) (NULL = ohne Sparplan)"),
-    "dca_value": ("dca.value", ""), "dca_span": ("dca.span", ""), "dca_days": ("dca.days", ""),
-    "dca_unit": ("dca.unit", ""), "dca_anchor": ("dca.anchor", ""), "dca_start": ("dca.start", ""),
-    "dca_skip": ("dca.skip", ""), "balance_dca": ("dca.fill_deficits", ""),
-    "balance_mode": ("", "rebalance = rebalance_plan(\u2026) (NULL = ohne Rebalancing)"),
-    "balance_span": ("rebalance.span", ""), "balance_days": ("rebalance.days", ""),
-    "balance_unit": ("rebalance.unit", ""), "balance_anchor": ("rebalance.anchor", ""),
-    "balance_start": ("rebalance.start", ""), "balance_skip": ("rebalance.skip", ""),
-    "balance_thresh": ("rebalance.thresh", ""), "balance_thresh_type": ("rebalance.thresh_type", ""),
-    "event_col": ("rebalance.event_col", ""), "event_mode": ("rebalance.event_mode", ""),
-    "event_weight": ("rebalance.event_weight", ""),
-    "split_mode": ("", "splits = split_rule(\u2026) (NULL = ohne Splits)"),
-    "split_thresh": ("splits.thresh", ""),
-    "tax_mode": ("", "tax = tax_profile(\u2026) (NULL = ohne)"),
-    "tax_rate": ("tax.rate", ""), "church_tax": ("tax.church_tax", ""),
-    "sparer_pauschbetrag": ("tax.sparer_pauschbetrag", ""),
-    "use_sparer_pauschbetrag": ("", "tax = tax_profile(sparer_pauschbetrag = 0) (0 = ohne Pauschbetrag)"),
-    "private_sale_threshold": ("tax.private_sale_threshold", ""), "base_rate": ("tax.base_rate", ""),
-    "base_rate_flex": ("", 'tax = tax_profile(base_rate = "<Spalte>")'),
-    "base_rate_data": ("tax.base_rate", 'tax = tax_profile(base_rate = "<Spalte>")'),
-    "use_guenstigerpruefung": ("tax.guenstigerpruefung", ""),
-    "marginal_tax_rate": ("tax.income.marginal_rate", ""),
-    "include_soli_on_income_tax": ("", "tax = tax_profile(income = income_rate(marginal_rate, soli_rate = \u2026))"),
-    "soli_rate_income_tax": ("tax.income.soli_rate", ""),
-    "taxable_income": ("tax.income.taxable_income", ""), "tax_tariff": ("tax.income.tariff", ""),
-    "harvest_mode": ("", "tax = tax_profile(harvest = harvest_rule(\u2026))"),
-    "harvest_day": ("tax.harvest.day", ""), "harvest_loss_pot": ("tax.harvest.loss_pot", ""),
-    "order_fee": ("costs.order_fee", ""), "dca_fee": ("costs.dca_fee", "")}
-
-
-def _sim_path_hint(path: str) -> str:
-    s = path.split(".")
-    ctor = _SIM_BLOCKS[s[0]]
-    if len(s) == 2:
-        return "%s = %s(%s = \u2026)" % (s[0], ctor, s[1])
-    sub = [c for c in _SIM_SUB[s[1]] if s[2] in _SIM_BLOCK_PARAMS[c]][0]
-    return "%s = %s(%s = %s(%s = \u2026))" % (s[0], ctor, s[1], sub, s[2])
-
-
-def _sim_path_text() -> str:
-    out = []
-    for b, ctor in _SIM_BLOCKS.items():
-        p = list(_SIM_BLOCK_PARAMS[ctor])
-        sub = []
-        for sname in [k for k in p if k in _SIM_SUB]:
-            seen = []
-            for c in _SIM_SUB[sname]:
-                for q in _SIM_BLOCK_PARAMS[c]:
-                    if q not in seen:
-                        seen.append(q)
-            sub += ["%s.%s" % (sname, q) for q in seen]
-        out.append("%s (%s)" % (b, ", ".join(p + sub)))
-    return "; ".join(out)
-
-
-def _sim_path_ok(p: str) -> bool:
-    s = p.split(".")
-    if len(s) < 2 or len(s) > 3 or any(x == "" for x in s) or s[0] not in _SIM_BLOCKS:
-        return False
-    if s[1] not in _SIM_BLOCK_PARAMS[_SIM_BLOCKS[s[0]]]:
-        return False
-    return len(s) == 2 or (s[1] in _SIM_SUB and any(s[2] in _SIM_BLOCK_PARAMS[c] for c in _SIM_SUB[s[1]]))
-
-
-def _sim_check_names(nms, who: str) -> None:
-    """Namen von sim_args, Raster oder Suchraum prüfen (R: ``.sim_check_names``)."""
-    for k in nms:
-        k = str(k)
-        if k in _SIM_TOP:
-            continue
-        if k in _SIM_FLAT:
-            path, hint = _SIM_FLAT[k]
-            if not hint:
-                hint = _sim_path_hint(path)
-            _stop(chk_msg("a.m_sim_check_names", who, k, hint, ' (Pfad "%s")' % path if path else ""))
-        if "." in k:
-            if not _sim_path_ok(k):
-                _stop(chk_msg("a.m_sim_check_names_2", who, k, _sim_path_text()))
-            continue
-        _stop(chk_msg("a.m_sim_check_names_3", who, k if k else "ohne Namen", ", ".join(_SIM_TOP)))
-
-
-_CTORS = None
-
-
-def _ctor(name: str):
-    global _CTORS
-    if _CTORS is None:
-        _CTORS = {"sim_costs": sim_costs, "dca_plan": dca_plan, "rebalance_plan": rebalance_plan,
-                  "split_rule": split_rule, "tax_profile": tax_profile,
-                  "income_rate": income_rate, "income_tariff": income_tariff, "harvest_rule": harvest_rule}
-    return _CTORS[name]
-
-
-def _sim_fields(obj) -> dict:
-    return {} if obj is None else {str(k): obj[k] for k in obj.keys()}
-
-
-def _sim_build(ctor: str, f: dict, set_: list):
-    """Baustein aus Feldern neu bauen (R: ``.sim_build``)."""
-    if ctor == "tax_profile" and "rate" not in set_:
-        ct = f.get("church_tax")
-        if ct is not None and _is_num(ct) and not math.isnan(_to_float(ct)) and ct > 0:
-            # seit 1.6.7: ein gespeicherter eigener Satz ist wie im direkten Aufruf ein Fehler (bis 1.6.6 still
-            # ersetzt); nur der Standardsatz entfällt
-            r = f.get("rate")
-            if r is not None and float(r) != float(inspect.signature(tax_profile).parameters["rate"].default):
-                _stop(chk_msg("a.m_tax_profile_2"))
-            f.pop("rate", None)
-    if ctor == "rebalance_plan" and "event_mode" not in set_ and f.get("event_col") is None:
-        f.pop("event_mode", None)
-    return _ctor(ctor)(**f)
-
-
-def _class_of(obj) -> str | None:
-    rc = getattr(obj, "r_class", None)
-    return rc[0] if rc else None
-
-
-def _sim_args_set(args: dict, over, who: str) -> dict:
-    """Argumente für ``simulation()`` setzen (R: ``.sim_args_set``): oberste Ebene wie ``modifyList``
-    (``None`` entfernt das Argument), Pfade bauen den Baustein neu."""
-    args = dict(args)
-    if not over:
-        return args
-    over = dict(over)
-    nm = [str(k) for k in over]
-    _sim_check_names(nm, who)
-    for k in [k for k in nm if "." not in k]:
-        if over[k] is None:
-            args.pop(k, None)
-        else:
-            args[k] = over[k]
-    paths = [k for k in nm if "." in k]
-    if not paths:
-        return args
-    parts = {p: p.split(".") for p in paths}
-    blocks = []
-    for p in paths:
-        if parts[p][0] not in blocks:
-            blocks.append(parts[p][0])
-    for b in blocks:
-        ctor = _SIM_BLOCKS[b]
-        # seit 1.6.5: ein Wert, der kein Baustein ist, ist ein Fehler (bis 1.6.4 Rohfehler)
-        cls = {"costs": SimLevSimCosts, "dca": SimLevDcaPlan, "rebalance": SimLevRebalancePlan,
-               "splits": SimLevSplitRule, "tax": SimLevTaxProfile}[b]
-        if args.get(b) is not None and not isinstance(args.get(b), cls):
-            _stop(chk_msg("a.m_sim_args_set", who, b, ctor))
-        f = _sim_fields(args.get(b))
-        set_ = []
-        mine = [p for p in paths if parts[p][0] == b]
-        for p in [p for p in mine if len(parts[p]) == 2]:
-            k = parts[p][1]
-            f[k] = over[p]
-            set_.append(k)
-        three = [p for p in mine if len(parts[p]) == 3]
-        subs = []
-        for p in three:
-            if parts[p][1] not in subs:
-                subs.append(parts[p][1])
-        for sname in subs:
-            jj = [p for p in three if parts[p][1] == sname]
-            keys = [parts[p][2] for p in jj]
-            base = f.get(sname)
-            bctor = None if base is None else _SIM_CLASS_CTOR.get(_class_of(base))
-            if bctor is not None and all(k in _SIM_BLOCK_PARAMS[bctor] for k in keys):
-                sctor = bctor
-            else:
-                cand = [c for c in _SIM_SUB[sname] if all(k in _SIM_BLOCK_PARAMS[c] for k in keys)]
-                if not cand:
-                    _stop(chk_msg("a.m_sim_args_set_2", who, ", ".join('"%s"' % p for p in jj), sname, ", ".join("%s()" % c for c in _SIM_SUB[sname])))
-                sctor = cand[0]
-            sf = _sim_fields(base) if sctor == bctor else {}
-            for p in jj:
-                sf[parts[p][2]] = over[p]
-            f[sname] = _ctor(sctor)(**sf)
-            set_.append(sname)
-        args[b] = _sim_build(ctor, f, set_)
-    return args
-
-
 def _sim_call(data, strategy, args: dict):
     """``simulation()`` mit sim_args aufrufen (R: ``.sim_call``); seit 1.6.5 in einer Studie
     über den Studienkern (``_sim_prepared.py``), bitgleich."""
@@ -1127,10 +827,19 @@ def _sim_call(data, strategy, args: dict):
     if _StudyCache.on:
         from ._sim_prepared import _sim_call_study
         return _sim_call_study(data, strategy, args)
-    from .engine import simulation
+    from ._sim_simulation import simulation
     return simulation(data, strategy, **args)
 
 
-from ._r.base import quiet_fp  # noqa: E402
+from ._ipr_pruefen import quiet_fp  # noqa: E402
 
-quiet_fp(globals(), __all__)
+
+quiet_fp(globals(), [
+    "sim_costs", "rebalance_plan", "split_rule", "tax_profile", "income_rate", "income_tariff", "harvest_rule",
+    "funds_costs", "SimLevSimCosts", "SimLevRebalancePlan", "SimLevSplitRule", "SimLevTaxProfile", "SimLevIncomeRate",
+    "SimLevIncomeTariff", "SimLevHarvestRule", "SimLevFundsCosts"
+])
+
+
+# Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
+from ._pla_sim_blocks import SimLevDcaPlan  # noqa: E402

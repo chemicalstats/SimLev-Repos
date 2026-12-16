@@ -74,7 +74,7 @@ funds_costs(fee = 0.95, performance_fee = 5)
     \code{sim_costs}: Ordergebühr: \code{NULL} (keine, Standard), eine Zahl (feste Gebühr in
     EUR je Order) oder \code{list(fixed, percent, min, max)} mit \code{fixed}, \code{min},
     \code{max} in EUR und \code{percent} in Prozent des Ordervolumens, z. B.
-    \code{list(fixed = 4.9, percent = 0.25, max = 59)}. Gebühr = min(max(fixed + percent / 100 · Volumen, min), max): \code{min} und \code{max} begrenzen die Summe, nicht nur den Prozentteil (z. B. fixed 1, percent 0,25, min 2, max 20: 2, 20 und 20 EUR bei 100, 10 000 und 100 000 EUR). Die Gebühr erhöht beim Kauf den
+    \code{list(fixed = 4.9, percent = 0.25, max = 59)}. Gebühr = min(max(fixed + percent / 100 · Volumen, min), max): \code{min} und \code{max} begrenzen die Summe, nicht nur den Prozentteil (z. B. fixed 1, percent 0,25, min 2, max 20: 2, 20 und 20 EUR bei 100, 10 000 und 100 000 EUR). Das Volumen ist beim Kauf der Kaufbetrag nach Abzug der Gebühr (Startkauf von 2000 EUR mit fixed 1, percent 0,25: Gebühr 5,985 EUR, nicht 6 EUR), beim Verkauf der Verkaufsbetrag vor Abzug der Gebühr. Die Gebühr erhöht beim Kauf den
     Einstandskurs (Anschaffungsnebenkosten) und mindert beim Verkauf den Erlös
     (Veräußerungskosten); steuerlich wirkt sie damit gewinnmindernd. Zusätzlich zum Spread je
     Asset (\code{spread} in \code{\link{asset_config}}; einen Spread für die ganze Simulation

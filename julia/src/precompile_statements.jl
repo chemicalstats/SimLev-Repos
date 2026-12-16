@@ -317,7 +317,7 @@ function _precompile_statements()
     try; precompile(Tuple{Type{NamedTuple{(:benchmark,), T} where T<:Tuple}, Tuple{String}}) || (nfail += 1); catch; nfail += 1; end
     try; precompile(Tuple{typeof(SimLev.MsGarch._ms_garch_fit), Array{Float64, 1}, Int64, String}) || (nfail += 1); catch; nfail += 1; end
     try; precompile(Tuple{typeof(Base.string), Int64}) || (nfail += 1); catch; nfail += 1; end
-    # seit 1.6.6: neue Wege von 1.6.5 (Analyse p166, Traces der Bench-Aufgaben T1 und T3):
+    # seit 1.6.6: neue Wege von 1.6.5 (Traces der Messaufgaben):
     # Meldung der Blocklänge bei "auto" (Printf.format für "%s … %d") und Base-Methoden des Studienkerns
     # (sim_prepared.jl: Vorlage P mit Ausgabestrom als Ref{IO}, Engine-Eingabe E, ev, es; Spalten-Dict von _prep_run)
     try; precompile(Tuple{typeof(Printf.format), Printf.Format{Base.CodeUnits{UInt8, String}, Tuple{Printf.Spec{Base.Val{reinterpret(Char, 0x73000000)}}, Printf.Spec{Base.Val{reinterpret(Char, 0x64000000)}}}}, String, Int64}) || (nfail += 1); catch; nfail += 1; end

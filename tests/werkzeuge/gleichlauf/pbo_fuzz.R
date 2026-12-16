@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/pbo_fuzz.R – Fuzz von overfit_pbo (seit 1.5.0: Aufteilungen der CSCV im Kern pbo_cscv,
-# core/research_core_impl.h)
+# core/slk_por_research.h)
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/pbo_fuzz.R <n> <seed>
 #
@@ -51,7 +51,7 @@ for (kk in seq_len(N)) {
   }
   fuzz_case(sprintf("o%05d", kk),
     r = sprintf("overfit_pbo(R, %s)", paste(a, collapse = ", ")),
-    py = sprintf("import simlev.overfitting as OF\nresult = OF.overfit_pbo(R, %s)", paste(ap, collapse = ", ")),
+    py = sprintf("import simlev._ueb_overfitting as OF\nresult = OF.overfit_pbo(R, %s)", paste(ap, collapse = ", ")),
     jl = sprintf("OF = SL.Overfitting\nresult = OF.overfit_pbo(R; %s)", paste(aj, collapse = ", ")),
     inputs = inp)
   if (coin(0.02)) {                                                                 # seit 1.5.1: S >= 34 (choose > .Machine$integer.max)
@@ -59,7 +59,7 @@ for (kk in seq_len(N)) {
     Rg <- matrix(rnorm(Tg * 3, 0, pick(c(0.01, 0.6))), Tg, 3)
     fuzz_case(sprintf("s%05d", kk),
       r = sprintf("overfit_pbo(R, S = %d, frequency = 'day')", Sg),
-      py = sprintf("import simlev.overfitting as OF\nresult = OF.overfit_pbo(R, S=%d, frequency='day')", Sg),
+      py = sprintf("import simlev._ueb_overfitting as OF\nresult = OF.overfit_pbo(R, S=%d, frequency='day')", Sg),
       jl = sprintf("OF = SL.Overfitting\nresult = OF.overfit_pbo(R; S = %d, frequency = \"day\")", Sg),
       inputs = list(R = Rg))
   }

@@ -1,0 +1,885 @@
+/* r/src/b_abh.cpp -- .Call-Hüllen des Bereichs ABH (Registrierung in init.cpp). */
+
+#include "simlev_capi.h"
+#include "slk_por_research.h"
+#include <vector>
+#include <cstring>
+
+// seit 1.6.4: Laengen wie die Python-Huelle pruefen (bis 1.6.3 las der Kern bei zu kurzen Feldern dahinter)
+static void need_len(R_xlen_t got, R_xlen_t want, const char* fn, const char* what) {
+  if (got != want) sl::stop("%s: '%s' muss die Laenge %ld haben (hat %ld).", fn, what, (long) want, (long) got);
+}
+
+// ---------------------------------------------------------------------------
+// .Call-Huellen (registriert in init.cpp; R-Seite in R/abh_cores.R)
+// ---------------------------------------------------------------------------
+
+extern "C" SEXP C_quantile_reg_core(SEXP s_y, SEXP s_X, SEXP s_tau, SEXP s_beta0, SEXP s_sc, SEXP s_tol,
+                                    SEXP s_maxit) {
+  return sl::call([&]() {
+    sl::NumVec y = sl::num_vec(s_y);
+    sl::NumMat X = sl::num_mat(s_X);
+    double tau = sl::as_double(s_tau);
+    sl::NumVec beta0 = sl::num_vec(s_beta0);
+    double sc = sl::as_double(s_sc);
+    double tol = sl::as_double(s_tol);
+    int maxit = sl::as_int(s_maxit);
+    need_len(y.size(), X.nrow(), "quantile_reg_core", "y"); need_len(beta0.size(), X.ncol(), "quantile_reg_core", "beta0");
+    return simlev::quantile_reg_core(y, X, tau, beta0, sc, tol, maxit);
+  });
+}
+
+extern "C" SEXP C_kendall_tau_core(SEXP s_x, SEXP s_y) {
+  return sl::call([&]() {
+    sl::NumVec x = sl::num_vec(s_x);
+    sl::NumVec y = sl::num_vec(s_y);
+    need_len(y.size(), x.size(), "kendall_tau_core", "y");   // seit 1.6.4
+    return sl::wrap(simlev::kendall_tau_core(x, y));
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Seit 1.7.0: sharpe_test, overfit_reality_check und der Bootstrap von tail_regression (slk_por_research.h).
+// Zufallszustand raw(32) wie die slc-Huellen (huelle_r.h): Rechnung auf einer Kopie, Rueckgabe list(Ergebnis, Zustand)
+// nur bei Erfolg (R-Seite .sl_draw). Warnungen des Kontexts nach der Rechnung wie C_research_vec.
+// ---------------------------------------------------------------------------
+
+static void rng_get(SEXP s, sl_rng* r) {
+  if (TYPEOF(s) != RAWSXP || XLENGTH(s) != 32) sl::stop("interner Fehler: Zufallszustand muss raw(32) sein");
+  std::memcpy(r->s, RAW(s), 32);
+}
+static SEXP rng_pair(SEXP a, const sl_rng* r) {
+  SEXP st = sl::alloc(RAWSXP, 32);
+  std::memcpy(RAW(st), r->s, 32);
+  SEXP out = sl::alloc(VECSXP, 2);
+  SET_VECTOR_ELT(out, 0, a);
+  SET_VECTOR_ELT(out, 1, st);
+  return out;
+}
+static SEXP warn_ctx(SEXP res, const sl_ctx& cx) {
+  if (cx.n_warn) {
+    PROTECT(res);
+    for (int i = 0; i < cx.n_warn; i++) Rf_warningcall(R_NilValue, "%s", cx.warn[i]);
+    UNPROTECT(1);
+  }
+  return res;
+}
+
+// tail_regression, Bootstrap: state, y (n), X1 (n x p, erste Spalte 1), tau (nq), est (p x nq), par = (block, B)
+// -> list(list(se, lo, hi (je p * nq), n_failed), Zustand)
+extern "C" SEXP C_tail_reg_boot(SEXP state, SEXP s_y, SEXP s_X1, SEXP s_tau, SEXP s_est, SEXP s_par) {
+  sl_ctx cx;
+  sl_ctx_init(&cx);
+  SEXP res = sl::call([&]() -> SEXP {
+    sl_rng r;
+    rng_get(state, &r);
+    sl::NumMat X1 = sl::num_mat(s_X1);
+    sl::NumVec y = sl::num_vec(s_y), tau = sl::num_vec(s_tau), est = sl::num_vec(s_est), par = sl::num_vec(s_par);
+    const int64_t n = X1.nrow(), p = X1.ncol(), nq = (int64_t) tau.size();
+    if ((int64_t) y.size() != n || (int64_t) est.size() != p * nq || par.size() != 2 || !(par[1] >= 0))
+      sl::stop("tail_reg_boot: Abmessungen passen nicht");
+    sl::NumVec se = sl::new_num(p * nq), lo = sl::new_num(p * nq), hi = sl::new_num(p * nq);
+    int64_t nf = 0;
+    if (!simlev::tail_reg_boot(n, p, y.ptr, X1.begin(), nq, tau.ptr, est.ptr, par[0], (int64_t) par[1], &r, se.ptr, lo.ptr,
+                               hi.ptr, &nf, &cx))
+      sl::stop("interner Fehler: tail_reg_boot%s%s", cx.msg[0] ? ": " : "", cx.msg);
+    return rng_pair(sl::named_list("se", se, "lo", lo, "hi", hi, "n_failed", (double) nf), &r);
+  });
+  return warn_ctx(res, cx);
+}
+
+// tail_covar, Bootstrap (seit 1.7.0): state, ys (n), Xa (n x na), M (n x m oder 0 Spalten), par = (q, block, B)
+// -> list(list(out (7 je Anlage)), Zustand)
+extern "C" SEXP C_tail_covar_boot(SEXP state, SEXP s_ys, SEXP s_Xa, SEXP s_M, SEXP s_par) {
+  sl_ctx cx;
+  sl_ctx_init(&cx);
+  SEXP res = sl::call([&]() -> SEXP {
+    sl_rng r;
+    rng_get(state, &r);
+    sl::NumMat Xa = sl::num_mat(s_Xa), M = sl::num_mat(s_M);
+    sl::NumVec ys = sl::num_vec(s_ys), par = sl::num_vec(s_par);
+    const int64_t n = Xa.nrow(), na = Xa.ncol(), m = M.ncol();
+    if ((int64_t) ys.size() != n || M.nrow() != n || par.size() != 3 || !(par[2] >= 1))
+      sl::stop("tail_covar_boot: Abmessungen passen nicht");
+    sl::NumVec out = sl::new_num(7 * na);
+    if (!simlev::covar_boot(n, na, m, ys.ptr, Xa.begin(), M.begin(), par[0], par[1], (int64_t) par[2], &r, out.ptr, &cx))
+      sl::stop("interner Fehler: tail_covar_boot%s%s", cx.msg[0] ? ": " : "", cx.msg);
+    return rng_pair(sl::named_list("out", out), &r);
+  });
+  return warn_ctx(res, cx);
+}
+
+#include <R.h>
+#include <Rinternals.h>
+
+#include <stdint.h>
+#include <string.h>
+
+#include "slc_abh_cop.h"
+#include "slc_abh_vine.h"
+
+extern "C" {
+
+#include "huelle_r.h"   /* Kontext, Rueckmeldungen, Argumentpruefungen */
+
+static void bad(const char *what) { Rf_errorcall(R_NilValue, "interner Fehler: %s", what); }
+
+static const double *par_of(SEXP par)
+{
+    if (TYPEOF(par) != REALSXP || XLENGTH(par) != 2) bad("cop: par (double, Laenge 2)");
+    return REAL(par);
+}
+
+static void uv_of(SEXP u, SEXP v)
+{
+    if (TYPEOF(u) != REALSXP || TYPEOF(v) != REALSXP || XLENGTH(u) != XLENGTH(v)) bad("cop: u, v");
+}
+
+/* Auswertung: numeric(n), Attribut "flag" = TRUE bei nicht ausiterierter Umkehrung oder Warnung von qt/pt */
+SEXP C_sl_cop_eval(SEXP fam, SEXP rot, SEXP par, SEXP u, SEXP v, SEXP what, SEXP nthreads)
+{
+    sl_ctx cx;
+    SEXP out;
+    int st, flag = 0;
+    uv_of(u, v);
+    out = PROTECT(Rf_allocVector(REALSXP, XLENGTH(u)));
+    ctx_init(&cx);
+    st = sl_cop_eval(&cx, int1_strict(fam, "fam"), int1_strict(rot, "rot"), par_of(par), XLENGTH(u), REAL(u), REAL(v),
+                     int1_strict(what, "what"), int1_strict(nthreads, "nthreads"), REAL(out), &flag);
+    finish(&cx, st, 1);
+    if (flag) Rf_setAttrib(out, Rf_install("flag"), Rf_ScalarLogical(1));
+    UNPROTECT(1);
+    return out;
+}
+
+SEXP C_sl_cop_loglik(SEXP fam, SEXP rot, SEXP par, SEXP u, SEXP v, SEXP nthreads)
+{
+    sl_ctx cx;
+    double ll;
+    int st;
+    uv_of(u, v);
+    ctx_init(&cx);
+    st = sl_cop_loglik(&cx, int1_strict(fam, "fam"), int1_strict(rot, "rot"), par_of(par), XLENGTH(u), REAL(u), REAL(v),
+                       int1_strict(nthreads, "nthreads"), &ll);
+    finish(&cx, st, 0);
+    return Rf_ScalarReal(ll);
+}
+
+SEXP C_sl_cop_tau(SEXP fam, SEXP rot, SEXP par)
+{
+    sl_ctx cx;
+    double t;
+    int st;
+    ctx_init(&cx);
+    st = sl_cop_tau(&cx, int1_strict(fam, "fam"), int1_strict(rot, "rot"), par_of(par), &t);
+    finish(&cx, st, 0);
+    return Rf_ScalarReal(t);
+}
+
+SEXP C_sl_cop_tau_par(SEXP fam, SEXP rot, SEXP tau, SEXP par)
+{
+    sl_ctx cx;
+    double p;
+    int st;
+    ctx_init(&cx);
+    st = sl_cop_tau_par(&cx, int1_strict(fam, "fam"), int1_strict(rot, "rot"), num1(tau, "tau"), par_of(par), &p);
+    finish(&cx, st, 0);
+    return Rf_ScalarReal(p);
+}
+
+SEXP C_sl_cop_tail(SEXP fam, SEXP rot, SEXP par)
+{
+    sl_ctx cx;
+    SEXP out = PROTECT(Rf_allocVector(REALSXP, 2));
+    int st;
+    ctx_init(&cx);
+    st = sl_cop_tail(&cx, int1_strict(fam, "fam"), int1_strict(rot, "rot"), par_of(par), REAL(out));
+    finish(&cx, st, 1);
+    UNPROTECT(1);
+    return out;
+}
+
+/* Anpassung: numeric(SL_COP_R_LEN + 2) = Ergebnisfelder (core/slc_abh_cop.h) und Tail-Koeffizienten unten, oben; opt =
+ * Schalter SL_COP_FIT_* (seit 1.7.0) */
+SEXP C_sl_cop_fit(SEXP fam, SEXP rot, SEXP opt, SEXP u, SEXP v, SEXP nthreads)
+{
+    sl_ctx cx;
+    SEXP out;
+    double *r;
+    int st, f, ro;
+    uv_of(u, v);
+    f = int1_strict(fam, "fam"); ro = int1_strict(rot, "rot");
+    out = PROTECT(Rf_allocVector(REALSXP, SL_COP_R_LEN + 2));
+    r = REAL(out);
+    ctx_init(&cx);
+    st = sl_cop_fit(&cx, f, ro, int1_strict(opt, "opt"), XLENGTH(u), REAL(u), REAL(v), int1_strict(nthreads, "nthreads"), r);
+    if (st == SL_OK) {
+        double p[2];
+        p[0] = r[SL_COP_R_PAR1]; p[1] = r[SL_COP_R_PAR2];
+        if (sl_cop_npar(f) == 0) { r[SL_COP_R_LEN] = r[SL_COP_R_LEN + 1] = 0.0; }
+        else st = sl_cop_tail(&cx, f, ro, p, r + SL_COP_R_LEN);
+    }
+    finish(&cx, st, 1);
+    UNPROTECT(1);
+    return out;
+}
+
+/* Auswahl: list(Matrix nc x SL_COP_R_LEN, best (1-basiert)) */
+SEXP C_sl_cop_select(SEXP fam, SEXP rot, SEXP crit, SEXP u, SEXP v, SEXP nthreads)
+{
+    sl_ctx cx;
+    SEXP res, out;
+    double *tmp;
+    int st, best, nc, i, j;
+    uv_of(u, v);
+    if (TYPEOF(fam) != INTSXP || TYPEOF(rot) != INTSXP || XLENGTH(fam) != XLENGTH(rot) || XLENGTH(fam) < 1) bad("cop_select: fam, rot");
+    nc = (int) XLENGTH(fam);
+    tmp = (double *) R_alloc((size_t) nc * SL_COP_R_LEN, sizeof(double));
+    ctx_init(&cx);
+    st = sl_cop_select(&cx, nc, INTEGER(fam), INTEGER(rot), int1_strict(crit, "crit"), XLENGTH(u), REAL(u), REAL(v),
+                       int1_strict(nthreads, "nthreads"), tmp, &best);
+    finish(&cx, st, 0);
+    res = PROTECT(Rf_allocMatrix(REALSXP, nc, SL_COP_R_LEN));
+    for (i = 0; i < nc; i++) for (j = 0; j < SL_COP_R_LEN; j++) REAL(res)[i + (R_xlen_t) j * nc] = tmp[(R_xlen_t) i * SL_COP_R_LEN + j];
+    out = PROTECT(Rf_allocVector(VECSXP, 2));
+    SET_VECTOR_ELT(out, 0, res);
+    SET_VECTOR_ELT(out, 1, Rf_ScalarInteger(best + 1));
+    UNPROTECT(2);
+    return out;
+}
+
+SEXP C_sl_cop_indep_test(SEXP n, SEXP tau)
+{
+    SEXP out = PROTECT(Rf_allocVector(REALSXP, 2));
+    sl_cop_indep_test((int64_t) num1(n, "n"), num1(tau, "tau"), REAL(out), REAL(out) + 1);
+    UNPROTECT(1);
+    return out;
+}
+
+/* ── Vine-Copulas (seit 1.6.6) ── */
+
+static int ints_of(SEXP x, R_xlen_t n, const char *what)
+{
+    if (TYPEOF(x) != INTSXP || (n >= 0 && XLENGTH(x) != n)) bad(what);
+    return (int) XLENGTH(x);
+}
+
+/* Anpassung: list(matrix (d x d), e_int (ne x SL_VINE_I_LEN), e_given (ne x max(d - 2, 1)), e_dbl (ne x SL_VINE_D_LEN),
+ * tau (d x d), info (2)); order NULL oder integer(d) */
+SEXP C_sl_vine_fit(SEXP U, SEXP cfam, SEXP crot, SEXP structure, SEXP trunc, SEXP crit, SEXP level, SEXP order,
+                   SEXP nthreads)
+{
+    sl_ctx cx;
+    SEXP dim, out, M, EI, EG, ED, TM, INF;
+    int n, d, ne, gmax, nc, st, i, j, *ti, *tg;
+    double *td;
+    if (TYPEOF(U) != REALSXP || !Rf_isMatrix(U)) bad("vine_fit: U");
+    dim = Rf_getAttrib(U, R_DimSymbol);
+    n = INTEGER(dim)[0]; d = INTEGER(dim)[1];
+    if (d < 2) bad("vine_fit: d");
+    nc = ints_of(cfam, -1, "vine_fit: cfam");
+    ints_of(crot, nc, "vine_fit: crot");
+    if (order != R_NilValue) ints_of(order, d, "vine_fit: order");
+    ne = d * (d - 1) / 2; gmax = d - 2 > 1 ? d - 2 : 1;
+    ti = (int *) R_alloc((size_t) ne * SL_VINE_I_LEN, sizeof(int));
+    tg = (int *) R_alloc((size_t) ne * gmax, sizeof(int));
+    td = (double *) R_alloc((size_t) ne * SL_VINE_D_LEN, sizeof(double));
+    out = PROTECT(Rf_allocVector(VECSXP, 6));
+    M = PROTECT(Rf_allocMatrix(INTSXP, d, d));
+    TM = PROTECT(Rf_allocMatrix(REALSXP, d, d));
+    INF = PROTECT(Rf_allocVector(INTSXP, 2));
+    ctx_init(&cx);
+    st = sl_vine_fit(&cx, (int64_t) n, d, REAL(U), nc, INTEGER(cfam), INTEGER(crot), int1_strict(structure, "structure"),
+                     int1_strict(trunc, "trunc"), int1_strict(crit, "crit"), num1(level, "level"),
+                     order == R_NilValue ? NULL : INTEGER(order), int1_strict(nthreads, "nthreads"), INTEGER(M), ti, tg,
+                     td, REAL(TM), INTEGER(INF));
+    finish(&cx, st, 4);
+    EI = PROTECT(Rf_allocMatrix(INTSXP, ne, SL_VINE_I_LEN));
+    EG = PROTECT(Rf_allocMatrix(INTSXP, ne, gmax));
+    ED = PROTECT(Rf_allocMatrix(REALSXP, ne, SL_VINE_D_LEN));
+    for (i = 0; i < ne; i++) {
+        for (j = 0; j < SL_VINE_I_LEN; j++) INTEGER(EI)[i + (R_xlen_t) j * ne] = ti[(R_xlen_t) i * SL_VINE_I_LEN + j];
+        for (j = 0; j < gmax; j++) INTEGER(EG)[i + (R_xlen_t) j * ne] = tg[(R_xlen_t) i * gmax + j];
+        for (j = 0; j < SL_VINE_D_LEN; j++) REAL(ED)[i + (R_xlen_t) j * ne] = td[(R_xlen_t) i * SL_VINE_D_LEN + j];
+    }
+    SET_VECTOR_ELT(out, 0, M); SET_VECTOR_ELT(out, 1, EI); SET_VECTOR_ELT(out, 2, EG); SET_VECTOR_ELT(out, 3, ED);
+    SET_VECTOR_ELT(out, 4, TM); SET_VECTOR_ELT(out, 5, INF);
+    UNPROTECT(7);
+    return out;
+}
+
+static int stress_of(SEXP s_idx, SEXP s_lo, SEXP s_hi)
+{
+    int ns = ints_of(s_idx, -1, "vine: s_idx");
+    if (TYPEOF(s_lo) != REALSXP || TYPEOF(s_hi) != REALSXP || XLENGTH(s_lo) != ns || XLENGTH(s_hi) != ns) bad("vine: s_lo, s_hi");
+    return ns;
+}
+
+static int mat_of(SEXP M)
+{
+    SEXP dim;
+    if (TYPEOF(M) != INTSXP || !Rf_isMatrix(M)) bad("vine: matrix");
+    dim = Rf_getAttrib(M, R_DimSymbol);
+    if (INTEGER(dim)[0] != INTEGER(dim)[1] || INTEGER(dim)[0] < 2) bad("vine: matrix");
+    return INTEGER(dim)[0];
+}
+
+/* Ziehreihenfolge: integer(d) */
+SEXP C_sl_vine_order(SEXP M, SEXP s_idx, SEXP s_lo, SEXP s_hi)
+{
+    sl_ctx cx;
+    int d = mat_of(M), ns = stress_of(s_idx, s_lo, s_hi), st;
+    SEXP out = PROTECT(Rf_allocVector(INTSXP, d));
+    ctx_init(&cx);
+    st = sl_vine_order(&cx, d, INTEGER(M), ns, INTEGER(s_idx), REAL(s_lo), REAL(s_hi), INTEGER(out));
+    finish(&cx, st, 1);
+    UNPROTECT(1);
+    return out;
+}
+
+/* Simulation: pair(list(U (N x d), hits, drawn, flag), Zustand); e_par ne x 2 (spaltenweise) */
+SEXP C_sl_vine_sim(SEXP state, SEXP M, SEXP e_var1, SEXP e_var2, SEXP e_fam, SEXP e_rot, SEXP e_par, SEXP N,
+                   SEXP s_idx, SEXP s_lo, SEXP s_hi, SEXP nthreads)
+{
+    sl_rng r;
+    sl_ctx cx;
+    int d = mat_of(M), ne = d * (d - 1) / 2, ns = stress_of(s_idx, s_lo, s_hi), st, flag = 0, i;
+    int64_t nn = (int64_t) num1(N, "N"), hits = 0;
+    double drawn = 0, *par;
+    SEXP res, U, out;
+    ints_of(e_var1, ne, "vine_sim: e_var1"); ints_of(e_var2, ne, "vine_sim: e_var2");
+    ints_of(e_fam, ne, "vine_sim: e_fam"); ints_of(e_rot, ne, "vine_sim: e_rot");
+    if (TYPEOF(e_par) != REALSXP || XLENGTH(e_par) != 2 * (R_xlen_t) ne) bad("vine_sim: e_par");
+    par = (double *) R_alloc((size_t) ne * 2, sizeof(double));
+    for (i = 0; i < ne; i++) { par[2 * i] = REAL(e_par)[i]; par[2 * i + 1] = REAL(e_par)[i + ne]; }
+    get_state(state, &r);
+    U = PROTECT(Rf_allocMatrix(REALSXP, (int) nn, d));
+    ctx_init(&cx);
+    st = sl_vine_sim(&cx, d, INTEGER(M), INTEGER(e_var1), INTEGER(e_var2), INTEGER(e_fam), INTEGER(e_rot), par, &r, nn,
+                     ns, INTEGER(s_idx), REAL(s_lo), REAL(s_hi), int1_strict(nthreads, "nthreads"), REAL(U), &hits,
+                     &drawn, &flag);
+    finish(&cx, st, 1);
+    res = PROTECT(Rf_allocVector(VECSXP, 4));
+    SET_VECTOR_ELT(res, 0, U);
+    SET_VECTOR_ELT(res, 1, Rf_ScalarReal((double) hits));
+    SET_VECTOR_ELT(res, 2, Rf_ScalarReal(drawn));
+    SET_VECTOR_ELT(res, 3, Rf_ScalarLogical(flag));
+    out = pair(res, &r);
+    UNPROTECT(2);
+    return out;
+}
+
+}  /* extern "C" */
+
+#include "slc_abh_dep.h"
+#include "slc_abh_scen.h"
+
+extern "C" {
+
+static SEXP liste(int n, const char **nm)
+{
+    SEXP out = PROTECT(Rf_allocVector(VECSXP, n)), s = PROTECT(Rf_allocVector(STRSXP, n));
+    for (int i = 0; i < n; i++) SET_STRING_ELT(s, i, Rf_mkChar(nm[i]));
+    Rf_setAttrib(out, R_NamesSymbol, s);
+    UNPROTECT(2);
+    return out;
+}
+
+static void need_int(SEXP x, R_xlen_t n, const char *what)
+{
+    if (TYPEOF(x) != INTSXP || (n >= 0 && XLENGTH(x) != n)) bad(what);
+}
+
+/* Matrix (double) mit nr Zeilen; *nc Spalten */
+static void need_mat(SEXP X, R_xlen_t nr, R_xlen_t *nc, const char *what)
+{
+    if (TYPEOF(X) != REALSXP) bad(what);
+    SEXP dm = Rf_getAttrib(X, R_DimSymbol);
+    if (TYPEOF(dm) != INTSXP || XLENGTH(dm) != 2) bad(what);
+    if (nr >= 0 && INTEGER(dm)[0] != nr) bad(what);
+    *nc = INTEGER(dm)[1];
+}
+
+/* Tail-Abhaengigkeit -> list(tab np x 6, m, code); u, v NULL: endliche Paare und Raenge im Kern */
+SEXP C_sl_dep_tail(SEXP x, SEXP y, SEXP u, SEXP v, SEXP nf, SEXP p, SEXP regel)
+{
+    static const char *nm[] = {"tab", "m", "code"};
+    sl_ctx cx;
+    int64_t m = 0;
+    int st, code = 0;
+    need_real(x, "dep_tail: x"); need_real(y, "dep_tail: y"); need_real(p, "dep_tail: p");
+    const R_xlen_t n = XLENGTH(x);
+    if (XLENGTH(y) != n) bad("dep_tail: Laengen");
+    if (u != R_NilValue) {
+        need_real(u, "dep_tail: u"); need_real(v, "dep_tail: v");
+        if (XLENGTH(u) != n || XLENGTH(v) != n) bad("dep_tail: Laengen u, v");
+    }
+    SEXP out = PROTECT(liste(3, nm));
+    SEXP tab = Rf_allocMatrix(REALSXP, (int) XLENGTH(p), 6);
+    SET_VECTOR_ELT(out, 0, tab);
+    ctx_init(&cx);
+    st = sl_dep_tail(&cx, n, REAL(x), REAL(y), u == R_NilValue ? NULL : REAL(u), u == R_NilValue ? NULL : REAL(v),
+                     num1(nf, "dep_tail: nf"), XLENGTH(p), REAL(p), int1_strict(regel, "dep_tail: regel"), REAL(tab), &m,
+                     &code);
+    finish(&cx, st, 1);
+    SET_VECTOR_ELT(out, 1, Rf_ScalarReal((double) m));
+    SET_VECTOR_ELT(out, 2, Rf_ScalarInteger(code));
+    UNPROTECT(1);
+    return out;
+}
+
+/* innere Regimegrenzen -> double */
+SEXP C_sl_dep_regime_breaks(SEXP cv, SEXP k)
+{
+    sl_ctx cx;
+    int nb = 0, st;
+    need_real(cv, "dep_regime_breaks: cv");
+    const int kk = int1_strict(k, "dep_regime_breaks: k");
+    if (kk < 1) bad("dep_regime_breaks: k");
+    double *br = (double *) R_alloc((size_t) kk, sizeof(double));
+    ctx_init(&cx);
+    st = sl_dep_regime_breaks(&cx, XLENGTH(cv), REAL(cv), kk, br, &nb);
+    finish(&cx, st, 0);
+    SEXP out = PROTECT(Rf_allocVector(REALSXP, nb));
+    if (nb) memcpy(REAL(out), br, (size_t) nb * sizeof(double));
+    UNPROTECT(1);
+    return out;
+}
+
+/* Korrelationen je Regime -> Matrix npair x nlev */
+SEXP C_sl_dep_regime_cor(SEXP X, SEXP reg, SEXP nlev, SEXP pi, SEXP pj, SEXP rank)
+{
+    sl_ctx cx;
+    R_xlen_t n, d;
+    int st;
+    if (TYPEOF(X) != REALSXP) bad("dep_regime_cor: X");
+    n = Rf_nrows(X);
+    need_mat(X, n, &d, "dep_regime_cor: X");
+    need_int(reg, n, "dep_regime_cor: reg");
+    need_int(pi, -1, "dep_regime_cor: pi");
+    need_int(pj, XLENGTH(pi), "dep_regime_cor: pj");
+    const int nl = int1_strict(nlev, "dep_regime_cor: nlev");
+    if (nl < 0) bad("dep_regime_cor: nlev");
+    SEXP out = PROTECT(Rf_allocMatrix(REALSXP, (int) XLENGTH(pi), nl));
+    ctx_init(&cx);
+    st = sl_dep_regime_cor(&cx, n, d, REAL(X), (const int32_t *) INTEGER(reg), nl, XLENGTH(pi),
+                           (const int32_t *) INTEGER(pi), (const int32_t *) INTEGER(pj), lgl1(rank, "dep_regime_cor: rank"),
+                           REAL(out));
+    finish(&cx, st, 1);
+    UNPROTECT(1);
+    return out;
+}
+
+/* Kennzahlen je Paar und Regime -> list(tab (npair nlev) x 10, mean_state, warn) */
+SEXP C_sl_dep_cond_stats(SEXP X, SEXP cv, SEXP reg, SEXP nlev, SEXP pi, SEXP pj, SEXP ppy, SEXP tail_q, SEXP regel)
+{
+    static const char *nm[] = {"tab", "mean_state", "warn"};
+    sl_ctx cx;
+    R_xlen_t n, d;
+    int st;
+    if (TYPEOF(X) != REALSXP) bad("dep_cond_stats: X");
+    n = Rf_nrows(X);
+    need_mat(X, n, &d, "dep_cond_stats: X");
+    need_real(cv, "dep_cond_stats: cv");
+    if (XLENGTH(cv) != n) bad("dep_cond_stats: cv");
+    need_int(reg, n, "dep_cond_stats: reg");
+    need_int(pi, -1, "dep_cond_stats: pi");
+    need_int(pj, XLENGTH(pi), "dep_cond_stats: pj");
+    const int nl = int1_strict(nlev, "dep_cond_stats: nlev");
+    if (nl < 0) bad("dep_cond_stats: nlev");
+    SEXP out = PROTECT(liste(3, nm));
+    SEXP tab = Rf_allocMatrix(REALSXP, (int) (XLENGTH(pi) * nl), 10);
+    SET_VECTOR_ELT(out, 0, tab);
+    SET_VECTOR_ELT(out, 1, Rf_allocVector(REALSXP, nl));
+    SET_VECTOR_ELT(out, 2, Rf_allocVector(INTSXP, XLENGTH(pi) * nl));
+    ctx_init(&cx);
+    st = sl_dep_cond_stats(&cx, n, d, REAL(X), REAL(cv), (const int32_t *) INTEGER(reg), nl, XLENGTH(pi),
+                           (const int32_t *) INTEGER(pi), (const int32_t *) INTEGER(pj), num1(ppy, "dep_cond_stats: ppy"),
+                           num1(tail_q, "dep_cond_stats: tail_q"), int1_strict(regel, "dep_cond_stats: regel"), REAL(tab),
+                           REAL(VECTOR_ELT(out, 1)), INTEGER(VECTOR_ELT(out, 2)));
+    finish(&cx, st, 1);
+    UNPROTECT(1);
+    return out;
+}
+
+/* Bootstrap der Regimevergleiche -> list(list(ci npair x nlev x 2, dif npair x 8, nfin npair x 2), Zustand); cs Tabelle
+ * von sl_dep_cond_stats (Schätzwerte der Differenzen) */
+SEXP C_sl_dep_boot(SEXP state, SEXP X, SEXP reg, SEXP nlev, SEXP pi, SEXP pj, SEXP B, SEXP block, SEXP cs, SEXP regel)
+{
+    static const char *nm[] = {"ci", "dif", "nfin"};
+    sl_rng r;
+    sl_ctx cx;
+    R_xlen_t n, d, ncs;
+    int st;
+    get_state(state, &r);
+    if (TYPEOF(X) != REALSXP) bad("dep_boot: X");
+    n = Rf_nrows(X);
+    need_mat(X, n, &d, "dep_boot: X");
+    need_int(reg, n, "dep_boot: reg");
+    need_int(pi, -1, "dep_boot: pi");
+    need_int(pj, XLENGTH(pi), "dep_boot: pj");
+    const int nl = int1_strict(nlev, "dep_boot: nlev");
+    const double bb = num1(B, "dep_boot: B");
+    if (nl < 2 || !(bb >= 1) || bb != (double) (int64_t) bb) bad("dep_boot: nlev, B");
+    const R_xlen_t np = XLENGTH(pi);
+    need_mat(cs, np * nl, &ncs, "dep_boot: cs");
+    if (ncs != 10) bad("dep_boot: cs");
+    SEXP res = PROTECT(liste(3, nm));
+    SEXP ci = Rf_alloc3DArray(REALSXP, (int) np, nl, 2);
+    SET_VECTOR_ELT(res, 0, ci);
+    SET_VECTOR_ELT(res, 1, Rf_allocMatrix(REALSXP, (int) np, 8));
+    SET_VECTOR_ELT(res, 2, Rf_allocMatrix(REALSXP, (int) np, 2));
+    int64_t *nf = (int64_t *) R_alloc((size_t) (2 * np), sizeof(int64_t));
+    ctx_init(&cx);
+    st = sl_dep_boot(&cx, &r, n, d, REAL(X), (const int32_t *) INTEGER(reg), nl, np, (const int32_t *) INTEGER(pi),
+                     (const int32_t *) INTEGER(pj), (int64_t) bb, num1(block, "dep_boot: block"), REAL(cs),
+                     int1_strict(regel, "dep_boot: regel"), REAL(ci), REAL(VECTOR_ELT(res, 1)), nf);
+    finish(&cx, st, 1);
+    for (R_xlen_t i = 0; i < 2 * np; i++) REAL(VECTOR_ELT(res, 2))[i] = (double) nf[i];
+    SEXP out = pair(res, &r);
+    UNPROTECT(1);
+    return out;
+}
+
+/* Unbedingter Teil von dependence_analysis -> list(ppy, window, C d x d x 3, sd0 3, tail npair x nq x 6,
+ * ptab npair x (3 + 2 nq)); window NaN = aus ppy */
+SEXP C_sl_dep_basis(SEXP X, SEXP day, SEXP window, SEXP q, SEXP regel)
+{
+    static const char *nm[] = {"ppy", "window", "C", "sd0", "tail", "ptab"};
+    sl_ctx cx;
+    R_xlen_t n, d;
+    int st;
+    if (TYPEOF(X) != REALSXP) bad("dep_basis: X");
+    n = Rf_nrows(X);
+    need_mat(X, n, &d, "dep_basis: X");
+    need_real(day, "dep_basis: day");
+    if (XLENGTH(day) != n || d < 2) bad("dep_basis: day");
+    need_real(q, "dep_basis: q");
+    const R_xlen_t nq = XLENGTH(q), np = d * (d - 1) / 2;
+    SEXP out = PROTECT(liste(6, nm));
+    SET_VECTOR_ELT(out, 0, Rf_allocVector(REALSXP, 1));
+    SET_VECTOR_ELT(out, 1, Rf_allocVector(REALSXP, 1));
+    SET_VECTOR_ELT(out, 2, Rf_alloc3DArray(REALSXP, (int) d, (int) d, 3));
+    SET_VECTOR_ELT(out, 3, Rf_allocVector(INTSXP, 3));
+    SET_VECTOR_ELT(out, 4, Rf_alloc3DArray(REALSXP, (int) np, (int) nq, 6));
+    SET_VECTOR_ELT(out, 5, Rf_allocMatrix(REALSXP, (int) np, (int) (3 + 2 * nq)));
+    ctx_init(&cx);
+    st = sl_dep_basis(&cx, n, d, REAL(X), REAL(day), num1(window, "dep_basis: window"), nq, REAL(q),
+                      int1_strict(regel, "dep_basis: regel"), REAL(VECTOR_ELT(out, 0)), REAL(VECTOR_ELT(out, 1)),
+                      REAL(VECTOR_ELT(out, 2)), INTEGER(VECTOR_ELT(out, 3)), REAL(VECTOR_ELT(out, 4)),
+                      REAL(VECTOR_ELT(out, 5)));
+    finish(&cx, st, 1);
+    UNPROTECT(1);
+    return out;
+}
+
+/* Kennzahlen einer Matrix von dependence_validate -> list(out 5 x npair, code, wo, warn) */
+SEXP C_sl_dep_pair_stats(SEXP L, SEXP agg, SEXP q, SEXP regel)
+{
+    static const char *nm[] = {"out", "code", "wo", "warn"};
+    sl_ctx cx;
+    R_xlen_t n, d;
+    int st, code = 0;
+    int64_t wo = 0;
+    if (TYPEOF(L) != REALSXP) bad("dep_pair_stats: L");
+    n = Rf_nrows(L);
+    need_mat(L, n, &d, "dep_pair_stats: L");
+    if (d < 2) bad("dep_pair_stats: L");
+    const double ag = num1(agg, "dep_pair_stats: agg");
+    if (!(ag >= 1) || ag != (double) (int64_t) ag) bad("dep_pair_stats: agg");
+    const R_xlen_t np = d * (d - 1) / 2;
+    SEXP out = PROTECT(liste(4, nm));
+    SEXP o = Rf_allocVector(REALSXP, 5 * np);
+    SET_VECTOR_ELT(out, 0, o);
+    SEXP w = Rf_allocVector(INTSXP, np);
+    SET_VECTOR_ELT(out, 3, w);
+    ctx_init(&cx);
+    st = sl_dep_pair_stats(&cx, n, d, REAL(L), (int64_t) ag, num1(q, "dep_pair_stats: q"),
+                           int1_strict(regel, "dep_pair_stats: regel"), REAL(o), &code, &wo, INTEGER(w));
+    finish(&cx, st, 1);
+    SET_VECTOR_ELT(out, 1, Rf_ScalarInteger(code));
+    SET_VECTOR_ELT(out, 2, Rf_ScalarInteger((int) wo));
+    UNPROTECT(1);
+    return out;
+}
+
+/* Auswahl der Pfade -> integer (1-basiert) */
+SEXP C_sl_dep_path_pick(SEXP npath, SEXP max_paths, SEXP regel)
+{
+    sl_ctx cx;
+    int64_t m = 0;
+    int st;
+    const double np = num1(npath, "dep_path_pick: npath");
+    if (!(np >= 0) || np > 2147483647.0) bad("dep_path_pick: npath");
+    ctx_init(&cx);
+    st = sl_dep_path_pick(&cx, (int64_t) np, num1(max_paths, "dep_path_pick: max_paths"),
+                          int1_strict(regel, "dep_path_pick: regel"), NULL, &m);
+    finish(&cx, st, 0);
+    SEXP out = PROTECT(Rf_allocVector(INTSXP, m));
+    st = sl_dep_path_pick(&cx, (int64_t) np, num1(max_paths, "dep_path_pick: max_paths"),
+                          int1_strict(regel, "dep_path_pick: regel"), (int32_t *) INTEGER(out), &m);
+    finish(&cx, st, 1);
+    UNPROTECT(1);
+    return out;
+}
+
+/* Auswertung ueber die Pfade -> Matrix nm x 4 */
+SEXP C_sl_dep_paths_sum(SEXP P, SEXP h)
+{
+    sl_ctx cx;
+    R_xlen_t nm, np;
+    int st;
+    need_real(h, "dep_paths_sum: h");
+    nm = XLENGTH(h);
+    need_mat(P, nm, &np, "dep_paths_sum: P");
+    SEXP out = PROTECT(Rf_allocMatrix(REALSXP, (int) nm, 4));
+    ctx_init(&cx);
+    st = sl_dep_paths_sum(&cx, nm, np, REAL(P), REAL(h), REAL(out));
+    finish(&cx, st, 1);
+    UNPROTECT(1);
+    return out;
+}
+
+/* DCC ab den standardisierten Residuen -> list(Qbar, a, b, nll, R, code, flat, ij) */
+SEXP C_sl_dep_dcc(SEXP Z, SEXP regel)
+{
+    static const char *nm[] = {"Qbar", "a", "b", "nll", "R", "code", "flat", "ij", "test"};
+    sl_ctx cx;
+    R_xlen_t n, k;
+    int st, code = 0;
+    double a = 0, b = 0, nll = 0;
+    if (TYPEOF(Z) != REALSXP) bad("dep_dcc: Z");
+    n = Rf_nrows(Z);
+    need_mat(Z, n, &k, "dep_dcc: Z");
+    if (k < 2) bad("dep_dcc: Z");
+    SEXP out = PROTECT(liste(9, nm));
+    SET_VECTOR_ELT(out, 0, Rf_allocMatrix(REALSXP, (int) k, (int) k));
+    SET_VECTOR_ELT(out, 4, Rf_allocMatrix(REALSXP, (int) n, (int) (k * (k - 1) / 2)));
+    SEXP fl = Rf_allocVector(LGLSXP, k);
+    SET_VECTOR_ELT(out, 6, fl);
+    SEXP ij = Rf_allocVector(INTSXP, 2);
+    SET_VECTOR_ELT(out, 7, ij);
+    INTEGER(ij)[0] = INTEGER(ij)[1] = 0;
+    SEXP te = Rf_allocVector(REALSXP, 3);
+    SET_VECTOR_ELT(out, 8, te);
+    unsigned char *f = (unsigned char *) R_alloc((size_t) k, 1);
+    ctx_init(&cx);
+    st = sl_dep_dcc(&cx, n, k, REAL(Z), int1_strict(regel, "dep_dcc: regel"), REAL(VECTOR_ELT(out, 0)), &a, &b, &nll,
+                    REAL(VECTOR_ELT(out, 4)), &code, f, (int32_t *) INTEGER(ij), REAL(te));
+    finish(&cx, st, 1);
+    for (R_xlen_t j = 0; j < k; j++) LOGICAL(fl)[j] = code == 1 ? f[j] : 0;
+    SET_VECTOR_ELT(out, 1, Rf_ScalarReal(a));
+    SET_VECTOR_ELT(out, 2, Rf_ScalarReal(b));
+    SET_VECTOR_ELT(out, 3, Rf_ScalarReal(nll));
+    SET_VECTOR_ELT(out, 5, Rf_ScalarInteger(code));
+    UNPROTECT(1);
+    return out;
+}
+
+/* Anpassung des elliptischen Wegs von scenario_copula -> list(R k x k, nu, korr, rand, sdk, flat) */
+SEXP C_sl_scen_cop_fit(SEXP X, SEXP fam, SEXP nthreads)
+{
+    static const char *nm[] = {"R", "nu", "korr", "rand", "sdk", "flat"};
+    sl_ctx cx;
+    R_xlen_t T, k, j;
+    double nu;
+    int st, korr, rnd, sdk;
+    if (TYPEOF(X) != REALSXP) bad("scen_cop_fit: X");
+    T = Rf_nrows(X);
+    need_mat(X, T, &k, "scen_cop_fit: X");
+    SEXP out = PROTECT(liste(6, nm));
+    SET_VECTOR_ELT(out, 0, Rf_allocMatrix(REALSXP, (int) k, (int) k));
+    SET_VECTOR_ELT(out, 5, Rf_allocVector(LGLSXP, k));
+    unsigned char *fl = (unsigned char *) R_alloc((size_t) (k > 0 ? k : 1), 1);
+    ctx_init(&cx);
+    st = sl_scen_cop_fit(&cx, T, (int) k, REAL(X), int1_strict(fam, "scen_cop_fit: fam"),
+                         int1_strict(nthreads, "scen_cop_fit: nthreads"), REAL(VECTOR_ELT(out, 0)), &nu, &korr, &rnd,
+                         &sdk, fl);
+    finish(&cx, st, 1);
+    SET_VECTOR_ELT(out, 1, Rf_ScalarReal(nu));
+    SET_VECTOR_ELT(out, 2, Rf_ScalarLogical(korr));
+    SET_VECTOR_ELT(out, 3, Rf_ScalarInteger(rnd));
+    SET_VECTOR_ELT(out, 4, Rf_ScalarLogical(sdk));
+    for (j = 0; j < k; j++) LOGICAL(VECTOR_ELT(out, 5))[j] = fl[j];
+    UNPROTECT(1);
+    return out;
+}
+
+/* Ziehung des elliptischen Wegs -> list(list(Z n x k, hits, drawn), Zustand) */
+SEXP C_sl_scen_cop_draw(SEXP state, SEXP n, SEXP R, SEXP nu, SEXP st1, SEXP lo, SEXP hi, SEXP nthreads)
+{
+    sl_rng r;
+    sl_ctx cx;
+    R_xlen_t k;
+    int64_t hits = 0;
+    double drawn = 0;
+    int st;
+    get_state(state, &r);
+    const double nn = num1(n, "scen_cop_draw: n");
+    if (!(nn >= 1) || nn != (double) (int64_t) nn || nn > (double) INT32_MAX) bad("scen_cop_draw: n");
+    if (TYPEOF(R) != REALSXP) bad("scen_cop_draw: R");
+    k = Rf_nrows(R);
+    R_xlen_t k2;
+    need_mat(R, k, &k2, "scen_cop_draw: R");
+    if (k2 != k) bad("scen_cop_draw: R");
+    need_int(st1, -1, "scen_cop_draw: st");
+    need_real(lo, "scen_cop_draw: lo"); need_real(hi, "scen_cop_draw: hi");
+    const R_xlen_t ns = XLENGTH(st1);
+    if (XLENGTH(lo) != ns || XLENGTH(hi) != ns || ns > k) bad("scen_cop_draw: Baender");
+    SEXP res = PROTECT(Rf_allocVector(VECSXP, 3));
+    SEXP Z = Rf_allocMatrix(REALSXP, (int) nn, (int) k);
+    SET_VECTOR_ELT(res, 0, Z);
+    ctx_init(&cx);
+    st = sl_scen_cop_draw(&cx, &r, (int64_t) nn, (int) k, REAL(R), num1(nu, "scen_cop_draw: nu"), (int) ns,
+                          (const int32_t *) INTEGER(st1), REAL(lo), REAL(hi), int1_strict(nthreads, "scen_cop_draw: nthreads"),
+                          REAL(Z), &hits, &drawn);
+    finish(&cx, st, 1);
+    SET_VECTOR_ELT(res, 1, Rf_ScalarReal((double) hits));
+    SET_VECTOR_ELT(res, 2, Rf_ScalarReal(drawn));
+    SEXP out = pair(res, &r);
+    UNPROTECT(1);
+    return out;
+}
+
+/* Raender und Zusammenfassung -> list(Y n x k, summ k x 4, C k x k, sd0) */
+SEXP C_sl_scen_cop_margins(SEXP X, SEXP Z, SEXP art, SEXP nu, SEXP nthreads)
+{
+    static const char *nm[] = {"Y", "summ", "C", "sd0"};
+    sl_ctx cx;
+    R_xlen_t T, k, n, kz;
+    int st, sd0;
+    if (TYPEOF(X) != REALSXP || TYPEOF(Z) != REALSXP) bad("scen_cop_margins: X, Z");
+    T = Rf_nrows(X); n = Rf_nrows(Z);
+    need_mat(X, T, &k, "scen_cop_margins: X");
+    need_mat(Z, n, &kz, "scen_cop_margins: Z");
+    if (kz != k) bad("scen_cop_margins: Spalten");
+    SEXP out = PROTECT(liste(4, nm));
+    SET_VECTOR_ELT(out, 0, Rf_allocMatrix(REALSXP, (int) n, (int) k));
+    SET_VECTOR_ELT(out, 1, Rf_allocMatrix(REALSXP, (int) k, 4));
+    SET_VECTOR_ELT(out, 2, Rf_allocMatrix(REALSXP, (int) k, (int) k));
+    ctx_init(&cx);
+    st = sl_scen_cop_margins(&cx, T, (int) k, REAL(X), n, REAL(Z), int1_strict(art, "scen_cop_margins: art"),
+                             num1(nu, "scen_cop_margins: nu"), int1_strict(nthreads, "scen_cop_margins: nthreads"),
+                             REAL(VECTOR_ELT(out, 0)), REAL(VECTOR_ELT(out, 1)), REAL(VECTOR_ELT(out, 2)), &sd0);
+    finish(&cx, st, 1);
+    SET_VECTOR_ELT(out, 3, Rf_ScalarLogical(sd0));
+    UNPROTECT(1);
+    return out;
+}
+
+}  /* extern "C" */
+
+#include <R_ext/Utils.h>
+
+#include <math.h>
+
+#include "slc.h"
+
+/* .Call-Huellen mit C-Bindung (Registrierung in init.cpp) */
+extern "C" {
+
+/* ── Argumente ── */
+
+static const double *dvec(SEXP x, R_xlen_t n, const char *what)
+{
+    if (TYPEOF(x) != REALSXP || (n >= 0 && XLENGTH(x) != n))
+        Rf_errorcall(R_NilValue, "interner Fehler: %s muss double%s sein", what, n >= 0 ? " passender Laenge" : "");
+    return REAL(x);
+}
+
+static double d1(SEXP x, const char *what) { return dvec(x, 1, what)[0]; }
+
+/* Matrix (double): Zeilen und Spalten */
+static const double *dmat(SEXP x, int *nr, int *nc, const char *what)
+{
+    SEXP d;
+    if (TYPEOF(x) != REALSXP) Rf_errorcall(R_NilValue, "interner Fehler: %s muss eine double-Matrix sein", what);
+    d = Rf_getAttrib(x, R_DimSymbol);
+    if (d == R_NilValue || XLENGTH(d) != 2) Rf_errorcall(R_NilValue, "interner Fehler: %s muss eine Matrix sein", what);
+    *nr = INTEGER(d)[0]; *nc = INTEGER(d)[1];
+    return REAL(x);
+}
+
+/* benannte Liste aus nn Elementen (Elemente geschuetzt uebergeben) */
+static SEXP named(int nn, const char **nm, SEXP *el)
+{
+    SEXP out = PROTECT(Rf_allocVector(VECSXP, nn)), names = PROTECT(Rf_allocVector(STRSXP, nn));
+    int i;
+    for (i = 0; i < nn; i++) { SET_VECTOR_ELT(out, i, el[i]); SET_STRING_ELT(names, i, Rf_mkCharCE(nm[i], CE_UTF8)); }
+    Rf_setAttrib(out, R_NamesSymbol, names);
+    UNPROTECT(2);
+    return out;
+}
+
+static SEXP rvec(int n, const double *v)
+{
+    SEXP x = PROTECT(Rf_allocVector(REALSXP, n));
+    if (n) memcpy(REAL(x), v, (size_t) n * sizeof(double));
+    UNPROTECT(1);
+    return x;
+}
+
+/* ── GARCH ── */
+
+/* ── GPD ── */
+
+/* ── DCC ── */
+
+SEXP C_sl_dcc_filter(SEXP Z, SEXP a, SEXP b, SEXP Qbar, SEXP keep)
+{
+    static const char *nm[] = {"nll", "R", "ok"};
+    sl_ctx cx;
+    int n, k, qr, qc, kp = lgl1(keep, "keep"), ok = 0, st, np;
+    const double *z = dmat(Z, &n, &k, "Z"), *q = dmat(Qbar, &qr, &qc, "Qbar");
+    double nll = 0.0;
+    SEXP el[3], R, out;
+    if (qr != k || qc != k) Rf_errorcall(R_NilValue, "interner Fehler: Qbar muss k x k sein");
+    np = k * (k - 1) / 2;
+    R = PROTECT(Rf_allocMatrix(REALSXP, kp ? n : 0, kp ? np : 0));
+    ctx_init(&cx);
+    st = sl_dcc_filter(&cx, n, k, z, d1(a, "a"), d1(b, "b"), q, kp, &nll, kp ? REAL(R) : NULL, &ok);
+    finish(&cx, st, 1);
+    el[0] = PROTECT(Rf_ScalarReal(nll)); el[1] = R; el[2] = PROTECT(Rf_ScalarLogical(ok));
+    out = named(3, nm, el);
+    UNPROTECT(3);
+    return out;
+}
+
+SEXP C_sl_dcc_fit(SEXP Z, SEXP Qbar)
+{
+    static const char *nm[] = {"a", "b", "nll", "convergence", "par"};
+    sl_ctx cx;
+    int n, k, qr, qc, st, code = 0;
+    const double *z = dmat(Z, &n, &k, "Z"), *q = dmat(Qbar, &qr, &qc, "Qbar");
+    double a = 0.0, b = 0.0, nll = 0.0, th[2] = {0.0, 0.0};
+    SEXP el[5], out;
+    if (qr != k || qc != k) Rf_errorcall(R_NilValue, "interner Fehler: Qbar muss k x k sein");
+    ctx_init(&cx);
+    st = sl_dcc_fit(&cx, n, k, z, q, NULL, &a, &b, &nll, &code, th);
+    finish(&cx, st, 0);
+    el[0] = PROTECT(Rf_ScalarReal(a)); el[1] = PROTECT(Rf_ScalarReal(b)); el[2] = PROTECT(Rf_ScalarReal(nll));
+    el[3] = PROTECT(Rf_ScalarInteger(code)); el[4] = PROTECT(rvec(2, th));
+    out = named(5, nm, el);
+    UNPROTECT(5);
+    return out;
+}
+
+/* ── Backcast ── */
+
+/* prob: list(x, c1, c2, lev, sp, dr, pos, logp, opt = c(objective, loss, horizon), hw); x, c2 NULL erlaubt */
+typedef struct { int m, nobs, opt[3]; const double *x, *c1, *c2, *sp, *dr, *logp; const int32_t *pos; double lev, hw; } bc_args;
+
+/* Aufruf mit den Problemargumenten von bc_args (hnorm 0) */
+#define BC_A(a) (a).m, (a).x, (a).c1, (a).c2, (a).lev, (a).sp, (a).dr, (a).nobs, (a).pos, (a).logp, (a).opt[0], \
+    (a).opt[1], (a).opt[2], (a).hw, 0
+
+/* ── MS-GARCH, HMM ── */
+
+/* ── Bootstrap-Kerne (Zustand raw(32) -> list(Ergebnis, Zustand)) ── */
+
+#define BOOT_BEGIN(state) sl_rng r; sl_ctx cx; int st; get_state(state, &r); ctx_init(&cx)
+
+}  /* extern "C" */
+
+#undef BC_A
+#undef BOOT_BEGIN

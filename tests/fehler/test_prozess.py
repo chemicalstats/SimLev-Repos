@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from simlev import _lib
+from simlev import _gpa_lib
 
 linux = pytest.mark.skipif(not sys.platform.startswith("linux") or not hasattr(os, "sched_setaffinity"),
                            reason="Affinität nur unter Linux")
@@ -41,7 +41,7 @@ def _im_kind(f):
 @linux
 def test_nprocs_hoechstens_erlaubte():
     erlaubt = os.sched_getaffinity(0)
-    assert 1 <= _lib.nprocs() <= len(erlaubt)
+    assert 1 <= _gpa_lib.nprocs() <= len(erlaubt)
 
 
 @linux
@@ -49,11 +49,19 @@ def test_nprocs_folgt_der_affinitaet():
     erlaubt = sorted(os.sched_getaffinity(0))
 
     def f():
+        os.environ.pop("SIMLEV_TEST_PARALLEL", None)        # Prüfschalter setzt nprocs fest; hier zählt die Affinität
         os.sched_setaffinity(0, {erlaubt[0]})
-        return _lib.nprocs(), len(os.sched_getaffinity(0))
+        return _gpa_lib.nprocs(), len(os.sched_getaffinity(0))
     assert _im_kind(f) == (1, 1)
     if len(erlaubt) >= 2:
         def g():
+            os.environ.pop("SIMLEV_TEST_PARALLEL", None)
             os.sched_setaffinity(0, set(erlaubt[:2]))
-            return _lib.nprocs()
-        assert _im_kind(g) == min(2, _lib.nprocs())
+            return _gpa_lib.nprocs()
+        alt = os.environ.pop("SIMLEV_TEST_PARALLEL", None)
+        try:
+            n_sys = _gpa_lib.nprocs()                           # Rechner ohne Prüfschalter
+        finally:
+            if alt is not None:
+                os.environ["SIMLEV_TEST_PARALLEL"] = alt
+        assert _im_kind(g) == min(2, n_sys)

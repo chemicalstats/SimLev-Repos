@@ -15,7 +15,7 @@ from gemeinsam import (EPS, ab_index, eigenschaft, gleich, kalendertage, kappa_s
 BUCHSTABE = "I"
 GRUPPE = "Indikatoren"
 
-# Schranke der Toleranzfelder: c · κ · eps mit c = 16 (Vorbild engine.py); κ je Eigenschaft aus der Aufgabe.
+# Schranke der Toleranzfelder: c · κ · eps mit c = 16 (Vorbild _sim_simulation.py); κ je Eigenschaft aus der Aufgabe.
 C = 16
 
 
@@ -65,6 +65,11 @@ _V = [
     ("roc", dict(n=5, type="log"), 5, "frei"),
     ("roc", dict(n=5, type="diff"), 5, "preis"),
     ("roc", dict(n=5, type="sign"), 5, "frei_d"),
+    # seit 1.7.1: Beschleunigung (accel; Fenster n + k bzw. n + k + smooth)
+    ("roc", dict(n=5, accel=5), 10, "frei"),
+    ("roc", dict(n=5, type="log", accel=3, smooth=4), 12, "frei"),
+    ("roc", dict(n=5, type="diff", accel=5), 10, "preis"),
+    ("roc", dict(n=4, type="sign", accel=2), 6, "frei_d"),
     ("volatility", dict(n=10, ppy=252), 10, "frei"),
     ("volatility", dict(method="ewma", ppy=252), 30, "frei"),
     ("volatility", dict(method="chaikin"), 10, "frei"),
@@ -217,7 +222,7 @@ def _zeilen(r, maske):
     "I-01", gesetz="Abschneidetest: Indikatorwerte bis Tag t ändern sich nicht, wenn die Daten nach t entfernt oder "
                    "verändert werden (fester ppy, wo annualisiert).",
     quelle="Strategie 5.2 (Abschneidetest); erklärte Ausnahme ppy aus der ganzen Reihe (KAL-8)", gilt="heute",
-    felder={"wert": gleich()}, bausteine=["indicator_*", "indicator_core_impl.h"])
+    felder={"wert": gleich()}, bausteine=["indicator_*", "slk_ind_core.h"])
 def _(k):
     for s in k.startwerte(2, 6):
         rng = k.rng(s)
@@ -295,7 +300,7 @@ def _(k):
                    "den Wert der Vorzeile; bei einem Vektor mit der Maske trading ebenso, gleichgültig, was an den "
                    "übrigen Zeilen steht.",
     quelle="Hilfe indicator_ma (Eingabe, trading)", gilt="heute", felder={"wert": gleich()},
-    bausteine=["indicator_*", "series_trading_days", "indicator_core_impl.h:trading_mask"])
+    bausteine=["indicator_*", "series_trading_days", "slk_gka_handel.h:trading_mask"])
 def _(k):
     for s in k.startwerte(2, 5):
         rng = k.rng(s)
@@ -329,7 +334,7 @@ def _(k):
     "I-05", gesetz="Rohtabelle mit NA am eigenen Feiertag gibt an den Handelstagen dieselben Werte wie die "
                    "Handelstagsreihe (die Tabelle ohne die Feiertagszeilen).",
     quelle="Bündelplan B1, Abnahme (Tabellenform)",
-    felder={"wert": gleich()}, bausteine=["indicator_*", "indicator_core_impl.h:trading_mask_gemeinsam"])
+    felder={"wert": gleich()}, bausteine=["indicator_*", "slk_gka_handel.h:trading_mask_gemeinsam"])
 def _(k):
     for s in k.startwerte(2, 5):
         rng = k.rng(s)
@@ -361,7 +366,7 @@ def _mit_luecken(rng, n, anzahl=3, laenge=4):
 @eigenschaft(
     "I-06", gesetz="indicator_rolling: \"mean\" = \"sum\" / n Bit für Bit, \"range\" = \"max\" − \"min\".",
     quelle="Hilfe indicator_rolling", gilt="heute", felder={"wert": gleich()},
-    bausteine=["indicator_rolling", "indicator_roll.h"])
+    bausteine=["indicator_rolling", "slk_ind_roll.h"])
 def _(k):
     for s in k.startwerte(3, 8):
         rng = k.rng(s)
@@ -388,7 +393,7 @@ def _flach(rng, n, hoehe, von, bis):
 @eigenschaft(
     "I-07", gesetz="indicator_correlation: Werte in [−1, 1], konstante Reihe im Fenster gibt NA, cor(x, y) = cor(y, x).",
     quelle="Hilfe indicator_correlation; Strategie 5.2 (Vertauschung)", gilt="heute",
-    felder={"wert": toleranz(c=C, bezug="eins")}, bausteine=["indicator_correlation", "indicator_stat.h"])
+    felder={"wert": toleranz(c=C, bezug="eins")}, bausteine=["indicator_correlation", "slk_ind_stat.h"])
 def _(k):
     for s in k.startwerte(3, 8):
         rng = k.rng(s)
@@ -432,7 +437,7 @@ def _(k):
                    "[−100, 100], die Drawdown-Tiefe ist ≤ 0 (auch auf monotonen, flachen und stark springenden Reihen).",
     quelle="Hilfe indicator_rsi, indicator_stochastic, indicator_drawdown", gilt="heute",
     felder={"wert": gleich()}, bausteine=["indicator_rsi", "indicator_stochastic", "indicator_drawdown",
-                                          "indicator_mom.h"])
+                                          "slk_ind_mom.h"])
 def _(k):
     def pruef(name, r, lo, hi, fall):
         for c, u in _werte(r).items():
@@ -477,7 +482,7 @@ def _(k):
 @eigenschaft(
     "I-09", gesetz="indicator_ma \"wilder\" gleicht \"ema\" mit lambda = 1 − 1/n Bit für Bit (mit Start \"sma\" wie mit "
                    "Start \"first\", auch mit Lücken).",
-    quelle="Hilfe indicator_ma", gilt="heute", felder={"wert": gleich()}, bausteine=["indicator_ma", "indicator_rec.h"])
+    quelle="Hilfe indicator_ma", gilt="heute", felder={"wert": gleich()}, bausteine=["indicator_ma", "slk_ind_rec.h"])
 def _(k):
     for s in k.startwerte(3, 8):
         rng = k.rng(s)
@@ -540,7 +545,7 @@ def _tab(x):
                    "Fenster flach, bleibt die Stochastik (auf dem Kurs und auf dem RSI) bei ihrem Vortageswert.",
     quelle="Bündelplan B4, Abnahme (Sollwert KON-5)",
     felder={"wert": gleich()}, bausteine=["indicator_rsi", "indicator_stochastic",
-                                          "indicator_mom.h:ind_wilder_paar", "indicator_mom.h:ind_stoch_k"])
+                                          "slk_ind_mom.h:ind_wilder_paar", "slk_ind_mom.h:ind_stoch_k"])
 def _(k):
     for s in k.startwerte(3, 8):
         rng = k.rng(s)
@@ -573,9 +578,12 @@ def _(k):
 @eigenschaft(
     "I-12", gesetz="Störungstest auf konstantem Kurs: RSI, Stochastik und %B hängen nicht an der Rundung; auf einem "
                    "konstanten Kurs und auf einem Kurs mit flachem Abschnitt gleich, wie hoch der Kurs liegt "
-                   "(Höhe 1, 64, 0,1, 50, 100, 123,45, 1000,7).",
-    quelle="Bündelplan B4, Abnahme (Störungstest)", gilt="erwartet", verweis="B4, Fragen KON-2 und KON-5",
-    felder={"wert": toleranz(1e-12, bezug="eins")},
+                   "(Höhe 1, 64, 0,1, 50, 100, 123,45, 1000,7). Der RSI nach Ehlers auf dem Kurs mit flachem "
+                   "Abschnitt bis auf die Kondition der Eingabe: die skalierten Kurse x · h sind gerundet (relativ "
+                   "eps / 2), Schranke C · κ · eps über das Feld (κ = kappa_schaetzer der Kurse; exakte Rechnung in "
+                   "Brüchen zeigt den Unterschied schon zwischen den gerundeten Eingaben).",
+    quelle="Bündelplan B4, Abnahme (Störungstest)",
+    felder={"wert": toleranz(1e-12, bezug="eins"), "wert_ehlers": toleranz(c=C, bezug="feld")},
     bausteine=["indicator_rsi", "indicator_stochastic", "indicator_bands"])
 def _(k):
     hoehen = [1.0, 64.0, 0.1, 50.0, 100.0, 123.45, 1000.7]
@@ -614,10 +622,15 @@ def _(k):
         x = _mit_flachem_stueck(rng, 500, 100, 300, 1.0)
         ref = alle(_tab(x))
         for h in hoehen[1:]:
-            r = alle(_tab(x * h))
+            d = _tab(x * h)
+            kap = kappa_schaetzer(d, spalten=["A"])
+            r = alle(d)
             for nm in ref:
-                k.vergleiche("wert", ref[nm], r[nm], fall=f"{nm}, Reihe mit flachem Abschnitt, Höhe {h} gegen 1, "
-                                                          f"Startwert {s}")
+                fall = f"{nm}, Reihe mit flachem Abschnitt, Höhe {h} gegen 1, Startwert {s}"
+                if "ehlers" in nm:
+                    k.vergleiche("wert_ehlers", ref[nm], r[nm], kappa=kap, fall=f"{fall}, κ={kap:.3g}")
+                else:
+                    k.vergleiche("wert", ref[nm], r[nm], fall=fall)
 
 
 @eigenschaft(
@@ -696,9 +709,9 @@ def _(k):
                    "alle N ≥ 2 gezählten Tage auf demselben Datum (Spanne 0) oder gibt es weniger als zwei, ist ppy "
                    "nicht bestimmbar (NaN, nicht Inf).",
     quelle="Hilfe indicator_volatility (ppy aus den Daten); Skizze §2.3 und Sonderfallliste 4.7 (NaN bei Spanne 0)",
-    felder={"ppy": toleranz(4 * EPS)}, bausteine=["indicator_core_impl.h:ppy_aus_tagen", "slc_kal.cpp:sl_kal_ppy"])
+    felder={"ppy": toleranz(4 * EPS)}, bausteine=["slk_gka_handel.h:ppy_aus_tagen", "slc_gka_kal.cpp:sl_kal_ppy"])
 def _(k):
-    from simlev.indicators import _ind_mask
+    from simlev._pz_ind import _ind_mask
     for s in k.startwerte(4, 20):
         rng = k.rng(s)
         n = int(rng.integers(2, 40))
@@ -716,3 +729,28 @@ def _(k):
         r = _ind_mask(x, day=day, mode="all")
         soll = (n - 1) / ((day[-1] - day[0]) / 365.25)
         k.vergleiche("ppy", np.array([soll]), np.array([r["ppy"]]), fall=f"Startwert {s}, N = {n}")
+
+
+@eigenschaft(
+    "I-17", gesetz="indicator_roc mit accel = k (Zeilen): accel = None ändert nichts (bitgleich zum Aufruf ohne accel), "
+                   "und A = M − M(t − k) Bit für Bit mit M ohne accel, um k Zeilen verschoben (NA, solange M(t − k) "
+                   "fehlt), auf Reihen ohne Lücken; mit smooth = s ist der erste Wert in Zeile n + k + s.",
+    quelle="Hilfe indicator_roc (Beschleunigung: A(t) = M(t) − M(t − k), Anlauf)", gilt="heute",
+    felder={"wert": gleich(), "anlauf": gleich()}, bausteine=["indicator_roc", "slk_ind_mom.h:ind_roc_accel"])
+def _(k):
+    for s in k.startwerte(2, 6):
+        rng = k.rng(s)
+        x = _daten(rng, k.anzahl(200, 400), spalten=("A",))["A"].to_numpy()
+        for typ in ("return", "log", "diff", "sign"):
+            for n, skip, kk in ((5, 0, 5), (12, 1, 3), (3, 0, 8)):
+                m, _ = ruf(sl.indicator_roc, x, n=n, skip=skip or None, type=typ)
+                m0, _ = ruf(sl.indicator_roc, x, n=n, skip=skip or None, type=typ, accel=None)
+                a, _ = ruf(sl.indicator_roc, x, n=n, skip=skip or None, type=typ, accel=kk)
+                soll = np.full(len(x), np.nan)
+                soll[kk:] = _sauber(m)[kk:] - _sauber(m)[:-kk]
+                fall = f"type {typ}, n {n}, skip {skip}, accel {kk}, Startwert {s}"
+                k.vergleiche("wert", _sauber(m), _sauber(m0), fall="accel = None, " + fall)
+                k.vergleiche("wert", soll, _sauber(a), fall=fall)
+                g, _ = ruf(sl.indicator_roc, x, n=n, skip=skip or None, type=typ, accel=kk, smooth=4)
+                erst = int(np.flatnonzero(np.isfinite(_sauber(g)))[0]) + 1
+                k.vergleiche("anlauf", np.array([n + kk + 4.0]), np.array([float(erst)]), fall="smooth 4, " + fall)

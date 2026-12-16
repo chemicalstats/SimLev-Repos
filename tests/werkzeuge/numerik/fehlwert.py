@@ -5,7 +5,7 @@
 
 Regel 6: Im Kern ist ein Gleitkommawert eine Zahl oder fehlend (``x != x``); der Kern unterscheidet nicht zwischen NA
 und NaN, sagt im Inneren kein Bitmuster zu und rechnet nach IEEE. Genau ein Bitmuster setzt der Auslass
-(``sl_na_auslass``, ``core/slc_ctx.cpp``; Muster ``SL_NA_BITS`` in ``core/slc.h``).
+(``sl_na_auslass``, ``core/slc_gkx_ctx.cpp``; Muster ``SL_NA_BITS`` in ``core/slc.h``).
 
 Durchsucht alle Kerndateien (``core/*.h``, ``core/*.cpp``) auf dem Quelltext ohne Kommentare und Zeichenketten
 (Präprozessorzeilen eingeschlossen) nach:

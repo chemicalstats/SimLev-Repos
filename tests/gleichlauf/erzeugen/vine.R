@@ -1,4 +1,4 @@
-# tests/gleichlauf/erzeugen/vine.R – Bereich vine (seit 1.6.6): Vine-Copulas im Kern (core/slc_vine.cpp),
+# tests/gleichlauf/erzeugen/vine.R – Bereich vine (seit 1.6.6): Vine-Copulas im Kern (core/slc_abh_vine.cpp),
 # copula_vine_fit() und scenario_copula() mit families, structure, copula (Skizze CO §8.3).
 #   Modul vine: je Fall ein Aufruf (Kennungen in erzeugen/auswahl.txt), Fehler und Hinweise als Meldungen.
 #   - Anpassungen: R-, C-, D-Vine (mit und ohne order), Kürzung, Unabhängigkeitstest, BIC, Namen mit und ohne
@@ -30,12 +30,16 @@ set.seed(14); r1 <- rnorm(300); I$dk <- data.frame(a = r1, b = r1 + 1e-9 * rnorm
 set.seed(15); I$du <- data.frame(a = rnorm(400), b = rnorm(400), c = rnorm(400))                        # unabhängig
 
 # ── Code je Sprache ─────────────────────────────────────────────────────────
-PY <- "import io, contextlib\nimport numpy as np\nimport simlev\nfrom simlev import vine as V\n"
+PY <- "import io, contextlib\nimport numpy as np\nimport simlev\nfrom simlev import _pz_abh as V\n"
 JL <- "VN = SL.Vine\n"
-fall <- function(id, r, py, jl, ein) {
-  rr <- sprintf("m <- character(0)\nr <- withCallingHandlers(%s, message = function(e) { m <<- c(m, sub('\\n$', '', conditionMessage(e))); invokeRestart('muffleMessage') })\nlist(r, m)", r)
-  rp <- sprintf("%sbuf = io.StringIO()\nwith contextlib.redirect_stderr(buf):\n    r = %s\nresult = [r, buf.getvalue().splitlines()]", PY, py)
-  rj <- sprintf("%sm = mktemp() do path, io\n    global r = redirect_stderr(io) do\n        %s\n    end\n    flush(io)\n    s = read(path, String)\n    isempty(s) ? String[] : String.(split(chomp(s), \"\\n\"))\nend\nresult = Any[r, m]", JL, jl)
+# exp = TRUE (seit 1.7.1): Hinweise "experimentell" vorher wie in einer neuen Sitzung (jeder Fall zeigt den Hinweis)
+fall <- function(id, r, py, jl, ein, exp = FALSE) {
+  rr <- sprintf("%sm <- character(0)\nr <- withCallingHandlers(%s, message = function(e) { m <<- c(m, sub('\\n$', '', conditionMessage(e))); invokeRestart('muffleMessage') })\nlist(r, m)",
+                if (exp) "SimLev:::.sl_experimentell_neu()\n" else "", r)
+  rp <- sprintf("%s%sbuf = io.StringIO()\nwith contextlib.redirect_stderr(buf):\n    r = %s\nresult = [r, buf.getvalue().splitlines()]", PY,
+                if (exp) "simlev._pz_ipr._experimentell_neu()\n" else "", py)
+  rj <- sprintf("%s%sm = mktemp() do path, io\n    global r = redirect_stderr(io) do\n        %s\n    end\n    flush(io)\n    s = read(path, String)\n    isempty(s) ? String[] : String.(split(chomp(s), \"\\n\"))\nend\nresult = Any[r, m]", JL,
+                if (exp) "SL._experimentell_neu()\n" else "", jl)
   ref_case(id, r = rr, py = rp, jl = rj, inputs = I[ein])
 }
 # Druckausgabe (Gruppe ausgabe): R capture.output, Python str bzw. Ausgabe von summary, Julia show bzw. summary
@@ -59,11 +63,11 @@ args3 <- function(a) {
 chr <- function(x) c(sprintf("'%s'", x), sprintf("'%s'", x), sprintf("\"%s\"", x))
 num <- function(x) rep(as.character(x), 3)
 vec <- function(x) { q <- q3(x); c(q$r, q$py, q$jl) }
-cvf <- function(id, dat, a = list(), druck_ = FALSE, summ = FALSE) {
+cvf <- function(id, dat, a = list(), druck_ = FALSE, summ = FALSE, exp = FALSE) {
   s <- args3(a)
   r <- sprintf("copula_vine_fit(%s%s)", dat, s$r); py <- sprintf("simlev.copula_vine_fit(%s%s)", dat, s$py)
   jl <- sprintf("SL.copula_vine_fit(%s%s)", dat, s$jl)
-  if (druck_) druck(id, r, py, jl, dat, summ) else fall(id, r, py, jl, dat)
+  if (druck_) druck(id, r, py, jl, dat, summ) else fall(id, r, py, jl, dat, exp = exp)
 }
 
 # ── Anpassungen ─────────────────────────────────────────────────────────────
@@ -75,8 +79,11 @@ cvf("fit_cvine_order", "d4", list(structure = chr("cvine"), order = vec(c("e", "
 cvf("fit_trunc2", "d6", list(truncation = num(2)))
 cvf("fit_trunc1_dvine", "d6", list(truncation = num(1), structure = chr("dvine")))
 cvf("fit_indep", "d6", list(independence = num(0.05)))
-cvf("fit_namen", "d4", list(families = vec(c("clayton", "gumbel_90", "joe_0", "t", "tawn2_270"))))
-cvf("fit_zwei", "d6", list(assets = vec(c("a", "e")), families = vec(c("t", "galambos"))))
+cvf("fit_namen", "d4", list(families = vec(c("clayton", "gumbel_90", "joe_0", "t", "tawn2_270"))), exp = TRUE)
+cvf("fit_zwei", "d6", list(assets = vec(c("a", "e")), families = vec(c("t", "galambos"))), exp = TRUE)
+# seit 1.7.1: Standard bic_aic gegen criterion = "aic" (unabhängige Reihen) und bic_aic mit eigener Liste
+cvf("fit_du_aic", "du", list(criterion = chr("aic")))
+cvf("fit_d6_bicaic_namen", "d6", list(families = vec(c("gaussian", "clayton", "frank")), criterion = chr("bic_aic")))
 cvf("fit_preise_woche", "p3")
 cvf("fit_preise_monat", "p3", list(frequency = chr("month"), families = vec(c("gaussian", "frank"))))
 cvf("fit_d16_dvine", "d16", list(structure = chr("dvine"), families = vec(c("gaussian", "frank"))))

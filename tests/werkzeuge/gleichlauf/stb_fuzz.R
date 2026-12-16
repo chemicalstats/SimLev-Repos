@@ -1,5 +1,5 @@
-# tests/werkzeuge/gleichlauf/stb_fuzz.R – Fuzz der Bootstrap-Schleifen der Statistik (seit 1.6.7 im gemeinsamen Kern:
-# sharpe_delta, sharpe_boot, reality_check, tail_reg_boot und research_vec ops 23/24 in core/research_core_impl.h; bis
+# tests/werkzeuge/gleichlauf/stb_fuzz.R – Fuzz der Bootstrap-Schleifen der Statistik (seit 1.7.0 im gemeinsamen Kern:
+# sharpe_delta, sharpe_boot, reality_check, tail_reg_boot und research_vec ops 23/24 in core/slk_por_research.h; bis
 # 1.6.6 rechneten die Sprachen sie je für sich, mit einem Kernaufruf je Wiederholung). Ergänzt st_fuzz.R.
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/stb_fuzz.R <n> <seed>
@@ -27,7 +27,7 @@ N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] els
 ref_bereich("stb_fuzz", alle = TRUE); ref_init("stb_fuzz")
 
 num <- function(v) sprintf("%.17g", v)
-PY <- "import numpy as np\nimport simlev\nfrom simlev import analysis_tests as AT\nfrom simlev import dependence as D\nNA = simlev._r.fmt.NA_REAL\n"
+PY <- "import numpy as np\nimport simlev\nfrom simlev import _ueb_analysis_tests as AT\nfrom simlev import _abh_dependence as D\nNA = simlev._r.fmt.NA_REAL\n"
 JL <- "AT = SL.AnalysisTests\nD = SL.Dependence\n"
 arg_r <- function(a) paste0(vapply(names(a), function(k) sprintf(", %s = %s", k, a[[k]]$r), ""), collapse = "")
 arg_py <- function(a) paste0(vapply(names(a), function(k) sprintf(", %s=%s", k, a[[k]]$py), ""), collapse = "")
@@ -75,7 +75,7 @@ sharpe_fall <- function(id, a, inp, vorab_r = "", vorab_py = "", vorab_jl = "", 
   rr <- sprintf("sharpe_test(x, y%s)", arg_r(a)); pp <- sprintf("AT.sharpe_test(x, y%s)", arg_py(a)); jj <- sprintf("AT.sharpe_test(x, y%s)", arg_jl(a))
   if (nach) {
     rr <- sprintf("{ %s z <- %s; list(z, SimLev:::.sl_runif(1)) }", vorab_r, rr)
-    pp <- sprintf("%sz = %s\nresult = [z, simlev._lib.runif(1)]", vorab_py, pp)
+    pp <- sprintf("%sz = %s\nresult = [z, simlev._pz_gzu.runif(1)]", vorab_py, pp)
     jj <- sprintf("%sz = %s\nresult = Any[z, SL.SLib.runif(1)]", vorab_jl, jj)
   } else { pp <- paste0("result = ", pp); jj <- paste0("result = ", jj) }
   vek_inp <- is.numeric(inp$x) && is.null(dim(inp$x))

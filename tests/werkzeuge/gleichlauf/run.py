@@ -2,9 +2,9 @@
 # tests/werkzeuge/gleichlauf/run.py – Gleichlaufprüfung (seit 1.0.0; seit 1.4.1 unter tests/; bis 1.5.1 run.sh):
 # erzeugt die Fälle der Generatoren mit dem aktuellen R neu – alle Fälle, nicht nur die im Katalog abgelegten – und
 # vergleicht Python und Julia streng dagegen (Vorzeichen der Null, Ausgaben, Warnungen; fehlend = fehlend); die
-# Zufallsprüfungen aus FUZZ_REF vergleichen Python und Julia mit R neu (seit 1.6.7; bis 1.6.6 mit der abgelegten Referenz
-# der Vorversion) und R neu mit dieser Referenz (seit 1.6.7 nur Hinweis: Änderungen gegen die Vorversion prüft die
-# Änderungsbilanz tests/werkzeuge/bilanz/bilanz.py). Seit 1.6.7 gelten die erwarteten Abweichungen gegen R aus
+# Zufallsprüfungen aus FUZZ_REF vergleichen Python und Julia mit R neu (seit 1.7.0; bis 1.6.6 mit der abgelegten Referenz
+# der Vorversion) und R neu mit dieser Referenz (seit 1.7.0 nur Hinweis: Änderungen gegen die Vorversion prüft die
+# Änderungsbilanz tests/werkzeuge/bilanz/bilanz.py). Seit 1.7.0 gelten die erwarteten Abweichungen gegen R aus
 # tests/werkzeuge/gleichlauf/erwartet.tsv (vergleich.{py,jl} --erwartet; rbase_fuzz_cmp.{py,jl} mit eigenen Klassen).
 #
 #   tests/werkzeuge/gleichlauf/run.py [--quick | --full] [--out ORDNER] [--no-build] [--jobs N] [bereich ...]
@@ -27,8 +27,8 @@
 #
 #   --ref-erzeugen K  (seit 1.6.2) einziger Weg zu den Referenzausgaben: erzeugt mit der R-Bibliothek der Kennung K aus
 #               REFLIBS (eingefroren, z. B. R 1.6.2) die Zufallsfälle aller FUZZ_REF-Einträge mit Referenz K (oder nur
-#               der genannten) für --quick und --full und legt sie unter REFDIR/K ab (Standard /home/claude/gleichlauf_ref,
-#               Umgebung SIMLEV_GLEICHLAUF_REF): quick/<name>_fuzz.jsonl.gz, full/<name>_fuzz.jsonl.gz und manifest.json
+#               der genannten) für --quick und --full und legt sie unter REFDIR/K ab (Umgebung
+#               SIMLEV_GLEICHLAUF_REF, Standard ~/gleichlauf_ref): quick/<name>_fuzz.jsonl.gz, full/<name>_fuzz.jsonl.gz und manifest.json
 #               (Kennung, Fassung der Bibliothek, R-Version, je Name und Modus Startwert, Fallzahl, SHA-256 der Datei und
 #               des Skripts, seit 1.6.3 auch der Hilfsdateien, die das Skript mit source() lädt). Die Ablage entsteht mit
 #               gzip -9 (SIMLEV_GZIP_STUFE=9; Arbeitsdateien seit 1.6.3 mit Stufe 1). Vorhandene Einträge bleiben, außer
@@ -49,31 +49,32 @@
 # manche Generatoren ihre Eingaben in anderer Folge); 5 Zufallsprüfungen (ohne Bereichsliste immer, mit Liste nur bei
 # --full), Fälle werden nicht abgelegt:
 #   date_fuzz.R + _cmp.{py,jl} Datumsformat (auch Schalter, %OS), as.Date  quick 500, full 10000 Formate (+ Hälfte %OS)
-#   rbase_fuzz.R + _cmp.{py,jl} Kerne core/slc_rbase*.cpp (Summen, order …)  quick 200, full 5000 Fälle je Kern
-#   tariff_fuzz.R (1.3.0)       Tarifkern core/tariff_core_impl.h gegen      quick 200, full 10000 Fälle je Teil
+#   rbase_fuzz.R + _cmp.{py,jl} Kerne core/slc_g*_rbase*.cpp (Summen, order …)  quick 200, full 5000 Fälle je Kern
+#   tariff_fuzz.R (1.3.0)       Tarifkern core/slk_sim_tariff.h gegen      quick 200, full 10000 Fälle je Teil
 #                              .tariff_income_tax/.tariff_soli/.tariff_close (nur R; Kern in allen Sprachen gleich)
-#   ind_fuzz.R (1.6.6)         Indikatorbibliothek core/indicator_core_impl.h  quick 300, full 2000 Fälle
+#   ind_fuzz.R (1.6.6)         Indikatorbibliothek core/slk_ind_core.h  quick 300, full 2000 Fälle
 #                              (Zufallsfamilie ind; Python und Julia mit vergleich.{py,jl} gegen R neu)
-#   cop_fuzz.R (1.6.6)         Copula-Familien core/slc_cop.cpp, copula_fit      quick 300, full 2000 Fälle
+#   cop_fuzz.R (1.6.6)         Copula-Familien core/slc_abh_cop.cpp, copula_fit      quick 300, full 2000 Fälle
 #                              (Zufallsfamilie cop wie ind; Zeile kern=sprache: alte Familien Kern = Sprache)
-#   vine_fuzz.R (1.6.6)        Vine-Copulas core/slc_vine.cpp, copula_vine_fit,  quick 60, full 600 Fälle
+#   vine_fuzz.R (1.6.6)        Vine-Copulas core/slc_abh_vine.cpp, copula_vine_fit,  quick 60, full 600 Fälle
 #                              scenario_copula neu (Zeile eigenschaften: Matrix, Kürzung, Struktur, Bänder)
 #   (diese vier mit dem aktuellen R als Orakel: R-Basisfunktionen bzw. R-Code, frisch erzeugt)
 #   FUZZ_REF (seit 1.4.0)      je Eintrag tests/werkzeuge/gleichlauf/<name>_fuzz.R, quick 300, full 2000 Fälle: R neu
-#                              gegen die abgelegte Referenz (sim_fuzz_cmp.py; seit 1.6.7 Hinweis, kein Fehler), Python
+#                              gegen die abgelegte Referenz (sim_fuzz_cmp.py; seit 1.7.0 Hinweis, kein Fehler; fehlt sie,
+#                              entfällt nur dieser Vergleich mit einem Hinweis), Python
 #                              und Julia (vergleich.{py,jl}) gegen R neu (bis 1.6.6 gegen die Referenz); bitgleich mit
 #                              Ausgabe, print(), Warnungen und Fehlertexten bis auf erwartet.tsv.
 #                              Seit 1.6.3 prüft je Sprache ein Prozess alle Referenzen (Protokoll weiter je Name).
 #                              Familien: sim, sched, metric (simulation(), Vorbereitung, Kennzahlen; seit 1.4.0), approx,
 #                              wd, hmm, goal, pbo (1.5.0), nav, rolling, study (1.5.1), libm (1.5.2), cal, boot, copula,
 #                              mom, eigen, clust, vec, cor, padj, fmt (1.6.0), prec (1.6.2: expm1/log1p, CAGR,
-#                              Periodenaggregation, Copula-Dichte, Fehler in ulp gegen Rmpfr), kal (1.6.7: Kalender-,
-#                              Füll- und Haltebausteine), handel (1.6.7: Handelstag-Regeln), sig (1.6.7:
-#                              Signal-Bausteine), folge (1.6.7: R-Nachbildungen für Folgen, Einteilen und Datum), idx
-#                              (1.6.7: Indexreihen), aufb (1.6.7: Datenaufbereitung), vol (1.6.7: Volatilität
-#                              von signal_volatility und der Rotation), copalt (1.6.7: alte Copula-Familien,
-#                              copula_fit, .cop_ll, .cop_lambda im Kern), st (1.6.7: Statistik-Helfer und Renditeformeln
-#                              im Kern), bc (1.6.7: Rückrechnung im Kern; Zielfunktion und Fits weichen gewollt in den
+#                              Periodenaggregation, Copula-Dichte, Fehler in ulp gegen Rmpfr), kal (1.7.0: Kalender-,
+#                              Füll- und Haltebausteine), handel (1.7.0: Handelstag-Regeln), sig (1.7.0:
+#                              Signal-Bausteine), folge (1.7.0: R-Nachbildungen für Folgen, Einteilen und Datum), idx
+#                              (1.7.0: Indexreihen), aufb (1.7.0: Datenaufbereitung), vol (1.7.0: Volatilität
+#                              von signal_volatility und der Rotation), copalt (1.7.0: alte Copula-Familien,
+#                              copula_fit, .cop_ll, .cop_lambda im Kern), st (1.7.0: Statistik-Helfer und Renditeformeln
+#                              im Kern), bc (1.7.0: Rückrechnung im Kern; Zielfunktion und Fits weichen gewollt in den
 #                              letzten Stellen ab); eigen seit 1.6.2 zusätzlich
 #                              gegen eine hochgenaue Rechnung (Rmpfr). Seit 1.6.2 alle gegen eine Fassung (R 1.6.2, seit 1.6.3 R
 #                              1.6.3, seit 1.6.4 R 1.6.4, seit 1.6.6 R 1.6.6; bis 1.6.1 gegen R 1.3.0 bis 1.5.2, je Familie die Fassung vor ihrem
@@ -110,18 +111,21 @@ MODUS = {
 # Referenz der Vorversion (seit 1.6.2 nur eine): Kennung -> (Fassung, Umgebungsvariable der Bibliothek, Standard).
 # Die Bibliothek wird nur von --ref-erzeugen gelesen; der übliche Lauf liest die abgelegten Ausgaben unter REFDIR/K.
 REFLIBS = {
-    "166": ("1.6.6", "SIMLEV_FUZZ_REFLIB166", "/home/claude/rlib166"),
+    "166": ("1.6.6", "SIMLEV_FUZZ_REFLIB166", os.path.expanduser("~/rlib166")),
 }
 # Julia: Bau ohne Grenze; die Vergleiche mit --heap-size-hint=2G (JULIA_VGL). Der Vergleich liest seit 1.6.3 Fall für
 # Fall, ein Prozess prüft aber alle FUZZ_REF-Familien; ohne Grenze wuchs er bei --full bis 4 GB und wurde neben R
 # (eigen_fuzz full mit Rmpfr, 2 GB) bei 7 GB Speicher beendet.
 JULIA = ["julia", "--project=julia"]
+# Python-Kindprozesse: Werkzeuge isoliert (-I -B); was das Paket über PYTHONPATH lädt (Vergleiche, Bau), mit -B -s
+PYI = [sys.executable, "-I", "-B"]
+PYP = [sys.executable, "-B", "-s"]
 # Seit 1.6.5 1200M (Plan 1.6.5 D: Speicher je Prozess unter 2 GB; im Finaltest 1.6.4 belegte der Julia-Vergleich mit 2G
 # bei eigen_fuzz 2 924 MB) und GC.gc() nach jeder Datei (vergleich.jl)
 JULIA_VGL = [*JULIA, "--heap-size-hint=1200M"]
-# Erwartete Abweichungen gegen R (seit 1.6.7) für vergleich.py und vergleich.jl
+# Erwartete Abweichungen gegen R (seit 1.7.0) für vergleich.py und vergleich.jl
 ERWARTET = ["--erwartet", "tests/werkzeuge/gleichlauf/erwartet.tsv"]
-REFDIR_VAR, REFDIR_STANDARD = "SIMLEV_GLEICHLAUF_REF", "/home/claude/gleichlauf_ref"
+REFDIR_VAR, REFDIR_STANDARD = "SIMLEV_GLEICHLAUF_REF", os.path.expanduser("~/gleichlauf_ref")
 # Zufallsprüfungen mit abgelegter Referenz, in dieser Reihenfolge:
 # (Name: tests/werkzeuge/gleichlauf/<name>_fuzz.R, Fälle quick, Fälle full, Startwert, Referenz aus REFLIBS)
 FUZZ_REF = [
@@ -147,50 +151,50 @@ FUZZ_REF = [
     ("mom", 300, 2000, 20261116, "166"),
     ("eigen", 300, 2000, 20261117, "166"),
     # in 1.6.0 in den Kern verlagerte R-Nachbildungen (K38b; approx_fuzz.R erweitert um filter und regularize.values)
-    ("clust", 300, 2000, 20261118, "166"),    # dist, hclust (core/slc_rbase_clust.cpp)
-    ("vec", 300, 2000, 20261119, "166"),      # cut/.bincode, seq.int, median, sort (core/slc_rbase_vec.cpp)
-    ("cor", 300, 2000, 20261120, "166"),      # cor/cov mit Rängen, cov2cor, scale (core/slc_rbase_cor.cpp)
-    ("padj", 300, 2000, 20261121, "166"),     # p.adjust, ecdf (core/slc_rbase_models.cpp)
-    ("fmt", 300, 2000, 20261122, "166"),      # sprintf, formatC, format, round/signif (core/slc_rbase_fmt.cpp)
+    ("clust", 300, 2000, 20261118, "166"),    # dist, hclust (core/slc_gnu_rbase_clust.cpp)
+    ("vec", 300, 2000, 20261119, "166"),      # cut/.bincode, seq.int, median, sort (core/slc_gnu_rbase_vec.cpp)
+    ("cor", 300, 2000, 20261120, "166"),      # cor/cov mit Rängen, cov2cor, scale (core/slc_gnu_rbase_cor.cpp)
+    ("padj", 300, 2000, 20261121, "166"),     # p.adjust, ecdf (core/slc_gmo_rbase_models.cpp)
+    ("fmt", 300, 2000, 20261122, "166"),      # sprintf, formatC, format, round/signif (core/slc_gfm_rbase_fmt.cpp)
     # seit 1.6.2: genauere Formeln (expm1/log1p, CAGR, Periodenaggregation, Copula-Dichte), Fehler in ulp gegen Rmpfr
     ("prec", 300, 2000, 20261123, "166"),
     # seit 1.6.5: Zufallsausdrücke der Regeltexte (RExpr) samt Warnungen; R rechnet mit Basisfunktionen
     ("rexpr", 300, 2000, 20261124, "166"),
-    # seit 1.6.7: Kalender-, Füll- und Haltebausteine im Kern (core/slc_kal.cpp)
+    # seit 1.7.0: Kalender-, Füll- und Haltebausteine im Kern (core/slc_gka_kal.cpp)
     ("kal", 300, 2000, 20261125, "166"),
-    # seit 1.6.7: Handelstag-Regeln an einer Stelle (trading_mask mit Zusatzregel, Mehrspaltenmaske, sl_kal_termin)
+    # seit 1.7.0: Handelstag-Regeln an einer Stelle (trading_mask mit Zusatzregel, Mehrspaltenmaske, sl_kal_termin)
     ("handel", 300, 2000, 20261126, "166"),
-    ("sig", 300, 2000, 20261127, "166"),      # seit 1.6.7: Signal-Bausteine im Kern (core/slc_sig.cpp)
-    # seit 1.6.7: R-Nachbildungen für Folgen, Einteilen und Datum (core/slc_rbase_vec.cpp, sl_kal_seq_month)
+    ("sig", 300, 2000, 20261127, "166"),      # seit 1.7.0: Signal-Bausteine im Kern (core/slc_ind_sig.cpp)
+    # seit 1.7.0: R-Nachbildungen für Folgen, Einteilen und Datum (core/slc_gnu_rbase_vec.cpp, sl_kal_seq_month)
     ("folge", 300, 2000, 20261128, "166"),
-    ("idx", 300, 2000, 20261129, "166"),      # seit 1.6.7: Indexreihen im Kern (core/slc_idx.cpp)
-    ("aufb", 300, 2000, 20261130, "166"),     # seit 1.6.7: Datenaufbereitung im Kern (core/slc_kal.cpp)
-    ("vol", 300, 2000, 20261131, "166"),      # seit 1.6.7: Volatilität der Signale und der Rotation (core/indicator_signal.h)
-    ("copalt", 300, 2000, 20261132, "166"),   # seit 1.6.7: alte Copula-Familien und copula_fit ganz im Kern (core/slc_cop.cpp)
-    ("st", 300, 2000, 20261133, "166"),       # seit 1.6.7: Statistik-Helfer im Kern (research_vec, core/slc_num.h)
-    ("bc", 300, 2000, 20261134, "166"),       # seit 1.6.7: Rückrechnung im Kern (core/slc_backcast.cpp)
-    ("stb", 300, 2000, 20261135, "166"),      # seit 1.6.7: Bootstrap-Schleifen der Statistik im Kern (core/research_core_impl.h)
-    ("pf", 300, 2000, 20261136, "166"),       # seit 1.6.7: Portfolio-Schätzer und -Kennzahlen im Kern (core/slc_pf.cpp, research_vec)
-    ("bst", 300, 2000, 20261137, "166"),      # seit 1.6.7: Hilfsrechnungen des Bootstraps im Kern (core/slc_bst.cpp, research_vec)
-    ("chk", 300, 2000, 20261138, "166"),      # seit 1.6.7: Auslöser und Datenprüfung im Kern (core/slc_chk.cpp)
-    ("entp", 300, 2000, 20261139, "166"),     # seit 1.6.7: Entnahme, Tarif, Zielplanung und Regime im Kern (core/slc_wd.cpp, research_vec)
-    ("ana", 300, 2000, 20261140, "166"),      # seit 1.6.7: Signal-Analyse und Periodenrenditen im Kern (core/slc_ana.cpp)
-    ("dep", 300, 2000, 20261141, "166"),      # seit 1.6.7: Kennzahlen von Abhängigkeit und Szenarien im Kern (core/slc_dep.cpp, core/slc_scen.cpp, research_vec)
-    ("depr", 300, 2000, 20261142, "166"),     # seit 1.6.7: Periodenrenditen und Abhängigkeitsanalyse im Kern (core/slc_ret.cpp, core/slc_dep.cpp)
-    ("scen", 300, 2000, 20261143, "166"),     # seit 1.6.7: Anpassung, Ziehung und Ränder von scenario_copula im Kern (core/slc_scen.cpp)
-    ("ep", 300, 2000, 20261144, "166"),       # seit 1.6.7: Rechenteil von scenario_entropy_pooling im Kern (core/slc_scen.cpp)
-    ("ps", 300, 2000, 20261145, "166"),       # seit 1.6.7: Parametersuche im Kern (core/slc_ps.cpp, research_vec)
-    ("da", 300, 2000, 20261146, "166"),       # seit 1.6.7: Auswertung und Kennzahlen im Kern (core/slc_da.cpp, core/slc_num.h, research_vec)
-    ("dab", 300, 2000, 20261147, "166"),      # seit 1.6.7: Benchmark-Kennzahlen, Korrelationen und Aufbereitung der Reihen der Auswertung im Kern (core/slc_da.cpp)
-    ("tac", 300, 2000, 20261148, "166"),      # seit 1.6.7: Taktik im Kern (core/slc_tac.cpp: Gewichte, Rotation, Volatilitätssteuerung, tactical_simulation)
-    ("ret", 300, 2000, 20261149, "166"),      # seit 1.6.7: Periodenrenditen im Kern (core/slc_ret.cpp: .period_gross, bootstrap_pooled, series_shift_return, .opt_returns, Fensterrenditen)
-    ("wdp", 300, 2000, 20261150, "166"),      # seit 1.6.7: Entnahme-Kohorten und Entnahmepfade im Kern (core/slc_wd.cpp)
-    ("opt", 300, 2000, 20261151, "166"),      # seit 1.6.7: Portfoliogewichte und Effizienzgrenze im Kern (core/research_core_impl.h: opt_weights, frontier)
-    ("wf", 300, 2000, 20261152, "166"),       # seit 1.6.7: Walk-Forward im Kern (core/research_core_impl.h: wf_windows, wf_series)
+    ("idx", 300, 2000, 20261129, "166"),      # seit 1.7.0: Indexreihen im Kern (core/slc_idx_idx.cpp, core/slc_kon_idx.cpp)
+    ("aufb", 300, 2000, 20261130, "166"),     # seit 1.7.0: Datenaufbereitung im Kern (core/slc_gka_kal.cpp, core/slc_kon_kal.cpp)
+    ("vol", 300, 2000, 20261131, "166"),      # seit 1.7.0: Volatilität der Signale und der Rotation (core/slk_ind_signal.h)
+    ("copalt", 300, 2000, 20261132, "166"),   # seit 1.7.0: alte Copula-Familien und copula_fit ganz im Kern (core/slc_abh_cop.cpp)
+    ("st", 300, 2000, 20261133, "166"),       # seit 1.7.0: Statistik-Helfer im Kern (research_vec, core/slc_gnu_num.h)
+    ("bc", 300, 2000, 20261134, "166"),       # seit 1.7.0: Rückrechnung im Kern (core/slc_kon_backcast.cpp)
+    ("stb", 300, 2000, 20261135, "166"),      # seit 1.7.0: Bootstrap-Schleifen der Statistik im Kern (core/slk_por_research.h)
+    ("pf", 300, 2000, 20261136, "166"),       # seit 1.7.0: Portfolio-Schätzer und -Kennzahlen im Kern (core/slc_por_pf.cpp, research_vec)
+    ("bst", 300, 2000, 20261137, "166"),      # seit 1.7.0: Hilfsrechnungen des Bootstraps im Kern (core/slc_boo_bst.cpp, core/slc_ueb_bst.cpp, research_vec)
+    ("chk", 300, 2000, 20261138, "166"),      # seit 1.7.0: Auslöser und Datenprüfung im Kern (core/slc_kon_chk.cpp, core/slc_sim_chk.cpp)
+    ("entp", 300, 2000, 20261139, "166"),     # seit 1.7.0: Entnahme, Tarif, Zielplanung und Regime im Kern (core/slc_ent_wd.cpp, research_vec)
+    ("ana", 300, 2000, 20261140, "166"),      # seit 1.7.0: Signal-Analyse und Periodenrenditen im Kern (core/slc_ind_ana.cpp, core/slc_ueb_ana.cpp)
+    ("dep", 300, 2000, 20261141, "166"),      # seit 1.7.0: Kennzahlen von Abhängigkeit und Szenarien im Kern (core/slc_abh_dep.cpp, core/slc_por_scen.cpp, core/slc_sze_scen.cpp, research_vec)
+    ("depr", 300, 2000, 20261142, "166"),     # seit 1.7.0: Periodenrenditen und Abhängigkeitsanalyse im Kern (core/slc_gre_ret.cpp, core/slc_abh_dep.cpp)
+    ("scen", 300, 2000, 20261143, "166"),     # seit 1.7.0: Anpassung, Ziehung und Ränder von scenario_copula im Kern (core/slc_abh_scen.cpp)
+    ("ep", 300, 2000, 20261144, "166"),       # seit 1.7.0: Rechenteil von scenario_entropy_pooling im Kern (core/slc_por_scen.cpp)
+    ("ps", 300, 2000, 20261145, "166"),       # seit 1.7.0: Parametersuche im Kern (core/slc_ueb_ps.cpp, research_vec)
+    ("da", 300, 2000, 20261146, "166"),       # seit 1.7.0: Auswertung und Kennzahlen im Kern (core/slc_aus_da.cpp, core/slc_gnu_num.h, research_vec)
+    ("dab", 300, 2000, 20261147, "166"),      # seit 1.7.0: Benchmark-Kennzahlen, Korrelationen und Aufbereitung der Reihen der Auswertung im Kern (core/slc_aus_da.cpp)
+    ("tac", 300, 2000, 20261148, "166"),      # seit 1.7.0: Taktik im Kern (core/slc_tak_tac.cpp: Gewichte, Rotation, Volatilitätssteuerung, tactical_simulation)
+    ("ret", 300, 2000, 20261149, "166"),      # seit 1.7.0: Periodenrenditen im Kern (core/slc_gre_ret.cpp: .period_gross, bootstrap_pooled, series_shift_return, .opt_returns, Fensterrenditen)
+    ("wdp", 300, 2000, 20261150, "166"),      # seit 1.7.0: Entnahme-Kohorten und Entnahmepfade im Kern (core/slc_ent_wd.cpp)
+    ("opt", 300, 2000, 20261151, "166"),      # seit 1.7.0: Portfoliogewichte und Effizienzgrenze im Kern (core/slk_por_research.h: opt_weights, frontier)
+    ("wf", 300, 2000, 20261152, "166"),       # seit 1.7.0: Walk-Forward im Kern (core/slk_por_research.h: wf_windows, wf_series)
 ]
 # Protokolle der Zusammenfassung (Schritt 7) mit Zeilen nach MUSTER; danach je FUZZ_REF fz_<name>_{r,py,jl}
 ZUSAMMENFASSUNG = ["faelle_diff", "fz_date_py", "fz_date_jl", "fz_rbase_py", "fz_rbase_jl", "fz_tariff", "fz_ind_py",
-                   "fz_ind_jl", "fz_cop_gen", "fz_cop_py", "fz_cop_jl"]
+                   "fz_ind_jl", "fz_cop_gen", "fz_cop_py", "fz_cop_jl", "fz_vine_py", "fz_vine_jl"]
 MUSTER = re.compile(r"textgleich|gleich$|gleich \(|^Gesamt|^GESAMT|^sim_fuzz|^[a-z0-9_]+ +[0-9]+ +[0-9]+/[0-9]+|ulp")
 
 status = 0
@@ -215,13 +219,16 @@ def fail():
 
 
 # Speicher je Prozess (seit 1.6.5, Plan 1.6.5 D): höchster belegter Speicher (ru_maxrss über os.wait4) steht in der
-# Ergebniszeile; über SPEICHER_MB folgt eine Zeile „SPEICHER“ im Bericht (kein Fehler)
+# Ergebniszeile; über SPEICHER_MB (R-Erzeuger: SPEICHER_MB_R) folgt eine Zeile „SPEICHER“ im Bericht (kein Fehler)
 SPEICHER_MB = 2048
+SPEICHER_MB_R = 3072
+# FUZZ_REF: Python und Julia vergleichen höchstens so viele Familien je Prozess (Speicher je Prozess)
+FUZZ_GRUPPE = 6
 
 
 def step(name, log, cmd, env=None, cwd=None, hinweis=False):
     """Schritt mit Protokoll log (stdout und stderr); Ergebniszeile mit Dauer und höchstem Speicher des Prozesses in den
-    Bericht; False und status = 1 bei Fehler. hinweis (seit 1.6.7): Ende ungleich 0 nur als Zeile HINWEIS, kein Fehler."""
+    Bericht; False und status = 1 bei Fehler. hinweis (seit 1.7.0): Ende ungleich 0 nur als Zeile HINWEIS, kein Fehler."""
     t0 = time.time()
     mb = None
     with open(log, "wb") as h:
@@ -235,8 +242,9 @@ def step(name, log, cmd, env=None, cwd=None, hinweis=False):
             h.write(("run.py: %s: %s\n" % (cmd[0], e.strerror)).encode())
             rc = 127
     sp = "" if mb is None else ", %d MB" % round(mb)
-    if mb is not None and mb > SPEICHER_MB:
-        note("SPEICHER %s: %d MB (Grenze %d MB je Prozess)" % (name, round(mb), SPEICHER_MB))
+    grenze = SPEICHER_MB_R if cmd and os.path.basename(cmd[0]) == "Rscript" else SPEICHER_MB
+    if mb is not None and mb > grenze:
+        note("SPEICHER %s: %d MB (Grenze %d MB je Prozess)" % (name, round(mb), grenze))
     if rc == 0:
         note("ok      %s (%d s%s)" % (name, int(time.time() - t0), sp))
         return True
@@ -449,7 +457,7 @@ def ref_erzeugen(k, namen, ersetzen, jobs, out):
     return status
 
 
-def vergleich_ref(sprache, log, kopf, refs, protokoll):
+def vergleich_ref(sprache, log, kopf, refs, protokoll, teil=""):
     """Schritt: ein Prozess (vergleich.py bzw. vergleich.jl) prüft alle Referenzen refs = [(Name, Fassung, Datei)], je
     Name mit eigenem Protokoll protokoll(Name); danach je Name eine Zeile ok/FEHLER wie bis 1.6.2 je Prozess."""
     def job():
@@ -458,7 +466,7 @@ def vergleich_ref(sprache, log, kopf, refs, protokoll):
             cmd += ["--protokoll", protokoll(name), gz]
             if os.path.isfile(protokoll(name)):
                 os.remove(protokoll(name))
-        ok = step("%s FUZZ_REF (%d Referenzen)" % (sprache, len(refs)), log, cmd)
+        ok = step("%s FUZZ_REF%s (%d Referenzen)" % (sprache, teil, len(refs)), log, cmd)
         erg = {}
         for z in lies_zeilen(log) if os.path.isfile(log) else []:
             m = re.match(r"Datei (.*): (\d+)/(\d+) \((\d+) s\)$", z)
@@ -474,7 +482,7 @@ def vergleich_ref(sprache, log, kopf, refs, protokoll):
                 fail()
                 ok = False
         return ok
-    job.name = "%s FUZZ_REF (%d Referenzen)" % (sprache, len(refs))
+    job.name = "%s FUZZ_REF%s (%d Referenzen)" % (sprache, teil, len(refs))
     return job
 
 
@@ -553,14 +561,14 @@ def main(argv):
         # --preclean: make kennt die Header-Abhaengigkeiten nicht
         b_r = add(S("R CMD INSTALL", o("r_install.txt"), ["R", "CMD", "INSTALL", "--preclean", "-l", o("rlib"), "r"]))
         b_py = add(S("Python build_ext --inplace", o("py_build.txt"),
-                     ["python3", "setup.py", "build_ext", "--inplace", "--force"], cwd="python"))
+                     PYP + ["setup.py", "build_ext", "--inplace", "--force"], cwd="python"))
         b_jl = add(S("Julia Pkg.build", o("jl_build.txt"), [*JULIA, "-e", "using Pkg; Pkg.build()"]), gruppe=JL)
-    add(S("core/sync.py --check", o("core_sync.txt"), ["python3", "core/sync.py", "--check"]))
+    add(S("core/sync.py --check", o("core_sync.txt"), PYI + ["core/sync.py", "--check"]))
     # 6. Abdeckung der Exporte durch den Katalog (liest nur tests/<gruppe>/faelle; seit 1.6.3 im Plan, Bericht danach)
     def exporte():
         with open(o("exporte.txt"), "wb") as h:
             try:
-                subprocess.run(["python3", "tests/werkzeuge/gleichlauf/exporte.py"], stdout=h, stderr=subprocess.STDOUT)
+                subprocess.run(PYI + ["tests/werkzeuge/gleichlauf/exporte.py"], stdout=h, stderr=subprocess.STDOUT)
             except OSError as e:
                 h.write(("run.py: python3: %s\n" % e.strerror).encode())
         return True   # nur Bericht, wie bis 1.6.2
@@ -581,7 +589,7 @@ def main(argv):
         e2 = add(S("erzeugen Engine engine_stress.R (%d)" % n["ns"], o("gen_engine_stress.txt"),
                    ["Rscript", "tests/werkzeuge/zufall/engine_stress.R", o("stress"), str(n["ns"]), "90210"]), [b_r])
         gen.append(add(S("packen Engine-Zufallsfälle", o("zufall_packen.txt"),
-                         ["python3", "-I", "tests/werkzeuge/zufall/packen.py", out, o("faelle", "alle", "zufall_engine.jsonl.gz")]),
+                         PYI + ["tests/werkzeuge/zufall/packen.py", out, o("faelle", "alle", "zufall_engine.jsonl.gz")]),
                        [e1, e2]))
         cmp.append(o("faelle", "alle", "zufall_engine.jsonl.gz"))
 
@@ -616,7 +624,7 @@ def main(argv):
         return job
     # (wartet auf alle Erzeugungen, auch gescheiterte: deren Datei fehlt dann in der Liste). Seit 1.6.3 liest der Vergleich
     # Fall für Fall (bis 1.6.2 alle Fälle zugleich, Julia rund 4 GB und deshalb allein)
-    add(vergleich("Python vergleich.py", o("py_ref.txt"), ["python3", "tests/werkzeuge/gleichlauf/vergleich.py", *ERWARTET]),
+    add(vergleich("Python vergleich.py", o("py_ref.txt"), PYP + ["tests/werkzeuge/gleichlauf/vergleich.py", *ERWARTET]),
         [b_py], gen)
     add(vergleich("Julia vergleich.jl", o("jl_ref.txt"), [*JULIA_VGL, "tests/werkzeuge/gleichlauf/vergleich.jl", *ERWARTET]),
         [b_jl], gen, gruppe=JL, vorn=True)
@@ -625,7 +633,7 @@ def main(argv):
     # und allen Bereichen: In der Teilmenge (--quick) ziehen manche Generatoren ihre zufälligen Eingaben in anderer Folge.
     if full and engine:
         add(S("R neu gegen tests/<gruppe>/faelle (faelle_diff.py)", o("faelle_diff.txt"),
-              ["python3", "-I", "tests/werkzeuge/gleichlauf/faelle_diff.py", o("faelle")]), [], gen)
+              PYI + ["tests/werkzeuge/gleichlauf/faelle_diff.py", o("faelle")]), [], gen)
 
     # 5. Zufallsprüfungen (seit 1.3.0): Datumskern, slc_rbase-Kerne, Tarifkern mit R als Orakel; FUZZ_REF gegen die
     # abgelegte Referenz
@@ -637,12 +645,12 @@ def main(argv):
         f = lambda *p: os.path.join(fz, *p)   # noqa: E731
         g = add(S("erzeugen date_fuzz (%d)" % n["date"], o("fz_date_gen.txt"),
                   ["Rscript", "tests/werkzeuge/gleichlauf/date_fuzz.R", f("date"), str(n["date"])]), [b_r])
-        add(S("Python date_fuzz", o("fz_date_py.txt"), ["python3", "tests/werkzeuge/gleichlauf/date_fuzz_cmp.py", f("date")]), [g, b_py])
+        add(S("Python date_fuzz", o("fz_date_py.txt"), PYP + ["tests/werkzeuge/gleichlauf/date_fuzz_cmp.py", f("date")]), [g, b_py])
         add(S("Julia date_fuzz", o("fz_date_jl.txt"), [*JULIA_VGL, "tests/werkzeuge/gleichlauf/date_fuzz_cmp.jl", f("date")]),
             [g, b_jl], gruppe=JL)
         g = add(S("erzeugen rbase_fuzz (%d je Kern)" % n["rbase"], o("fz_rbase_gen.txt"),
                   ["Rscript", "tests/werkzeuge/gleichlauf/rbase_fuzz.R", f("rbase"), str(n["rbase"])]), [b_r])
-        add(S("Python rbase_fuzz", o("fz_rbase_py.txt"), ["python3", "tests/werkzeuge/gleichlauf/rbase_fuzz_cmp.py", f("rbase")]), [g, b_py])
+        add(S("Python rbase_fuzz", o("fz_rbase_py.txt"), PYP + ["tests/werkzeuge/gleichlauf/rbase_fuzz_cmp.py", f("rbase")]), [g, b_py])
         add(S("Julia rbase_fuzz", o("fz_rbase_jl.txt"), [*JULIA_VGL, "tests/werkzeuge/gleichlauf/rbase_fuzz_cmp.jl", f("rbase")]),
             [g, b_jl], gruppe=JL)
         add(S("R tariff_fuzz (%d je Teil)" % n["tariff"], o("fz_tariff.txt"),
@@ -654,17 +662,17 @@ def main(argv):
                   ["Rscript", "tests/werkzeuge/gleichlauf/ind_fuzz.R", str(n["ind"]), "20261125"],
                   env={"SIMLEV_FAELLE_DIR": f("ind")}), [b_r])
         add(S("Python ind_fuzz", o("fz_ind_py.txt"),
-              ["python3", "tests/werkzeuge/gleichlauf/vergleich.py", *ERWARTET, f("ind", "ind_fuzz.jsonl.gz")]), [g, b_py])
+              PYP + ["tests/werkzeuge/gleichlauf/vergleich.py", *ERWARTET, f("ind", "ind_fuzz.jsonl.gz")]), [g, b_py])
         add(S("Julia ind_fuzz", o("fz_ind_jl.txt"),
               [*JULIA_VGL, "tests/werkzeuge/gleichlauf/vergleich.jl", *ERWARTET, f("ind", "ind_fuzz.jsonl.gz")]), [g, b_jl], gruppe=JL)
-        # seit 1.6.6: Zufallsfamilie cop der Copula-Familien im Kern (core/slc_cop.cpp) und von copula_fit,
+        # seit 1.6.6: Zufallsfamilie cop der Copula-Familien im Kern (core/slc_abh_cop.cpp) und von copula_fit,
         # ebenso mit dem aktuellen R als Orakel
         os.makedirs(os.path.join(fz, "cop"))
         g = add(S("erzeugen cop_fuzz (%d)" % n["cop"], o("fz_cop_gen.txt"),
                   ["Rscript", "tests/werkzeuge/gleichlauf/cop_fuzz.R", str(n["cop"]), "20261126"],
                   env={"SIMLEV_FAELLE_DIR": f("cop")}), [b_r])
         add(S("Python cop_fuzz", o("fz_cop_py.txt"),
-              ["python3", "tests/werkzeuge/gleichlauf/vergleich.py", *ERWARTET, f("cop", "cop_fuzz.jsonl.gz")]), [g, b_py])
+              PYP + ["tests/werkzeuge/gleichlauf/vergleich.py", *ERWARTET, f("cop", "cop_fuzz.jsonl.gz")]), [g, b_py])
         add(S("Julia cop_fuzz", o("fz_cop_jl.txt"),
               [*JULIA_VGL, "tests/werkzeuge/gleichlauf/vergleich.jl", *ERWARTET, f("cop", "cop_fuzz.jsonl.gz")]), [g, b_jl], gruppe=JL)
         # seit 1.6.6: Zufallsfamilie vine (Vine-Copulas im Kern, copula_vine_fit, scenario_copula neu),
@@ -674,10 +682,11 @@ def main(argv):
                   ["Rscript", "tests/werkzeuge/gleichlauf/vine_fuzz.R", str(n["vine"]), "20261127"],
                   env={"SIMLEV_FAELLE_DIR": f("vine")}), [b_r])
         add(S("Python vine_fuzz", o("fz_vine_py.txt"),
-              ["python3", "tests/werkzeuge/gleichlauf/vergleich.py", *ERWARTET, f("vine", "vine_fuzz.jsonl.gz")]), [g, b_py])
+              PYP + ["tests/werkzeuge/gleichlauf/vergleich.py", *ERWARTET, f("vine", "vine_fuzz.jsonl.gz")]), [g, b_py])
         add(S("Julia vine_fuzz", o("fz_vine_jl.txt"),
               [*JULIA_VGL, "tests/werkzeuge/gleichlauf/vergleich.jl", *ERWARTET, f("vine", "vine_fuzz.jsonl.gz")]), [g, b_jl], gruppe=JL)
-        # Zufallsfälle gegen die abgelegte Referenz (FUZZ_REF); fehlt sie oder passt sie nicht, scheitert der Schritt.
+        # Zufallsfälle der FUZZ_REF-Familien: R neu erzeugt, Python und Julia dagegen; fehlt die abgelegte Referenz der
+        # Vorversion oder passt sie nicht, entfällt nur der Hinweis-Vergleich R neu gegen R der Vorversion.
         # Python und Julia je ein Prozess für alle Referenzen (seit 1.6.3; Protokolle weiter je Name)
         refs, gens = [], []
         for name, k_quick, k_full, seed, ref in FUZZ_REF:
@@ -686,24 +695,27 @@ def main(argv):
             r_file = "tests/werkzeuge/gleichlauf/%s_fuzz.R" % name
             ref_gz, msg = ref_pruefen(ref, name, mode, k, seed)
             if ref_gz is None:
-                note("FEHLER  %s_fuzz: %s" % (name, msg))
-                fail()
-                continue
+                # ohne abgelegte Referenz entfällt nur der Hinweis-Vergleich mit der Vorversion; R neu und die Vergleiche
+                # Python/Julia gegen R neu laufen weiter
+                note("HINWEIS %s_fuzz: %s; Vergleich mit R %s entfällt" % (name, msg, fassung))
             new_gz = f(name + "_new", name + "_fuzz.jsonl.gz")
             neu(f(name + "_new"))
             g = add(S("erzeugen %s_fuzz R neu (%d)" % (name, k), o("fz_%s_new.txt" % name),
                       ["Rscript", r_file, str(k), str(seed)], env={"SIMLEV_FAELLE_DIR": f(name + "_new")}), [b_r])
-            # seit 1.6.7 nur Hinweis: Änderungen gegen die Vorversion prüft die Änderungsbilanz
-            add(S("Vergleich %s_fuzz R neu gegen R %s" % (name, fassung), o("fz_%s_r.txt" % name),
-                  ["python3", "-I", "tests/werkzeuge/gleichlauf/sim_fuzz_cmp.py", ref_gz, new_gz], hinweis=True), [g])
+            # seit 1.7.0 nur Hinweis: Änderungen gegen die Vorversion prüft die Änderungsbilanz
+            if ref_gz is not None:
+                add(S("Vergleich %s_fuzz R neu gegen R %s" % (name, fassung), o("fz_%s_r.txt" % name),
+                      PYI + ["tests/werkzeuge/gleichlauf/sim_fuzz_cmp.py", ref_gz, new_gz], hinweis=True), [g])
             refs.append((name, "neu", new_gz))
             gens.append(g)
-        if refs:
-            # seit 1.6.7 Python und Julia gegen R neu (bis 1.6.6 gegen die abgelegte Referenz)
-            add(vergleich_ref("Python", o("fz_py.txt"), ["python3", "tests/werkzeuge/gleichlauf/vergleich.py", *ERWARTET], refs,
-                              lambda name: o("fz_%s_py.txt" % name)), [b_py, *gens])
-            add(vergleich_ref("Julia", o("fz_jl.txt"), [*JULIA_VGL, "tests/werkzeuge/gleichlauf/vergleich.jl", *ERWARTET], refs,
-                              lambda name: o("fz_%s_jl.txt" % name)), [b_jl, *gens], gruppe=JL, vorn=True)
+        # seit 1.7.0 Python und Julia gegen R neu (bis 1.6.6 gegen die abgelegte Referenz); je Prozess höchstens
+        # FUZZ_GRUPPE Familien, damit der Speicher je Prozess begrenzt bleibt
+        for i in range(0, len(refs), FUZZ_GRUPPE):
+            r_, g_, t = refs[i:i + FUZZ_GRUPPE], gens[i:i + FUZZ_GRUPPE], i // FUZZ_GRUPPE + 1
+            add(vergleich_ref("Python", o("fz_py_%d.txt" % t), PYP + ["tests/werkzeuge/gleichlauf/vergleich.py", *ERWARTET], r_,
+                              lambda name: o("fz_%s_py.txt" % name), " Teil %d" % t), [b_py, *g_])
+            add(vergleich_ref("Julia", o("fz_jl_%d.txt" % t), [*JULIA_VGL, "tests/werkzeuge/gleichlauf/vergleich.jl", *ERWARTET],
+                              r_, lambda name: o("fz_%s_jl.txt" % name), " Teil %d" % t), [b_jl, *g_], gruppe=JL, vorn=True)
     plan.run()
 
     # 6. Abdeckung der Exporte durch den Katalog (ohne Fall nur export_dashboard, schreibt eine Datei)

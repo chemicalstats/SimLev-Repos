@@ -6,8 +6,7 @@ Untermodule:
   (skalare/eindimensionale Engine-Hilfen)
 - ``rformat`` Rundung und Textausgabe der Engine (``r_round``, ``r_signif``, ``r_format``, ``r_sprintf``)
 - ``libm``    elementweise libm-Funktionen (statt numpy-SIMD-Varianten)
-- ``base``    Funktionen von R's base (``mean``, ``diff``, ``pmin``, ``range``) mit long double wie R,
-  ``quiet_fp``
+- ``base``    Funktionen von R's base (``mean``, ``diff``, ``pmin``, ``range``) mit long double wie R
 - ``stats``   quantile, cor, optimize, approx, filter, p.adjust, hclust, …
 - ``linalg``  outer, diag, isSymmetric und Hilfen (``RError``)
 - ``fmt``     format, formatC, round, signif, print von Vektoren/data.frames
@@ -19,5 +18,5 @@ Untermodule:
 Seit 1.0.0 entfallen die Nachbildungen von R's Zufall (``rng``), nmath, BLAS/LAPACK/LINPACK,
 optim/L-BFGS-B/PORT, smooth.spline, FFT und TOMS 708 sowie der Übernahmen evd, rugarch, Rsolnp,
 truncnorm, stinepack und imputeTS; SimLev rechnet diese Aufgaben mit der C-Bibliothek slc
-(:mod:`simlev._lib`).
+(:mod:`simlev._gzu_lib`).
 """

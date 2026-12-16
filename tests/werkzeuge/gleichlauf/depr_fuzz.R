@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/depr_fuzz.R – Fuzz der Periodenrenditen (.dep_returns) und des unbedingten Teils von
-# dependence_analysis, deren Rechnungen seit 1.6.7 im Kern liegen (core/slc_ret.cpp, core/slc_dep.cpp; bis 1.6.6
+# dependence_analysis, deren Rechnungen seit 1.7.0 im Kern liegen (core/slc_gre_ret.cpp, core/slc_abh_dep.cpp; bis 1.6.6
 # rechneten die Sprachen sie je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/depr_fuzz.R <n> <seed>
@@ -26,7 +26,7 @@ vp <- function(v) sprintf("[%s]", paste(num(v), collapse = ", "))
 sr <- function(v) if (length(v)) sprintf("c(%s)", paste0("'", v, "'", collapse = ", ")) else "NULL"
 sp <- function(v) if (length(v)) sprintf("[%s]", paste0("'", v, "'", collapse = ", ")) else "None"
 sj <- function(v) if (length(v)) sprintf("[%s]", paste0("\"", v, "\"", collapse = ", ")) else "nothing"
-PY <- "import numpy as np\nimport pandas as pd\nimport simlev\nfrom simlev import dependence as D\n"
+PY <- "import numpy as np\nimport pandas as pd\nimport simlev\nfrom simlev import _abh_dependence as D\n"
 JL <- "D = SL.Dependence\n"
 
 tage <- function(n) {

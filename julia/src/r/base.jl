@@ -9,8 +9,8 @@
 # Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 # Änderungen:         Übertragung nach Python bzw. Julia (Julia nach der Python-Fassung) im von
 #                     SimLev genutzten Umfang: Summen und Kumulationen rechnen die C-Kerne
-#                     core/slc_rbase*.
-# RBase – Basis-Numerik wie in R (long-double-Akkumulation; über die C-Kerne core/slc_rbase*.cpp)
+#                     core/slc_g*_rbase*.
+# RBase – Basis-Numerik wie in R (long-double-Akkumulation; über die C-Kerne core/slc_g*_rbase*.cpp)
 #
 # Bietet die Engine-Hilfen aus `rnum.jl` (`r_sum`, `r_mean`, `r_var`,
 # `r_sd`, `r_cumsum`, `r_prod`, `r_rowsums`, `r_pow`,
@@ -32,44 +32,6 @@ using ..SimLev: r_sum, r_mean, r_mean_int, r_var, r_sd, r_cumsum, r_prod, r_rows
 
 # ── Matrizen ────────────────────────────────────────────────────────────────
 
-"→ (Werte n×p als Matrix{Float64}, Zeilennamen, Spaltennamen)."
-function _mat(x)
-    if x isa RFrame
-        n = SimLev.nrow(x)
-        cols = getfield(x, :cols)
-        m = Matrix{Float64}(undef, n, length(cols))
-        for (j, c) in enumerate(cols)
-            for i in 1:n
-                v = c[i]
-                m[i, j] = v === missing ? NA : Float64(v)
-            end
-        end
-        return m, getfield(x, :rownames), copy(getfield(x, :names))
-    elseif x isa NamedMat
-        return _fmat(x.data), x.rownames, x.colnames
-    elseif x isa AbstractMatrix
-        return _fmat(x), nothing, nothing
-    end
-    error("'x' must be an array of at least two dimensions")
-end
-_fmat(m::AbstractMatrix) = Float64[v === missing ? NA : Float64(v) for v in m]
-
-_named(v::Vector{Float64}, nms) = nms === nothing ? v : RVector(v; names = nms)
-
-# Spalten- und Zeilensummen über den C-Kern (core/slc_rbase.cpp, long double wie R); seit 1.6.1 eine Hülle
-function _margins(x, na_rm::Bool, mean::Bool, rows::Bool)
-    a, rn, cn = _mat(x)
-    return _named(SimLev._rb_margsums(vec(a), size(a, 1), size(a, 2), na_rm, mean, rows), rows ? rn : cn)
-end
-"`colSums(x, na.rm)` (long double je Spalte)."
-colSums(x; na_rm::Bool = false) = _margins(x, na_rm, false, false)
-"`colMeans(x, na.rm)` (long-double-Summe / Anzahl)."
-colMeans(x; na_rm::Bool = false) = _margins(x, na_rm, true, false)
-"`rowSums(x, na.rm)` (spaltenweise in long double akkumuliert)."
-rowSums(x; na_rm::Bool = false) = _margins(x, na_rm, false, true)
-"`rowMeans(x, na.rm)`."
-rowMeans(x; na_rm::Bool = false) = _margins(x, na_rm, true, true)
-
 # ── Vektoren ────────────────────────────────────────────────────────────────
 
 _fl(v) = v === missing ? NA : Float64(v)
@@ -81,30 +43,6 @@ _vec(x::Real) = (Float64[x], nothing)
 _vec(::Missing) = (Float64[NA], nothing)
 _vec(::Nothing) = (Float64[], nothing)
 _vec(x::Tuple) = _vec(collect(x))
-
-"`cumprod(x)` (long-double-Produkt wie R, NA/NaN über `handleNaN`; C-Kern)."
-r_cumprod(x) = ((v, nm) = _vec(x); _named(SimLev._rb_cumprod(v), nm))
-
-"`cummax(x)` (double, `(max > x) ? max : x`; NA/NaN über `handleNaN`; C-Kern)."
-r_cummax(x) = ((v, nm) = _vec(x); _named(SimLev._rb_cummax(v), nm))
-"`cummin(x)` (C-Kern)."
-r_cummin(x) = ((v, nm) = _vec(x); _named(SimLev._rb_cummin(v), nm))
-
-"`mean(x)` auch für Matrizen/data.frames (alle Elemente spaltenweise), Integer wie R."
-function mean(x; na_rm::Bool = false)
-    # seit 1.6.4 wie R mean.default: data.frame, Faktor, Text und NULL ergeben NA mit Warnung
-    xx = x isa RVector ? x.values : x isa NamedMat ? x.data : x
-    if x isa RFrame || x === nothing || x isa SimLev.RFmt.RFactor || xx isa AbstractString ||
-       (xx isa AbstractArray && !isempty(xx) && !all(v -> v === missing || (v isa Real), xx))
-        @warn "argument is not numeric or logical: returning NA"
-        return NA
-    end
-    if (xx isa AbstractArray && eltype(xx) <: Union{Integer,Bool}) || xx isa Integer || xx isa Bool
-        return r_mean_int(vec(collect(xx)))
-    end
-    v, _ = _vec(xx)
-    return r_mean(v; na_rm = na_rm)
-end
 
 function _pext(args, na_rm::Bool, greater::Bool)
     isempty(args) && error("no arguments")
@@ -143,4 +81,5 @@ pmax(args...; na_rm::Bool = false) = _pext(args, na_rm, true)
 "`pmin(..., na.rm)`."
 pmin(args...; na_rm::Bool = false) = _pext(args, na_rm, false)
 
+include("pz_irn_rbase.jl")   # Prüfzugang: Einheiten, die nur die Tests erreichen
 end # module

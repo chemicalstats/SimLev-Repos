@@ -100,12 +100,13 @@ STEUER = [(r"^\s*// ── FIFO", r"^\s*// ── Signale"),
           (r"^\s*// ── sell_count", r"^\s*// ── Zahlungen"),
           (r"^\s*// ── Tarifweg", r"^\s*// ── Tagesschritte")]
 GRUPPEN = [
-    ("engine", "engine_core_impl.h", "ohne_steuer"),
-    ("steuer", "engine_core_impl.h", STEUER),
-    ("prepare", "prepare_core_impl.h", None),
-    ("tarif", "tariff_core_impl.h", None),
-    ("kal", "slc_kal.cpp", None),
-    ("mask", "indicator_core_impl.h", [(r"^static void tage_pruefen", r"^// -{10,}")]),
+    ("engine", "slk_sim_engine.h", "ohne_steuer"),
+    ("steuer", "slk_sim_engine.h", STEUER),
+    ("prepare", "slk_sim_prepare.h", None),
+    ("tarif", "slk_sim_tariff.h", None),
+    ("kal", "slc_gka_kal.cpp", None),
+    ("kalk", "slc_kon_kal.cpp", None),
+    ("mask", "slk_gka_handel.h", [(r"^static void tage_pruefen", r"^}  // namespace")]),
 ]
 OPERATOREN = ("vergleich", "arithmetik", "konstante", "rueckgabe", "schleife", "logik")
 SCHICHTEN = ("s0", "s1", "s2", "sr", "s3")
@@ -339,7 +340,7 @@ def basis_zurueck(Z, bau, einheiten, r_einheiten=()):
 
 
 def sync_write():
-    r = subprocess.run([sys.executable, os.path.join(CORE, "sync.py"), "--write"], cwd=WURZEL, env=umgebung(),
+    r = subprocess.run([sys.executable, "-I", "-B", os.path.join(CORE, "sync.py"), "--write"], cwd=WURZEL, env=umgebung(),
                        capture_output=True, text=True)
     if r.returncode != 0:
         raise SystemExit("mutation: sync.py --write: " + (r.stdout + r.stderr)[-800:])
@@ -625,7 +626,7 @@ def reihenfolge(basis, bau):
 
 
 def _basisbau(Z, a):
-    r = subprocess.run([sys.executable, "setup.py", "-v", "build_ext",
+    r = subprocess.run([sys.executable, "-B", "-s", "setup.py", "-v", "build_ext",
                         "--inplace", "--force", "-j", "2"], cwd=PY, env=umgebung(), capture_output=True, text=True)
     with open(os.path.join(Z, "basisbau.log"), "w", encoding="utf-8") as fh:
         fh.write(r.stdout + r.stderr)
@@ -718,17 +719,17 @@ def _r_ausdruck():
 
 def schicht(s, ref, ausgabe, grenze, speicher, frist, bau=None):
     env = umgebung()
-    bil = [sys.executable, os.path.join(WURZEL, "tests", "werkzeuge", "bilanz", "bilanz.py"), "pruefen", ref, "--nur"]
+    bil = [sys.executable, "-I", "-B", os.path.join(WURZEL, "tests", "werkzeuge", "bilanz", "bilanz.py"), "pruefen", ref, "--nur"]
     if s == "s0":
-        cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+        cmd = [sys.executable, "-B", "-s", "-m", "pytest", "-q", "-p", "no:cacheprovider",
                os.path.join(WURZEL, "tests", "fehler", "test_schutz.py")]
     elif s == "s1":
         cmd = bil + ["gleichlauf/*", "fehler/*", "ausgabe/*"]
     elif s == "s2":
-        cmd = [sys.executable, os.path.join(WURZEL, "tests", "eigenschaften", "run.py"), "--kurz", "--still"]
+        cmd = [sys.executable, "-B", "-s", os.path.join(WURZEL, "tests", "eigenschaften", "run.py"), "--kurz", "--still"]
     elif s == "sr":
         env["R_LIBS"] = bau["r"]["lib"]
-        env.setdefault("SIMLEV_LOCPATH", "/home/claude/locale")
+        env.setdefault("SIMLEV_LOCPATH", os.path.expanduser("~/locale"))
         cmd = ["Rscript", "-e", _r_ausdruck()]
     else:
         cmd = bil + ["fuzz/*"]

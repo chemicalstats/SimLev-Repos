@@ -19,7 +19,12 @@ function _precompile_vine(zeig = x -> (sprint(show, MIME"text/plain"(), x); x), 
     # Copula-Familien: copula_fit mit criterion, "all", Namen; Kernhüllen
     zeig(D.copula_fit(a, b; criterion = "bic"))
     zeig(D.copula_fit(a, c; families = "all"))
-    zeig(D.copula_fit(a, b, ["tawn1_90", "joe", "galambos_180", "tawn2"]))
+    try                                                               # seit 1.7.1: Galambos/Tawn experimentell
+        zeig(D.copula_fit(a, b, ["tawn1_90", "joe", "galambos_180", "tawn2"]))
+        Vine.copula_vine_fit(X; families = ["gumbel", "galambos"])
+    finally
+        SimLev._experimentell_neu()                                   # der Hinweis bleibt für die Sitzung offen
+    end
     u = D._pobs(a); v = D._pobs(b)
     for w in 0:5
         D._cop_eval("joe", [2.0], u, v, w)

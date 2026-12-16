@@ -1,4 +1,4 @@
-# tests/werkzeuge/gleichlauf/aufb_fuzz.R – Fuzz der Datenaufbereitung (seit 1.6.7 im Kern, core/slc_kal.cpp: Kalender und
+# tests/werkzeuge/gleichlauf/aufb_fuzz.R – Fuzz der Datenaufbereitung (seit 1.7.0 im Kern, core/slc_gka_kal.cpp, core/slc_kon_kal.cpp: Kalender und
 # Spaltenschritt von series_align, series_align_macro, series_splice, Umrechnen in series_deflate und
 # series_convert_currency; bis 1.6.6 je Sprache eine Fassung).
 #
@@ -27,7 +27,7 @@ args <- commandArgs(TRUE)
 N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] else 20261130)
 ref_bereich("aufb_fuzz", alle = TRUE); ref_init("aufb_fuzz")
 
-PY <- paste0("from simlev import data_prep as DP\n",
+PY <- paste0("from simlev import _kon_data_prep as DP\n",
              "vek = lambda x: np.atleast_1d(np.asarray(x, dtype=np.float64))\n")
 JL <- paste0("DP = SL.DataPrep\n",
              "vek(x) = x isa AbstractVector ? collect(Float64, x) : [Float64(x)]\n")

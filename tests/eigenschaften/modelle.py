@@ -29,8 +29,8 @@ GRUPPE = "Bootstrap und Modelle"
 # ---------------------------------------------------------------------------------------------------------------------
 
 def _bm():
-    """Das Modul simlev.bootstrap (der Name ``simlev.bootstrap`` zeigt auf die Funktion)."""
-    return importlib.import_module("simlev.bootstrap")
+    """Das Modul simlev._boo_bootstrap (der Name ``simlev._boo_bootstrap`` zeigt auf die Funktion)."""
+    return importlib.import_module("simlev._boo_bootstrap")
 
 
 def _daten(rng, n, namen=("a", "b"), *, mittel=3e-4, vol=0.01, korrelation=0.3):
@@ -152,7 +152,7 @@ def _im_kind(f):
                    "und ohne seed-Argument).",
     quelle="Kernvertrag (Zufall über seed und simlev_seed)", gilt="heute",
     felder={"paths": gleich(), "weights": gleich(), "seed": gleich(), "returns": gleich(), "countries": gleich()},
-    bausteine=["bootstrap", "bootstrap_pooled", "simlev_seed", "slc_rng.cpp"])
+    bausteine=["bootstrap", "bootstrap_pooled", "simlev_seed", "slc_gzu_rng.cpp"])
 def _(k):
     methoden = ["raw", "stationary", "garch", "ms_garch", "reset"]
     for s in k.startwerte(3, 8):
@@ -227,7 +227,7 @@ def _(k):
     "G-03", gesetz="Block-Bootstrap: jede gezogene Rendite (Zeile aller Indizes) stammt aus den Daten.",
     quelle="Hilfe bootstrap (Blöcke aus der Historie)", gilt="heute",
     felder={"zeile": toleranz(c=4)},
-    bausteine=["bootstrap", "slc_bootpath.cpp:sl_boot_path"])
+    bausteine=["bootstrap", "slc_boo_bootpath.cpp:sl_boot_path"])
 def _(k):
     # Der Pfad enthält Kursniveaus (Start 100), die Rendite ist der Quotient zweier Niveaus: höchstens zwei
     # Rundungen (Produkt, Quotient) je Zeile, also κ = 2 (kappa_kette(2)) und c = 4 (Reserve für den Zeilenvergleich).
@@ -276,7 +276,7 @@ def _(k):
             k.vergleiche("datum", [pd.Timestamp(v).date() for v in x["date"]], tage, fall=f)
             k.vergleiche("werte", x[namen].to_numpy(dtype=float), np.asarray(b["paths"][i - 1], dtype=float), fall=f)
             y, _ = ruf(sl.bootstrap_data, b, i=i, start="2030-02-27")
-            # Daten ohne Datum: Montag bis Freitag ab start (seit 1.6.7; mit Datum die Abstände der Tage der Daten)
+            # Daten ohne Datum: Montag bis Freitag ab start (seit 1.7.0; mit Datum die Abstände der Tage der Daten)
             soll, t0 = [], dt.date(2030, 2, 27)
             while len(soll) < 101:
                 if t0.weekday() < 5:
@@ -319,10 +319,9 @@ def _(k):
     "G-06", gesetz="Verfahren reset: die Pfade behalten die Drift der Daten (mittleres Log-Wachstum je Schritt im "
                    "Monte-Carlo-Fehler gleich dem der Daten).",
     quelle="Bündelplan B2, Abnahme (E-RESET)",
-    gilt="erwartet", verweis="bekannte Verzerrung der Pfaddrift (der Datenanfang wiegt zu schwer, je Datensatz bis etwa 8 "
-                             "Standardfehler); Klärung in Phase 5",
+    gilt="heute",
     felder={"drift": toleranz(c=1)},
-    bausteine=["bootstrap", "slc_boot.cpp:sl_boot_reset"])
+    bausteine=["bootstrap", "slc_boo_boot.cpp:sl_boot_reset"])
 def _(k):
     # Die Schranke ist der Monte-Carlo-Fehler z · sd / √n der Pfadmittel (mc_schranke, z = 5), keine feste Zahl; die
     # Feldart toleranz(c=1) mit κ = Schranke / eps nimmt sie auf.
@@ -345,7 +344,7 @@ def _(k):
                    "geschätzten Regimekette) innerhalb des Monte-Carlo-Fehlers.",
     quelle="Bündelplan B2, Abnahme (G-1)",
     felder={"varianz": toleranz(c=1)},
-    bausteine=["bootstrap", "slc_msgarch.cpp", "slc_boot.cpp:sl_boot_ms_garch"])
+    bausteine=["bootstrap", "slc_gmo_msgarch.cpp", "slc_boo_boot.cpp:sl_boot_ms_garch"])
 def _(k):
     # Modellvarianz (Haas, Mittnik, Paolella 2004: Varianzpfade aller Regime laufen parallel, Mittelwert 0, Regimekette
     # exogen, z symmetrisch mit E z^2 = 1): q[j, k] = E[h_k 1(s = j)] erfüllt q[:, k] = (I − β_k P')^-1 (ω_k π + a_k P' d)
@@ -393,7 +392,7 @@ def _(k):
     "G-08", gesetz="GPD-Schätzung mit lauter gleichen Überschreitungen bricht ab (klar, mit Meldung).",
     quelle="Bündelplan B2, Abnahme (KON-6)",
     felder={"abbruch": gleich()},
-    bausteine=["bootstrap", "slc_bst.cpp:fit_tail_"])
+    bausteine=["bootstrap", "slc_boo_bst.cpp:fit_tail_"])
 def _(k):
     # Zeilen unter der Schwelle (Quantil tail_prob) sind alle gleich: Überschreitungen thr − x gleich.
     for s in k.startwerte(3, 8):
@@ -417,7 +416,7 @@ def _(k):
                    "(größeres tail_prob oder method = \"raw\").",
     quelle="Bündelplan B2, Abnahme (E-EVT)",
     felder={"abbruch": gleich()},
-    bausteine=["bootstrap", "slc_boot.cpp:sl_boot_evt"])
+    bausteine=["bootstrap", "slc_boo_boot.cpp:sl_boot_evt"])
 def _(k):
     for s in k.startwerte(3, 8):
         rng = k.rng(s)
@@ -442,7 +441,7 @@ def _(k):
                    "des angegebenen Landes; Länderwechsel nur an Blockgrenzen, Fortsetzung im selben Land).",
     quelle="Hilfe bootstrap_pooled", gilt="heute",
     felder={"zeile": toleranz(c=8)},
-    bausteine=["bootstrap_pooled", "slc_sample.cpp:sl_pooled_draw"])
+    bausteine=["bootstrap_pooled", "slc_gzu_sample.cpp:sl_pooled_draw"])
 def _(k):
     # Periodenrendite = Quotient zweier Niveaus (eine Rundung), Zeilenvergleich mit κ = 2 und c = 8.
     # Blockgrenze je Übergang mit Wahrscheinlichkeit 1/L; neues Land mit (nc − 1)/nc, gleiches Land mit 1/nc.
@@ -552,7 +551,7 @@ def _(k):
                    "dem Fork) dieselben.",
     quelle="Bündelplan B8, Abnahme (ZUF-1)", gilt="heute",
     felder={"mit_startwert": gleich()},
-    bausteine=["slc_rng.cpp:sl_rng_seed_entropy"])
+    bausteine=["slc_gzu_rng.cpp:sl_rng_seed_entropy"])
 def _(k):
     for s in k.startwerte(2, 4):
         sl.simlev_seed(None)   # Zustand nicht aus festem Startwert (der vorige Durchgang endet mit simlev_seed(s))
@@ -592,13 +591,13 @@ def _(k):
     "G-14", gesetz="Rollierende Volatilität: ein NaN im Fenster bleibt NaN und wird nicht Volatilität 0.",
     quelle="Bündelplan B7, Abnahme (E-NUM)",
     felder={"vol": gleich(), "regime": gleich()},
-    bausteine=["bootstrap", "slc_boot.cpp:sl_rolling_vol", "slc_boot.cpp:sl_assign_regimes"])
+    bausteine=["bootstrap", "slc_gfe_boot.cpp:sl_rolling_vol", "slc_boo_boot.cpp:sl_assign_regimes"])
 def _(k):
     # bootstrap() entfernt unvollständige Zeilen vor dem Fenster; NaN erreicht die rollierende Volatilität nur über
-    # die Kernbausteine (Hilfe _lib_models.rolling_vol, Fenster in Zeilen bzw. Kalendertagen). Die Regimeeinteilung
+    # die Kernbausteine (Hilfe _pz_gfe.rolling_vol, Fenster in Zeilen bzw. Kalendertagen). Die Regimeeinteilung
     # der Vorberechnung des Verfahrens regime (Hilfe des Bootstrap-Moduls) meldet eine fehlende Volatilität als Fehler
     # statt sie ins höchste Regime zu legen.
-    from simlev import _lib_models as LM
+    from simlev import _pz_gfe as LM
     bm = _bm()
     w = 10
     for s in k.startwerte(3, 8):
@@ -633,7 +632,7 @@ def _(k):
                    "alpha, beta) höchstens um c·κ·1e-13, κ = kappa_schaetzer (Risikoanlagen, ohne sichere Anlage).",
     quelle="Strategie 5.3 (Störungstest)", gilt="heute",
     felder={"parameter": toleranz(c=16)},
-    bausteine=["bootstrap", "slc_garch.cpp:sl_garch11_estimate"])
+    bausteine=["bootstrap", "slc_gmo_garch.cpp:sl_garch11_estimate"])
 def _(k):
     # Die Schätzung liest Renditen aus Kursen (bootstrap_config(input = "prices")); gestört werden die Kurse, κ aus
     # den Kursen im Schätzfenster (alle Zeilen, beide Anlagen sind Risikoanlagen). Die Schranke c·κ·1e-13 gilt
@@ -676,7 +675,7 @@ def _(k):
                    "(Lage 0,1 bis 0,9), mit dem Gewicht monoton.",
     quelle="Bündelplan B7, Abnahme (E-BACK)",
     felder={"ziel": optimum(lambda x: float(x), c=16)},
-    bausteine=["backcast_fit", "slc_backcast.cpp"])
+    bausteine=["backcast_fit", "slc_kon_backcast.cpp"])
 def _(k):
     # Die Enden (0 und 1) werden über den Zielwert der reinen Ziele verglichen (optimum, Zielwert = loss_value bei
     # festem drag). Die Lage t = (x_w − x_Niveau) / (x_Rendite − x_Niveau) und die Grenzen 0,1 und 0,9 sind die
@@ -723,7 +722,7 @@ def _(k):
                    "höchstens einmal).",
     quelle="Bündelplan B7, Abnahme (sl_sample)", gilt="heute",
     felder={"aufteilungen": gleich()},
-    bausteine=["bootstrap_pooled", "overfit_pbo", "slc_sample.cpp:sl_sample"])
+    bausteine=["bootstrap_pooled", "overfit_pbo", "slc_gzu_sample.cpp:sl_sample"])
 def _(k):
     # Blockweise konstante Renditen 1e-4 · 2^b: Summe über jede Teilmenge von Blöcken ist verschieden, also trägt
     # is_best (Mittel im besten Punkt, metric "mean") die Aufteilung; gleiche Werte bedeuten dieselbe Aufteilung.

@@ -32,7 +32,7 @@ logischer Vektor); alle Operationen elementweise mit Recycling und
 dreiwertiger NA-Logik, Ganzzahlarithmetik mit Überlauf → NA und Warnung,
 Zahlen wie R (``^`` über ``R_POW``, ``%%``/``%/%`` wie ``myfmod``/``myfloor``,
 Literale und ``as.numeric`` über R_strtod mit long double (long-double-Teile im
-C-Kern ``core/slc_rbase_num.cpp`` über :mod:`simlev._ext`), Summen/Mittel über
+C-Kern ``core/slc_gnu_rbase_num.cpp`` über :mod:`simlev._ext`), Summen/Mittel über
 :mod:`simlev._r.base`, ``median``, ``var``, ``sd``, ``quantile`` über
 :mod:`simlev._r.stats`, Funktionen über :mod:`simlev._r.libm`),
 Zeichenkettenvergleiche über :func:`simlev._r.stats.str_collate` (ICU wie R).
@@ -52,7 +52,7 @@ import math
 import struct
 import threading
 import warnings
-from .. import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
+from .. import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 from collections.abc import Mapping
 
 import numpy as np
@@ -1490,7 +1490,7 @@ def from_python(v):
             return DAT(f.tolist())
         if k == "U":
             return CHR([str(x) for x in a.tolist()])
-        if k == "S":   # seit 1.6.7 Byte-Texte abgelehnt wie in Julia (bis 1.6.6 still als Text "b'..'")
+        if k == "S":   # seit 1.7.0 Byte-Texte abgelehnt wie in Julia (bis 1.6.6 still als Text "b'..'")
             from .._meldungen import EINGABE
             _error(EINGABE["b9.rexpr_bytes"])
         if k == "O":
@@ -1647,7 +1647,7 @@ def _date_chr(x):
 
 
 def _days_from_civil(y, m, d):
-    """Tage seit 1970-01-01 im proleptischen gregorianischen Kalender (auch Jahr 0; seit 1.6.7 C-Kern
+    """Tage seit 1970-01-01 im proleptischen gregorianischen Kalender (auch Jahr 0; seit 1.7.0 C-Kern
     ``sl_r_days_from_civil``)."""
     return _ext.slc_r_days1(int(y), int(m), int(d))
 
@@ -1946,7 +1946,7 @@ def _strptime_w(s, i, fmt, tm, st):
                 i += 1
             import time as _time
             try:
-                lt = _time.gmtime(secs)   # seit 1.6.7 in UTC (bis 1.6.6 in der Systemzeitzone wie R)
+                lt = _time.gmtime(secs)   # seit 1.7.0 in UTC (bis 1.6.6 in der Systemzeitzone wie R)
             except (OverflowError, OSError, ValueError):
                 return -1
             tm.sec, tm.min, tm.hour, tm.mday = lt.tm_sec, lt.tm_min, lt.tm_hour, lt.tm_mday
@@ -2257,7 +2257,7 @@ def _glibc_fix(tm):
 
 def _strptime1(x, fmt, utc=True):
     """Ein Element von as.Date(strptime(x, fmt, tz)): Tage seit 1970-01-01 (float) oder NA_REAL; ``utc`` für tz = "GMT"
-    (mit format; seit 1.6.7 auch tryFormats, bis 1.6.6 dort wie R die Systemzeitzone, nur für %z wirksam)."""
+    (mit format; seit 1.7.0 auch tryFormats, bis 1.6.6 dort wie R die Systemzeitzone, nur für %z wirksam)."""
     if x is None or fmt is None:
         return NA_REAL
     if len(x) > 1000:
@@ -2332,7 +2332,7 @@ def _strptime_secs(x, fmt):
 
 
 def _civil_from_days(z):
-    """Tage seit 1970-01-01 (ganze Zahl) → (Jahr, Monat, Tag), proleptisch gregorianisch (seit 1.6.7 C-Kern
+    """Tage seit 1970-01-01 (ganze Zahl) → (Jahr, Monat, Tag), proleptisch gregorianisch (seit 1.7.0 C-Kern
     ``sl_r_civil_from_days``)."""
     return _ext.slc_r_civil1(int(z))
 
@@ -2375,7 +2375,7 @@ def _as_date_chr(v, fmt=_MISSING, try_formats=None, optional=None):
             if t == t:
                 return DAT([NA_REAL if x is None else _ymd_fast(x, sep) for x in xs])
         elif _strptime1(first, f1) == _strptime1(first, f1):
-            return DAT(_strptime_vec(xs, [f1], utc=True))   # seit 1.6.7 %z in UTC (bis 1.6.6 wie R in der Systemzeitzone)
+            return DAT(_strptime_vec(xs, [f1], utc=True))   # seit 1.7.0 %z in UTC (bis 1.6.6 wie R in der Systemzeitzone)
     if optional is not None and _cond1(optional):
         return DAT([NA_REAL] * len(xs))
     _error("character string is not in a standard unambiguous format")
@@ -2512,11 +2512,6 @@ def _scoll(a, b):
 _LDBL_EPS = 1.0842021724855044e-19   # LDBL_EPSILON (c_eps in arithmetic.c)
 
 
-def _qnan(x):
-    """Fehlender Wert bleibt fehlend (ein Zustand; bis 1.6.6 das Ruhe-Bit wie SSE2)."""
-    return x
-
-
 def _nanop(x, y):
     """Fehlender Operand: fehlend (ein Zustand; bis 1.6.6 der erste NaN-Operand wie SSE2)."""
     return x if x != x else y
@@ -2564,7 +2559,7 @@ def r_fmod(x1, x2):
     q = _fdiv(x1, x2)
     if math.isfinite(q) and abs(q) * _LDBL_EPS > 1:
         _warn("probable complete loss of accuracy in modulus")
-    # long-double-Teil im C-Kern core/slc_rbase_num.cpp; NaN-Operanden nach der dort beschriebenen Regel
+    # long-double-Teil im C-Kern core/slc_gnu_rbase_num.cpp; NaN-Operanden nach der dort beschriebenen Regel
     return _ext.slc_r_fmod_ld(x1, x2)
 
 
@@ -2577,7 +2572,7 @@ def r_idiv(x1, x2):
         if q < 0:
             return -1.0
         return -1.0 if ((x1 < 0 and x2 > 0) or (x1 > 0 and x2 < 0)) else 0.0
-    return _ext.slc_r_idiv_ld(x1, x2)   # long-double-Teil im C-Kern core/slc_rbase_num.cpp
+    return _ext.slc_r_idiv_ld(x1, x2)   # long-double-Teil im C-Kern core/slc_gnu_rbase_num.cpp
 
 
 def _iop(op, x, y, of):
@@ -3449,7 +3444,7 @@ def _f_trunc(args, nms, ex):
                 yy = None
                 if math.isfinite(t) and abs(t) <= 1e15:
                     yy, mm, _ = _civil_from_days(int(math.floor(t)))
-                if yy is not None and -2147483648 <= yy - 1900 <= 2147483647:   # sonst NA wie R (seit 1.6.7)
+                if yy is not None and -2147483648 <= yy - 1900 <= 2147483647:   # sonst NA wie R (seit 1.7.0)
                     out.append(float(_days_from_civil(yy, mm if unit == "months" else 1, 1)))
                 else:
                     out.append(NA_REAL)
@@ -4072,7 +4067,7 @@ _VAR_USE = ("all.obs", "complete.obs", "pairwise.complete.obs", "everything", "n
 
 
 def _var_use(u):
-    """``use`` von var wie R: ``pmatch(use, c("all.obs", ...))`` und ``if (is.na(na.method)) stop(...)`` (seit 1.6.7)."""
+    """``use`` von var wie R: ``pmatch(use, c("all.obs", ...))`` und ``if (is.na(na.method)) stop(...)`` (seit 1.7.0)."""
     if len(u) == 0:
         _error("argument is of length zero")
     if len(u) > 1:
@@ -4089,7 +4084,7 @@ def _var_use(u):
 def _f_var(args, nms, ex):
     v, _, _ = _bind("var", args, nms, ex, ["x", "y", "na.rm", "use"])
     x = v[0]
-    # seit 1.6.7 use wie R (fünf Werte, Teilnamen; ohne use gilt na.rm: "na.or.complete" bzw. "everything"); R prüft use
+    # seit 1.7.0 use wie R (fünf Werte, Teilnamen; ohne use gilt na.rm: "na.or.complete" bzw. "everything"); R prüft use
     # vor x, na.rm nur ohne use (bis 1.6.6 blieb use wirkungslos)
     use = None if v[3] is None else _var_use(v[3])
     if x is None:
@@ -4920,7 +4915,7 @@ _PRIMS = {"c", "sum", "min", "max", "any", "all", "length", "abs", "sqrt", "exp"
           "as.logical", "as.character", "cumsum", "rep", "cumprod", "cummax", "cummin", "seq_len"}
 
 
-#: Sammelfunktionen eines Regeltexts (R ``.rule_sammel``): ihr Ergebnis gilt als ein Wert für alle Zeilen (seit 1.6.7
+#: Sammelfunktionen eines Regeltexts (R ``.rule_sammel``): ihr Ergebnis gilt als ein Wert für alle Zeilen (seit 1.7.0
 #: auch bei genau einem Handelstag)
 _RULE_SAMMEL = frozenset(("sum", "mean", "median", "var", "sd", "min", "max", "quantile", "any", "all", "length"))
 
@@ -4929,7 +4924,7 @@ def _ev_win(e, c):
     """Teilausdruck auf ausgewählten Zeilen (seit 1.6.6, Regeltexte von ``tactical_rules``; R ``.rule_win``):
     ``e.val = (Ausdruck, Positionen 1..n der Zeilen, Namen, n)``. Die genannten Spalten (aktueller Wert der Auswertung,
     Länge n) werden auf diese Zeilen beschränkt; ein Ergebnis mit einem Wert je ausgewählter Zeile gilt bis zur nächsten
-    ausgewählten Zeile fort (davor NA), außer bei einer Sammelfunktion (seit 1.6.7). Zuweisungen im Teilausdruck
+    ausgewählten Zeile fort (davor NA), außer bei einer Sammelfunktion (seit 1.7.0). Zuweisungen im Teilausdruck
     bleiben in ihm."""
     sub, pos, vs, n = e.val
     loc = dict(c.locals)
@@ -5136,7 +5131,8 @@ def _caller_env(depth=2):
     try:
         for _ in range(depth):
             fr = fr.f_back
-        return _base.caller_env(fr)
+        from .._ipr_pruefen import caller_env
+        return caller_env(fr)
     finally:
         del fr
 

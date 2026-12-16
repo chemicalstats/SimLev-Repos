@@ -170,3 +170,66 @@ def test_stress_frueher_abbruch():
         _mit(sl.scenario_copula, d, ["A", "B", "C"], family="gaussian", stress=st, seed=1)
     with pytest.raises(Exception, match=r"bei 4e\+04 Ziehungen"):
         _mit(sl.scenario_copula, d, ["A", "B", "C"], families=["gaussian"], stress=st, seed=1)
+
+
+# Copula-Standard seit 1.7.1 (Gegenstück zu tests/methodik/test-abhaengigkeit.R; Sollwerte aus der Definition)
+def _cop_daten():
+    i = np.arange(1, 301, dtype=np.float64)
+    return (i * 0.6180339887498949) % 1.0, (i * i * 0.7548776662466927 + 0.3) % 1.0, (i * 0.41421356237 + 0.1) % 1.0
+
+
+def test_copula_standard_bic_aic():
+    a, b, w = _cop_daten()
+    y = 0.15 * a + w
+    f = _mit(sl.copula_fit, a, b)[0]
+    fa = _mit(sl.copula_fit, a, b, criterion="aic")[0]
+    fb = _mit(sl.copula_fit, a, b, criterion="bic")[0]
+    assert f.attrs["tau"] < 0 and fb["bic"].min() >= 0
+    assert fa["family"][0] == "clayton_270" and fa["aic"][0] < 0
+    assert f["family"][0] == "independence" and np.isnan(f["par1"][0]) and np.isnan(f["par2"][0])
+    assert [f[k][0] for k in ("loglik", "aic", "bic", "lambda_lower", "lambda_upper")] == [0.0] * 5
+    pd.testing.assert_frame_equal(f.iloc[1:].reset_index(drop=True), fa, check_exact=True)
+    g = _mit(sl.copula_fit, a, y)[0]
+    pd.testing.assert_frame_equal(g, _mit(sl.copula_fit, a, y, criterion="aic")[0], check_exact=True)
+    assert g["family"][0] == "gaussian" and _mit(sl.copula_fit, a, y, criterion="bic")[0]["bic"].min() < 0
+    pd.testing.assert_frame_equal(_mit(sl.copula_fit, a, b, families="all")[0], f, check_exact=True)
+    f6n = ["gaussian", "t", "clayton_90", "clayton_270", "gumbel_90", "gumbel_270", "frank", "joe_90", "joe_270"]
+    pd.testing.assert_frame_equal(sl.copula_fit(a, b, families=f6n), fa, check_exact=True)
+    pd.testing.assert_frame_equal(sl.copula_fit(a, b, families=f6n, criterion="bic_aic"), f, check_exact=True)
+    with pytest.raises(ValueError, match="criterion"):
+        sl.copula_fit(a, b, criterion="aicc")
+    X = pd.DataFrame({"a": a, "b": b})
+    v = _mit(sl.copula_vine_fit, X)[0]
+    assert v["criterion"] == "bic_aic" and list(v["pairs"]["family"]) == ["independence"]
+    assert list(_mit(sl.copula_vine_fit, X, criterion="aic")[0]["pairs"]["family"]) == ["clayton_270"]
+    vy = _mit(sl.copula_vine_fit, pd.DataFrame({"a": a, "y": y}))[0]
+    assert list(vy["pairs"]["family"]) == ["gaussian"] and vy["pairs"]["aic"][0] == g["aic"][0]
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        print(v)
+    assert "Kriterium AIC, Unabhängigkeit nach BIC" in buf.getvalue()
+    s = _mit(sl.scenario_copula, X, ["a", "b"], n=200, families="all", seed=1)[0]
+    assert s["copula"]["family"] == "independence"
+
+
+def test_copula_experimentell(monkeypatch):
+    from simlev import _pz_ipr
+    a, b, _ = _cop_daten()
+    X = pd.DataFrame({"a": a, "b": b})
+    monkeypatch.delenv("SIMLEV_EXPERIMENTAL", raising=False)
+    _pz_ipr._experimentell_neu()
+    try:
+        assert _mit(sl.copula_fit, a, b, families="all")[1] == ""
+        assert not any(("galambos" in f or "tawn" in f) for f in sl.copula_fit(a, b)["family"])
+        assert "copula_fit(families: galambos, tawn1, tawn2) ist experimentell" in \
+            _mit(sl.copula_fit, a, b, families=["gaussian", "galambos_90"])[1]
+        assert _mit(sl.copula_fit, a, b, families=["tawn2_270"])[1] == ""
+        assert "copula_vine_fit(families: galambos, tawn1, tawn2) ist experimentell" in \
+            _mit(sl.copula_vine_fit, X, families=["gumbel", "tawn1"])[1]
+        assert "scenario_copula(families: galambos, tawn1, tawn2) ist experimentell" in \
+            _mit(sl.scenario_copula, X, ["a", "b"], n=50, families="galambos", seed=1)[1]
+        _pz_ipr._experimentell_neu()
+        monkeypatch.setenv("SIMLEV_EXPERIMENTAL", "0")
+        assert _mit(sl.copula_fit, a, b, families="galambos")[1] == ""
+    finally:
+        _pz_ipr._experimentell_neu()

@@ -382,7 +382,7 @@ static const uint64_t slc_jump128[4] = {
 };
 #endif /* SLC_NEED_JUMP */
 
-/* ── Elementarfunktionen exp und log (core/slc_elem.cpp; Tang 1989, 1990) ── */
+/* ── Elementarfunktionen exp und log (core/slc_gel_elem.cpp; Tang 1989, 1990) ── */
 #define SLC_EXP_N 128
 #define SLC_LOG_N 128
 #define SLC_EXP_INVL           1.84664965233787313537e+02  /* 0x1.71547652b82fep+7; 128/ln 2 */
@@ -674,7 +674,7 @@ static const double slc_log_tab[3 * (SLC_LOG_N + 1)] = {
 };
 #endif /* SLC_NEED_ELEM_TABLES */
 
-/* ── übrige Elementarfunktionen (core/slc_elem.cpp): log1p, log2, log10, expm1, tanh, pow, hypot, atan, asin,
+/* ── übrige Elementarfunktionen (core/slc_gel_elem.cpp): log1p, log2, log10, expm1, tanh, pow, hypot, atan, asin,
  *    sin, cos, tan ── */
 #define SLC_ELEM_PIO2_HI       1.57079632679489655800e+00  /* 0x1.921fb54442d18p+0; pi/2 */
 #define SLC_ELEM_PIO2_LO       6.12323399573676603587e-17  /* 0x1.1a62633145c07p-54; pi/2 - PIO2_HI */

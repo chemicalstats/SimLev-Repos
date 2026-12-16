@@ -10,9 +10,9 @@ ref_bereich("breite_daten", alle = TRUE)
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul data_prep
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für simlev.data_prep und simlev.bonds (r/R/data_prep.R, r/R/bonds.R).
+# Referenzfälle für simlev._kon_data_prep und simlev._idx_bonds (r/R/kon_data_prep.R, r/R/idx_bonds.R).
 ref_init("data_prep")
-P <- "from simlev import data_prep as DP, bonds as BO\n"
+P <- "from simlev import _idx_bonds as BO\nfrom namensraum import namensraum\nDP = namensraum('_kon_data_prep', '_pz_kon', '_idx_data_prep', '_sim_data_prep', '_por_data_prep')\n"
 # ── Julia-Code je Fall (Feld jl; Eingaben als Variablen, siehe tests/lib/faelle.jl) ──
 J <- "const DP = SL.DataPrep; const BO = SL.Bonds\n"
 ALJ <- function(call) sprintf('x = %s\nresult = RList("df" => x, "filled" => attrs(x)["filled"])', call)
@@ -511,9 +511,9 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul backcast
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für simlev.backcast (r/R/backcast.R).
+# Referenzfälle für simlev._kon_backcast (r/R/kon_backcast.R).
 ref_init("backcast")
-P <- "from simlev import backcast as BC\n"
+P <- "from namensraum import namensraum\nBC = namensraum('_kon_backcast', '_idx_backcast')\n"
 # ── Julia-Code je Fall (Feld jl; Eingaben als Variablen, siehe tests/lib/faelle.jl) ──
 J <- "const BC = SL.Backcast\n"
 TERJ <- 'named("2005-01-01" => 0.35, "2006-06-01" => 0.6)'
@@ -748,9 +748,9 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul signals
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für simlev.signals und simlev._signals_core (r/R/signals.R, .roll_mean_core, .roll_cov_core).
+# Referenzfälle für simlev._ind_signals und simlev._gfe_signals_core (r/R/ind_signals.R, .roll_mean_core, .roll_cov_core).
 ref_init("signals")
-P <- "from simlev import signals as SG\nfrom simlev import _signals_core as SC\n"
+P <- "from namensraum import namensraum\nSG = namensraum('_ind_signals', '_pz_ind')\nfrom namensraum import namensraum\nSC = namensraum('_gfe_signals_core', '_pz_gfe')\n"
 # ── Julia-Code je Fall (Feld jl; Eingaben als Variablen, siehe tests/lib/faelle.jl) ──
 J <- "const SG = SL.Signals; const SC = SL.SignalsCore\n"
 JL <- list(

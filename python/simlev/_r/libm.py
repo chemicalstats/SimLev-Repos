@@ -12,30 +12,29 @@ numpy nutzt auf Rechnern mit AVX-512 eigene SIMD-Implementierungen für
 letzten Bits von glibc-libm abweichen. R ruft libm direkt auf. Die
 Funktionen hier wenden ``math.*`` (= libm) elementweise an und geben bei
 Skalaren Skalare, sonst ``float64``-Arrays gleicher Form zurück. Seit 1.5.2
-rechnen ``exp``, ``log``, ``log1p``, ``expm1``, ``log2``, ``log10`` und
-``pow`` Felder in einer C-Schleife mit denselben libm-Funktionen
-(``sl_r_math1_libm``, ``sl_r_pow_rec_libm`` in ``core/slc_rbase.cpp``); Skalare weiter
+rechnen ``exp``, ``log``, ``log1p``, ``expm1``, ``log2`` und ``log10``
+Felder in einer C-Schleife mit denselben libm-Funktionen
+(``sl_r_math1_libm`` in ``core/slc_gel_rbase.cpp``); Skalare weiter
 über ``math.*``.
 
 Seit 1.6.4 warnen die Funktionen wie R's ``math1``/``math2`` einmal je Aufruf mit
-"NaNs produced", wenn ein Ergebnis NaN ist, ohne dass die Eingabe (bzw. bei ``log(x, base)`` keine der beiden) NaN war;
-``pow`` warnt wie R's Arithmetik bei Längen, die kein Vielfaches voneinander sind, und wie R's ``R_pow`` je Element
-``(-Inf)^y`` mit endlichem ``y > 2^64`` mit "probable complete loss of accuracy in modulus". Für die elementweise Anwendung ohne
+"NaNs produced", wenn ein Ergebnis NaN ist, ohne dass die Eingabe (bzw. bei ``log(x, base)`` keine der beiden) NaN war.
+Potenzen rechnet ``simlev._r.rexpr`` (Arithmetik wie R, Skalar ``r_pow``); eine libm-Hülle ``pow`` gibt es seit 1.8.0 nicht
+mehr. Für die elementweise Anwendung ohne
 Warnung (RExpr warnt selbst je Ausdruck) gibt es die Skalarkerne in ``_KERN`` und ``_logb``.
 """
 from __future__ import annotations
 
 import math
 import warnings
-from .. import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
+from .. import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 
 import numpy as np
 
 from .. import _ext
 from .rnum import NA_REAL
-from .rnum import r_pow as _r_pow
 
-__all__ = ["exp", "log", "log1p", "expm1", "log2", "log10", "pow", "sin", "cos", "tan", "tanh", "atan", "apply1"]
+__all__ = ["exp", "log", "log1p", "expm1", "log2", "log10", "sin", "cos", "tanh", "atan", "apply1"]
 
 
 def _nan_wrap(f):
@@ -230,48 +229,7 @@ def log10(x):
     return _nan_warn(_math1(5, _log10, x), x)
 
 
-def pow(x, y):  # noqa: A001 - Name wie in C
-    """``x ^ y`` mit R-Semantik (``x*x`` für ``y == 2``, sonst libm ``pow``); Felder mit Recycling in C."""
-    if _is_text(x) or _is_text(y):   # seit 1.6.4 wie R
-        from .linalg import RError
-        raise RError("non-numeric argument to binary operator")
-    if np.isscalar(x) and np.isscalar(y):
-        fx, fy = float(x), float(y)
-        r = _r_pow(fx, fy)
-        if fx == -math.inf and _POW_LOSS < fy < math.inf:
-            _pow_loss_warn(1)
-        return r
-    a = np.asarray(x, dtype=np.float64)
-    b = np.asarray(y, dtype=np.float64)
-    # seit 1.6.4 wie R: Matrizen spaltenweise (bis 1.6.3 zeilenweise abgeflacht), ein längerer Vektor als die
-    # Matrix ist ein Fehler, zwei Felder brauchen gleiche Maße
-    if a.ndim > 1 and b.ndim > 1 and a.shape != b.shape:
-        from .linalg import RError
-        raise RError("non-conformable arrays")
-    for arr, oth in ((a, b), (b, a)):
-        if arr.ndim > 1 and oth.ndim <= 1 and oth.size > arr.size and arr.size > 0:
-            from .linalg import RError
-            raise RError("dims [product %d] do not match the length of object [%d]" % (arr.size, oth.size))
-    if a.size == 0 or b.size == 0:
-        return np.empty(0)
-    shape = a.shape if (a.ndim > 1 or (a.size >= b.size and b.ndim <= 1)) else b.shape
-    if max(a.size, b.size) % min(a.size, b.size):   # seit 1.6.4 wie R's Arithmetik
-        _sw.warn("longer object length is not a multiple of shorter object length", UserWarning, stacklevel=2)
-    out = np.empty(max(a.size, b.size))
-    nw = _ext.slc_r_pow_rec(np.ascontiguousarray(a.ravel(order="F")), np.ascontiguousarray(b.ravel(order="F")), out)
-    if nw:
-        _pow_loss_warn(nw)
-    return out.reshape(shape, order="F")
 
-
-# R_pow ruft für (-Inf)^y mit ganzem y >= 0 myfmod(y, 2); das warnt bei |y / 2| * LDBL_EPSILON > 1, also y > 2^64
-# (seit 1.6.4; der Kern sl_r_pow_rec_libm zählt die Fälle, die Werte sind unverändert)
-_POW_LOSS = 18446744073709551616.0
-
-
-def _pow_loss_warn(n):
-    for _ in range(n):
-        _sw.warn("probable complete loss of accuracy in modulus", UserWarning, stacklevel=3)
 
 
 _sin, _cos, _tan = _nan_wrap(math.sin), _nan_wrap(math.cos), _nan_wrap(math.tan)
@@ -283,10 +241,6 @@ def sin(x):
 
 def cos(x):
     return _nan_warn(apply1(_cos, x), x)
-
-
-def tan(x):
-    return _nan_warn(apply1(_tan, x), x)
 
 
 def tanh(x):

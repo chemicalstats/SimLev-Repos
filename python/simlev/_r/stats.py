@@ -3,12 +3,12 @@
 Portiert aus ``src/library/stats/R/*.R`` und ``src/library/stats/src/*.c``
 bzw. ``*.f`` (sowie Teilen von ``src/main/sort.c``, ``seq.c``, ``cum.c``).
 Rechenreihenfolge, ``long double``-Akkumulation (über die C-Kerne
-``core/slc_rbase*.cpp`` in :mod:`simlev._ext`) und libm-Aufrufe (``math``) wie in R.
+``core/slc_g*_rbase*.cpp`` in :mod:`simlev._ext`) und libm-Aufrufe (``math``) wie in R.
 
 Konventionen
 ------------
 * Namen wie in R, ``.`` → ``_`` (``p.adjust`` → :func:`p_adjust`,
-  ``seq_len(length.out)`` → :func:`seq_len_out`, ``from:to`` → :func:`seq_colon`, ``seq.default`` →
+  ``seq_len(length.out)`` → :func:`seq_len_out`, ``seq.default`` →
   :func:`seq_out` und :func:`seq_by`, …).
 * Argumentnamen und Voreinstellungen wie in R (``na.rm`` → ``na_rm``).
 * Eingaben: numpy-Arrays, Listen, Skalare, ``pandas.Series`` (benannte
@@ -34,7 +34,7 @@ und ``simlev._r.stats.<name>`` gültig bleiben:
 
 Seit 1.0.0 entfallen ``optim``, ``optimhess``, ``nlminb``, ``lm``/``lm.fit``, ``poly``,
 ``summary.lm``, ``glm``/``binomial``, ``t.test``, ``predict``, ``fft``, ``density``, ``bw.nrd0``
-und ``smooth.spline``; SimLev rechnet sie mit der C-Bibliothek slc (:mod:`simlev._lib`).
+und ``smooth.spline``; SimLev rechnet sie mit der C-Bibliothek slc (:mod:`simlev._gzu_lib`).
 """
 from __future__ import annotations
 
@@ -48,7 +48,6 @@ from .stats_sort import (
     sort,
     cut,
     seq_len_out,
-    seq_colon,
     seq_out,
     seq_by,
 )
@@ -63,7 +62,7 @@ __all__ = [
     "RError", "RDist", "RHclust", "dist_as_matrix", "quantile", "median", "var", "sd", "cov", "cor",
     "cov2cor", "scale", "approx", "filter", "optimize",
     "hclust", "dist", "as_dist", "p_adjust", "rank", "order", "sort",
-    "cut", "seq_len_out", "seq_colon", "seq_out", "seq_by", "str_collate",
+    "cut", "seq_len_out", "seq_out", "seq_by", "str_collate",
 ]
 
 # Wiederausgabe interner Namen aus ``stats_sort`` über ``stats``: ``sort_partial`` nutzt RExpr (``rexpr.py``,
@@ -72,6 +71,6 @@ sort_partial = _sort.sort_partial
 _rmean = _sort._rmean
 
 
-from .base import quiet_fp  # noqa: E402
+from .._ipr_pruefen import quiet_fp  # noqa: E402
 
 quiet_fp(globals(), __all__)

@@ -1,4 +1,4 @@
-# Ausnahmeliste des Orakelvergleichs (Katalog p165 IND §4: TTR 0.24.4.1 gegenüber Original, T-1 … T-20; X-n: eigene
+# Ausnahmeliste des Orakelvergleichs (TTR 0.24.4.1 gegenüber Original, T-1 … T-20; X-n: eigene
 # Festlegungen von SimLev). Spalten: kennung, stelle, orakel, simlev, folge_im_vergleich
 kennung	stelle	orakel	simlev	folge_im_vergleich
 T-1	wilderSum (DI in ADX)	Start s_n = x_n + (n−1)/n · Σ_{i<n} x_i	Wilder: Summe der ersten n Werte	erst nach Abklingen vergleichen

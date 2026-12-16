@@ -1,6 +1,6 @@
-# tests/werkzeuge/gleichlauf/pf_fuzz.R – Fuzz der Portfolio-Schätzer und -Kennzahlen (seit 1.6.7 im gemeinsamen Kern:
-# core/slc_pf.cpp für Kovarianzschätzer, Risikoparität, HRP und CPCV-Masken; research_vec ops 26–30 und 41 in
-# core/research_core_impl.h mit den Formeln aus core/slc_num.h; bis 1.6.6 rechneten die Sprachen sie je für sich).
+# tests/werkzeuge/gleichlauf/pf_fuzz.R – Fuzz der Portfolio-Schätzer und -Kennzahlen (seit 1.7.0 im gemeinsamen Kern:
+# core/slc_por_pf.cpp für Kovarianzschätzer, Risikoparität, HRP und CPCV-Masken; research_vec ops 26–30 und 41 in
+# core/slk_por_research.h mit den Formeln aus core/slc_gnu_num.h; bis 1.6.6 rechneten die Sprachen sie je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/pf_fuzz.R <n> <seed>
 #
@@ -29,7 +29,7 @@ N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] els
 ref_bereich("pf_fuzz", alle = TRUE); ref_init("pf_fuzz")
 
 num <- function(v) sprintf("%.17g", v)
-PY <- "import numpy as np\nimport pandas as pd\nimport simlev\nfrom simlev import optimize as O\n"
+PY <- "import numpy as np\nimport pandas as pd\nimport simlev\nfrom namensraum import namensraum\nO = namensraum('_pz_por', '_por_optimize')\n"
 JL <- "O = SL.Optimize\n"
 COVS <- c("sample", "ledoit_wolf", "ewma", "denoise", "gerber", "gerber_a1")
 vpy <- function(...) paste0(PY, paste0(sprintf("%s = np.atleast_1d(np.asarray(%s, dtype=np.float64))\n", c(...), c(...)), collapse = ""))

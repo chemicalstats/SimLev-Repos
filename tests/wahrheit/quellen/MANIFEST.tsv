@@ -1,0 +1,37 @@
+datei	quell_sha16	ziel_sha16	aufruf
+gemein/gen.R	0b2617af19f64620	0b2617af19f64620	wird von verkauf/q01_bitgleich.R, verkauf/q02_zeit.R, simulation/q03_prep.R, simulation/q04.R, simulation/p05_zins.R per source gelesen
+verkauf/q01_bitgleich.R	4dab806f80a6d7c3	e7cbd3e2604d9934	Rscript q01_bitgleich.R <lib> <ausgabedatei>
+verkauf/q02_zeit.R	4ac5726eb93819aa	07f899a364bf45a5	Rscript q02_zeit.R <lib> <marke> klein|gross <ausgabedatei> (unter bench.lock)
+verkauf/sell_count_lazy.diff	d7561fdad252294b	d7561fdad252294b	Vorlage der Änderung (diff gegen slk_sim_engine.h)
+verkauf/patch_lazy.py	20fb7c02c4fbbc5b	20fb7c02c4fbbc5b	python3 -I -B patch_lazy.py <kopie von slk_sim_engine.h>
+verkauf/vorsumme.cpp	affbfdeac066b4e3	10b49dba7184f7c3	Gegenrechnung, gebaut von bau.sh (g++ -O2 -ffp-contract=off -fno-fast-math -I<core> ... -lquadmath); Aufruf ohne Argumente
+simulation/q03_prep.R	c9c3c0bfdd30cdfe	f6af7f28e90f3a30	Rscript q03_prep.R <lib> > <ausgabedatei>
+simulation/q03b.R	765546f86d6f1696	bbcdb6da52a0617e	Rscript q03b.R <lib> >> <ausgabedatei von q03_prep.R>
+simulation/q04.R	4b9eef5c0dc81ef5	dac064f6bdd42748	Rscript q04.R <lib> > <ausgabedatei>
+simulation/p05_zins.R	d5a292b3e24d86f7	4c4e867b767748de	Rscript p05_zins.R <lib> <ausgabeordner> (schreibt p05_roh.txt)
+handelstage/r1_handelstage.R	ca7b0dedae677fbc	adb24b690b815af2	Rscript r1_handelstage.R <lib> <ausgabeordner> (schreibt r1_handelstage.tsv)
+handelstage/r1_handelstage.tsv	2c77768e927a6ac7	d07b420cc6dd105f	Sollwert-Tabelle (12 Fälle) aus r1_handelstage.R
+handelstage/r4_schwelle.R	4a2b2b1a03cb953b	304a42cbd967cfc5	Rscript r4_schwelle.R <ausgabeordner> (schreibt r4_schwelle.tsv)
+handelstage/r4_schwelle.tsv	8f3bce0c7d8a1f86	8f3bce0c7d8a1f86	Schwelle der Handelstagsregel aus r4_schwelle.R
+handelstage/q03_handelstage.R	52157a4cda7631b2	6713e96004e4da6d	Rscript q03_handelstage.R <lib> <ausgabeordner> (schreibt q03_eine_spalte.tsv, q03_zwei_spalten.tsv)
+handelstage/q03_zwei_spalten.tsv	150c1e16f9cb5901	150c1e16f9cb5901	Sollwert aus q03_handelstage.R
+handelstage/q03_eine_spalte.tsv	fb8c378d31d82e41	fb8c378d31d82e41	Sollwert aus q03_handelstage.R
+summe/r1b_mittel.cpp	d4e6cd4a278ba5ae	82aca7d7ae4cb8eb	Bau nach bau.sh; Aufruf ohne Argument
+summe/r1_summe.cpp	0b59509e3fe0c797	6acdc718d597f32e	Bau nach bau.sh; Aufruf ohne Argument
+summe/summe.cpp	29a4a61ba3c29964	bbb34c2ec3edea45	Bau nach bau.sh; Aufruf ohne Argument
+gleitend/b8_roll.c	adf3fbec09f83712	9157dd0ae48f6bcb	Bau nach bau.sh (gemeinsame Bibliothek b8_roll.so)
+gleitend/roll.cpp	4d56f9405c410025	61c8c780c3ca9550	Bau nach bau.sh; Aufruf ohne Argument, mit zeit zusätzlich Zeiten
+gleitend/r2_alt.c	b86cbf6f6221b9ae	be9e61bce9c2e0c1	Bau nach bau.sh (r2_alt.so); verworfen, nur Gegenbeispiel
+gleitend/r2_roll.R	2166c3e0f1d29d0c	a39fe7e5a36e4d2f	Rscript r2_roll.R <lib> <ausgabeordner> <ordner mit b8_roll.so und r2_alt.so> (schreibt r2_roll.tsv)
+rueckrechnung/llgls.c	453cdbee65a331be	a16d4083600ac7ab	Bau nach bau.sh (llgls.so)
+rueckrechnung/q02_async.R	baf514fd9174787e	c0fc8a94e6c6fe55	Rscript q02_async.R <ausgabeordner> <ordner mit llgls.so> (schreibt q02_ergebnis.tsv, q02_vola.tsv)
+rueckrechnung/q04_rest.R	ae3ad098c4bb38b0	3fe72422f37254be	Rscript q04_rest.R <ausgabeordner> (schreibt q04_block.tsv, q04_deflate.tsv)
+rueckrechnung/q04_deflate.tsv	5145aa147148e25b	5145aa147148e25b	Sollwert aus q04_rest.R
+rueckrechnung/q04_block.tsv	55121c44be3c51b9	55121c44be3c51b9	Sollwert aus q04_rest.R
+laufzaehler/lz.py	7e91c8299bc3d1f3	2b35e35063be7785	python3 -I -B lz.py <repo> <karte_dir> <aus.tsv> sprache=objdir ...
+laufzaehler/lz_bereich.py	94f257bad0fec5c9	d7fa9fe48e7b884d	python3 -I -B lz_bereich.py <repo_lauf> <exporte_bereiche.tsv> <ziel_dir>; bei kopiertem Zählbau GCOV_PREFIX=<kopie>/python/build und GCOV_PREFIX_STRIP=<Teile des Bauordners> setzen
+laufzaehler/jl_cov_build.sh	b0f3f10825bbad66	5b001e73fca84431	bash jl_cov_build.sh <julia/deps eines Zählbaus> <objektordner>
+laufzaehler/Makevars.cov	93e2d5f36f0b0432	93e2d5f36f0b0432	Zählbau R: R_MAKEVARS_USER=<pfad>/Makevars.cov R CMD INSTALL --library=<lib> <kopie von r>
+elementar/m_elem.cpp	17dfb8bdfbf8d6ff	e71b56454f2bb322	Bau nach bau.sh; Aufruf ohne Argument
+elementar/m_mittel.cpp	7fa89da54f391eac	dac812c8e7df39a1	Bau nach bau.sh; Aufruf ohne Argument
+elementar/m_elem14.cpp	-	6183c8630a79bf9f	Bau nach bau.sh (MPFR 4 aus libmpfr.so.6); Aufruf m_elem14 <N> [zeit]; neu, keine Quelle vor der Übernahme

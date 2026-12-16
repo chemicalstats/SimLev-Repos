@@ -5,13 +5,13 @@
 # Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 # Änderungen:         Übertragung nach Python bzw. Julia (Julia nach der Python-Fassung) im von
 #                     SimLev genutzten Umfang: Kovarianz und Korrelation rechnet der C-Kern
-#                     core/slc_rbase_cov.cpp, seit 1.6.0 Ränge, cov2cor und scale core/slc_rbase_cor.cpp.
+#                     core/slc_gnu_rbase_cov.cpp, seit 1.6.0 Ränge, cov2cor und scale core/slc_gnu_rbase_cor.cpp.
 """Kovarianz und Korrelation (``cor``, ``cov``, ``var``, ``sd``, ``cov2cor``) sowie ``scale``, nachgebildet aus
 R 4.3.3 ``src/library/stats/src/cov.c``, ``stats/R/cor.R`` und ``base/R/scale.R``.
 
-Den Kern von ``cov``/``cor`` (pearson, kendall; alle ``use``) rechnet C (``core/slc_rbase_cov.cpp``, gemeinsam
+Den Kern von ``cov``/``cor`` (pearson, kendall; alle ``use``) rechnet C (``core/slc_gnu_rbase_cov.cpp``, gemeinsam
 mit Julia), seit 1.6.0 auch Ränge für kendall/spearman mit den NA-Regeln, ``cov2cor`` und ``scale``
-(``core/slc_rbase_cor.cpp``); hier bleiben Argumentprüfung und die Ergebnisform.
+(``core/slc_gnu_rbase_cor.cpp``); hier bleiben Argumentprüfung und die Ergebnisform.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ import pandas as pd
 
 from .linalg import RError, _as_r, _as_matrix, _out
 from .stats_sort import _NAN, _warn
-from .. import _ext   # C-Kerne core/slc_rbase_cov.cpp, slc_rbase_cor.cpp (seit 1.6.0)
+from .. import _ext   # C-Kerne core/slc_gnu_rbase_cov.cpp, slc_gnu_rbase_cor.cpp (seit 1.6.0)
 
 __all__ = [
     "var", "sd", "cov", "cor", "cov2cor", "scale",
@@ -222,6 +222,6 @@ class _ScaledArray(np.ndarray):
         self.scaled_scale = sc
 
 
-from .base import quiet_fp  # noqa: E402
+from .._ipr_pruefen import quiet_fp  # noqa: E402
 
 quiet_fp(globals(), __all__)

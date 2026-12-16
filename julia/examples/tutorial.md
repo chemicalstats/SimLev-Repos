@@ -93,11 +93,11 @@ Anlagestrategie (3 Assets)
 ================================
 
 WORLD:
-  Klasse: etf | Anteil: 60% | Steuer: investment_fund
+  Klasse: etf | Anteil: 60.0% | Steuer: investment_fund
 BONDS:
-  Klasse: etf | Anteil: 30% | Steuer: investment_fund
+  Klasse: etf | Anteil: 30.0% | Steuer: investment_fund
 GOLD:
-  Klasse: etc | Anteil: 10% | Steuer: private_sale
+  Klasse: etc | Anteil: 10.0% | Steuer: private_sale
 true
 ```
 
@@ -156,9 +156,9 @@ display(result)
   Risiko
   ─────────────────────
   Max. Drawdown:    30.46%
-  Mittl. Drawdown:  8.11%
+  Mittl. DD je Tag: 8.11%
   Ulcer Index:      0.0986
-  Längster DD:      916 Tage
+  Längster DD:      916 Tage unter dem Hoch
   Mittl. Erholung:  38 Tage
 
   Kennzahlen
@@ -283,7 +283,7 @@ println(round(res_split.worth[end]; digits = 2))
 
 ```text
 (88.44, 575.49)
-16182.86
+16158.77
 ```
 
 ### Steuer
@@ -313,9 +313,9 @@ println(round(res_tax.tax_report.total_taxes_paid; digits = 2))
 ```
 
 ```text
-2023: Kapitalerträge 1343.46, Abgeltungsteuer 376.1, Abrechnung -112.32
-2024: Kapitalerträge 10986.43, Abgeltungsteuer 3075.66, Abrechnung -319.05
-8305.8
+2023: Kapitalerträge 1222.64, Abgeltungsteuer 342.28, Abrechnung -103.57
+2024: Kapitalerträge 14133.86, Abgeltungsteuer 3956.79, Abrechnung -297.66
+8184.81
 ```
 
 `tariff_years` zeigt die Veranlagung je Jahr. SimLev projiziert die heutige
@@ -399,10 +399,10 @@ display(da)
   Sortino                                0.308             0.342
   Calmar                                 0.129             0.142
   Max. Drawdown                        30.46 %           29.59 %
-  Mittlerer Drawdown                    2.76 %            2.82 %
+  Mittl. Drawdown je Phase              2.76 %            2.82 %
   Ulcer Index                           9.86 %            9.57 %
   Ulcer Performance Index                0.196             0.231
-  Längster Drawdown                     917 T.            666 T.
+  Längster DD, Hoch bis Hoch            917 T.            666 T.
   Bestes Jahr                          17.67 %           18.31 %
   Schlechtestes Jahr                  -20.46 %          -19.42 %
   Schlechtester Monat                  -9.49 %           -8.56 %
@@ -422,7 +422,7 @@ display(da)
   Up-Capture                             0.996
   Down-Capture                           0.978
   Capture Spread                         0.017
-  Aktive Rendite p. a.                  0.27 %
+  CAGR-Differenz p. a.                  0.27 %
   Tracking Error                        0.63 %
   Information Ratio                      0.382
   M² (Modigliani)                       4.88 %
@@ -455,7 +455,7 @@ display(bootstrap_probability(study, "cagr > 0.05 & max_drawdown <= 0.3"))
 ══════════════════════════════════════════════════════════════
                  SimLev Bootstrap-Studie
 ══════════════════════════════════════════════════════════════
-  Verfahren: stationary | Pfade: 100 | Pfadlänge: 3649 Tage
+  Verfahren: stationary | Pfade: 100 | Pfadlänge: 3649 Zeilen
 
   cagr (mit Sparplan geldgewichtet, XIRR)
   Strategie          Mittel        q05       q25       q50       q75       q95
@@ -483,6 +483,8 @@ display(bootstrap_probability(study, "cagr > 0.05 & max_drawdown <= 0.3"))
 ══════════════════════════════════════════════════════════════
   strategy                         condition probability         se   n
 1      mix cagr > 0.05 & max_drawdown <= 0.3        0.26 0.04386342 100
+     lower     upper
+1 0.184047 0.3537099
 ```
 
 Verfahren sind u. a. `block`, `stationary`, `regime`, `evt`, `garch`,
@@ -517,11 +519,8 @@ display(wd)
 
   real, in Startkaufkraft            q05       q25       q50       q75       q95
   Endvermögen                     205661    294767    369425    492016    722638
-  Entnahme Jahr 1                  25000     25000     25000     25000     25000
   Konsum Jahr 1                    25000     25000     25000     25000     25000
-  Konsum Jahr 10                       –         –         –         –         –
-  Konsum Jahr 20                       –         –         –         –         –
-  Konsum Jahr 30                       –         –         –         –         –
+  Konsum Jahr 8                    22642     23556     24029     24510     32014
   Konsum Durchschnitt              23745     24157     24453     24755     27864
   Konsum Minimum                   22642     23556     24029     24510     25000
   Sicherheitsäquiv. (g=2)          23715     24143     24446     24753     27515
@@ -574,7 +573,6 @@ display(sharpe_deflated(ps))
 
 ```text
 ...
-Zielgröße: sharpe
 
  id   n    cagr max_drawdown sharpe ulcer_index trades plateau
   1  50 10.29 %      15.04 %  0.776       0.079 19.819   0.632
@@ -589,12 +587,15 @@ Bestes Plateau: #1 (n = 50), sharpe = 0.776, Nachbarschaft = 0.632
 Deflated Sharpe Ratio
   Punkt #1, 522 Beobachtungen (week)
   Sharpe Ratio (p. a.):                 0.777
-  Versuche: 5 nominal, 1.8 effektiv (mittlere Korrelation 0.80), verwendet 1.8
-  Erwartetes Maximum ohne Können (p. a.):  0.161
+  Versuche: 5 nominal, 1.8 effektiv (mittlere Korrelation 0.80), verwendet 5.0
+  Erwartetes Maximum ohne Können (p. a.):  0.386
   PSR (SR > 0):                         99.4 %
-  DSR (SR > erwartetes Maximum):        97.6 %
+  DSR (SR > erwartetes Maximum):        89.6 %
   Lesart: DSR über 95 % = Ergebnis hält der Mehrfachtest-Korrektur stand.
 ```
+
+Hier liegt die DSR mit 89,6 % unter 95 %: Gemessen an fünf Versuchen ist der Vorsprung des besten Fensters
+nicht belastbar.
 
 Weitere Forschungsfunktionen: Abhängigkeiten und Tail-Risiko
 (`dependence_analysis()`, `copula_fit()`, `tail_covar()`), taktische
@@ -637,9 +638,9 @@ Anlagestrategie (2 Assets)
 ================================
 
 WORLD:
-  Klasse: etf | Anteil: 60% | Steuer: investment_fund
+  Klasse: etf | Anteil: 60.0% | Steuer: investment_fund
 BONDS:
-  Klasse: etf | Anteil: 40% | Steuer: investment_fund
+  Klasse: etf | Anteil: 40.0% | Steuer: investment_fund
 ```
 
 **Backcast.** Ein gehebeltes Produkt, das es erst seit 2020 gibt, wird aus
@@ -659,7 +660,7 @@ println(count(isequal("backcast"), bc["source"]), " ", count(isequal("product"),
 ```
 
 ```text
-0.19999999788902417
+0.19999999788907574
 1826 1824
 ```
 
@@ -708,8 +709,8 @@ display(scenario_crisis(data, (WORLD = 0.6, BONDS = 0.4); crises = crises))
 
 ```text
      q      lower      upper exceed_lower exceed_upper n_lower n_upper
-1 0.05 0.03836668 0.06029049           NA  -0.16657736       7      11
-2 0.10 0.09317621 0.11784050 -0.004458887   0.07216348      34      43
+1 0.05 0.03846154 0.06043956           NA  -0.16657736       7      11
+2 0.10 0.09315068 0.11780822 -0.004458887   0.07216348      34      43
    crisis      start        end portfolio max_drawdown days_to_recover    WORLD
 1 example 2020-02-15 2020-04-30  5.764787    -6.240278               0 6.857553
     BONDS

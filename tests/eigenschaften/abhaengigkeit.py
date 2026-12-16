@@ -108,7 +108,7 @@ def _tau_matrix(R):
     "D-01", gesetz="tail_dependence: vollständige Abhängigkeit y = x gibt Randabhängigkeit genau 1 (unten und oben, "
                    "für jedes q mit mindestens einer Randbeobachtung, q (n + 1) >= 1).",
     quelle="Bündelplan B6, Abnahme (Sollwert E-TAIL)",
-    felder={"rand": gleich()}, bausteine=["tail_dependence", "slc_dep.cpp:sl_dep_tail"])
+    felder={"rand": gleich()}, bausteine=["tail_dependence", "slc_abh_dep.cpp:sl_dep_tail"])
 def _(k):
     qs = (0.01, 0.025, 0.03, 0.05, 0.07, 0.1, 0.2)
     for s in k.startwerte(3, 10):
@@ -126,7 +126,7 @@ def _(k):
     "D-02", gesetz="copula_fit auf Rängen: eine streng monoton wachsende Transformation der Reihen ändert das "
                    "Ergebnis (alle Familien, alle Spalten der Tabelle) nicht.",
     quelle="Hilfe copula_fit (Pseudo-ML auf Rängen); Genest, Ghoudi & Rivest 1995",
-    felder={"tabelle": gleich()}, bausteine=["copula_fit", "slc_cop.cpp"])
+    felder={"tabelle": gleich()}, bausteine=["copula_fit", "slc_abh_cop.cpp"])
 def _(k):
     trafos = [("exp, hoch 3", np.exp, lambda v: v ** 3), ("affin, arctan", lambda v: 1000.0 * v + 5.0, np.arctan),
               ("sinh, expm1", np.sinh, np.expm1)]
@@ -174,7 +174,7 @@ def _(k):
     "D-04", gesetz="scenario_copula: die Korrelationsmatrix aus Kendalls τ (ρ = sin(πτ/2)) ist symmetrisch mit Einsen "
                    "auf der Diagonale und stimmt mit sin(πτ/2) der Renditen überein.",
     quelle="Hilfe scenario_copula",
-    felder={"korrelation": toleranz(1e-12, bezug="eins")}, bausteine=["scenario_copula", "slc_tcop.cpp"])
+    felder={"korrelation": toleranz(1e-12, bezug="eins")}, bausteine=["scenario_copula", "slc_abh_tcop.cpp"])
 def _(k):
     for s in k.startwerte(3, 10):
         rng = k.rng(s)
@@ -193,7 +193,7 @@ def _(k):
     "D-05", gesetz="scenario_copula: derselbe Startwert gibt dieselben Szenarien, unabhängig von cores "
                    "(Zahl der Kern-Threads) und bei Wiederholung.",
     quelle="Kernvertrag (Zufall)",
-    felder={"szenarien": gleich()}, bausteine=["scenario_copula", "slc_rng.cpp"])
+    felder={"szenarien": gleich()}, bausteine=["scenario_copula", "slc_gzu_rng.cpp"])
 def _(k):
     for s in k.startwerte(2, 6):
         rng = k.rng(s)
@@ -229,7 +229,7 @@ def _(k):
     "D-06", gesetz="regime_hmm: die Zeilen der Übergangsmatrix und die Zustandswahrscheinlichkeiten je Periode "
                    "(gefiltert und geglättet) summieren sich zu 1.",
     quelle="Hilfe regime_hmm (Gauß'sches HMM)",
-    felder={"summe": toleranz(1e-12, bezug="eins")}, bausteine=["regime_hmm", "research_core_impl.h:hmm_em"])
+    felder={"summe": toleranz(1e-12, bezug="eins")}, bausteine=["regime_hmm", "slk_reg_research.h:hmm_em"])
 def _(k):
     for s in k.startwerte(3, 10):
         rng = k.rng(s)
@@ -324,7 +324,7 @@ def _dcc_matrizen(fit, namen):
     "D-09", gesetz="dependence_dcc: alle bedingten Korrelationen liegen in [−1, 1] und jede Korrelationsmatrix R_t ist "
                    "positiv semidefinit (kleinster Eigenwert >= 0).",
     quelle="Hilfe dependence_dcc; Engle 2002",
-    felder={"korrelation": toleranz(1e-12, bezug="eins")}, bausteine=["dependence_dcc", "slc_dcc.cpp"])
+    felder={"korrelation": toleranz(1e-12, bezug="eins")}, bausteine=["dependence_dcc", "slc_abh_dcc.cpp"])
 def _(k):
     for s in k.startwerte(3, 10):
         rng = k.rng(s)
@@ -360,15 +360,15 @@ def _dcc_loglik(z, Qb, a, b):
 
 
 _DCC_PAARE = ((0.02, 0.7), (0.05, 0.85), (0.1, 0.85), (0.2, 0.7), (0.05, 0.93), (0.03, 0.9), (0.15, 0.8))
-_RASTER_A = (0.01, 0.03, 0.05, 0.1, 0.2, 0.3)
-_RASTER_B = (0.5, 0.7, 0.8, 0.9, 0.95, 0.97)
+_RASTER_A = (0.003, 0.006, 0.01, 0.03, 0.05, 0.1, 0.2, 0.3)
+_RASTER_B = (1e-6, 0.1, 0.2, 0.3, 0.4, 0.5, 0.7, 0.8, 0.9, 0.95, 0.97)
 
 
 @eigenschaft(
     "D-16", gesetz="dependence_dcc: die geschätzte Likelihood ist nicht kleiner als die jedes Startpunkts des Rasters "
-                   "(a in 0,01 bis 0,3, b in 0,5 bis 0,97, a + b < 0,999).",
+                   "(a in 0,003 bis 0,3, b in 1e-6 bis 0,97, a + b < 0,999).",
     quelle="Bündelplan B6 (Antwort zu E-DCC: Startraster)",
-    felder={"loglik": optimum(lambda v: float(v), c=C)}, bausteine=["dependence_dcc", "slc_dcc.cpp:sl_dcc_fit"])
+    felder={"loglik": optimum(lambda v: float(v), c=C)}, bausteine=["dependence_dcc", "slc_abh_dcc.cpp:sl_dcc_fit"])
 def _(k):
     punkte = [(a, b) for a in _RASTER_A for b in _RASTER_B if a + b < 0.999]
     pa = np.array([p[0] for p in punkte])
@@ -413,7 +413,7 @@ def _qr_daten(rng, n, p):
                    "Programms).",
     quelle="Hilfe quantile_regression (exakte Lösung mit Optimalitätsnachweis); Koenker & Bassett 1978",
     felder={"zielwert": optimum(lambda v: float(v), c=C)},
-    bausteine=["quantile_regression", "research_core_impl.h:quantile_reg_core"])
+    bausteine=["quantile_regression", "slk_abh_research.h:quantile_reg_core"])
 def _(k):
     try:
         from scipy.optimize import linprog
@@ -474,7 +474,7 @@ def _(k):
     "D-12", gesetz="copula_vine_fit: d (d − 1) / 2 Paar-Copulas in d − 1 Bäumen (im Baum t genau d − t Paare), "
                    "auch mit Kürzung.",
     quelle="Hilfe copula_vine_fit",
-    felder={"struktur": gleich()}, bausteine=["copula_vine_fit", "slc_vine.cpp"])
+    felder={"struktur": gleich()}, bausteine=["copula_vine_fit", "slc_abh_vine.cpp"])
 def _(k):
     for s in k.startwerte(2, 6):
         rng = k.rng(s)
@@ -623,7 +623,7 @@ def _views(rng, R):
                    "festgesetzte Mittel, Wahrscheinlichkeit) sind innerhalb der Toleranz erfüllt.",
     quelle="Hilfe scenario_entropy_pooling (Genauigkeit 1e-8 bis 4e-8); Meucci 2008",
     felder={"q": toleranz(4e-8, bezug="eins")},
-    bausteine=["scenario_entropy_pooling", "view_mean", "view_vol", "view_prob", "slc_scen.cpp"])
+    bausteine=["scenario_entropy_pooling", "view_mean", "view_vol", "view_prob", "slc_por_scen.cpp"])
 def _(k):
     for s in k.startwerte(4, 14):
         rng = k.rng(s)

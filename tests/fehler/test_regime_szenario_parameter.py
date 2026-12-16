@@ -13,7 +13,7 @@ import pandas as pd
 from scipy import stats
 
 import simlev as sl
-from simlev import param_search as _ps
+from simlev import _ueb_param_search as _ps
 
 
 def _mit(f, *a, **k):
@@ -59,6 +59,22 @@ def test_hmm_mindestzahl_und_ein_zustand():
     assert "Ohne Regime (ein Zustand)" in str(h)
 
 
+def test_hmm_ausreisser_am_rand():
+    # wie tests/methodik/test-regime-szenario-parameter.R (seit 1.7.1): kein Abbruch, Varianz >= 1e-3 x Datenvarianz
+    rng = np.random.default_rng(7)
+    for pos, m in ((249, 8), (0, 6)):
+        x = rng.normal(0, 0.01, 250)
+        x[pos] = x.mean() + m * x.std(ddof=1)
+        d = pd.DataFrame({"date": _tage(251), "a": 100 * np.exp(np.cumsum(np.r_[0, x]))})
+        h, _, _ = _mit(sl.regime_hmm, d, "a", k=2, frequency="day")
+        X = np.diff(np.log(d["a"].to_numpy()))
+        v = np.mean((X - X.mean()) ** 2)
+        vol = np.asarray(h["volatility"], dtype=float)[:, 0]
+        assert h["converged"]
+        assert np.all((vol / 100) ** 2 / h["ppy"] >= 1e-3 * v)
+        assert vol.min() / vol.max() > 0.01
+
+
 def test_hmm_converged_im_letzten_schritt():
     rng = np.random.default_rng(5)
     v = np.resize(np.repeat([0.006, 0.02], 100), 600)
@@ -87,6 +103,19 @@ def _hh(z, pos, L):
     return float(np.sum(np.outer(z, z) * (np.abs(np.subtract.outer(pos, pos)) <= L)))
 
 
+def _tage_var(P, t0, w, h):
+    """Varianz der Differenz aus den Tagesrenditen (seit 1.7.1; Herleitung in test-regime-szenario-parameter.R):
+    t0 1-basierte Zeilen der Stichtage, w Gewichte, Tage t0 + 1 ... t0 + h."""
+    r = np.r_[np.nan, P[1:] / P[:-1] - 1]
+    W = np.zeros(len(P))
+    drin = np.zeros(len(P), dtype=bool)
+    for a, g in zip(t0, w):
+        W[a:a + h] += g                       # 0-basiert: Tage t0 + 1 ... t0 + h (1-basiert)
+        drin[a:a + h] = True
+    rq = r[drin].mean()
+    return float(np.sum(W[drin] ** 2 * (r[drin] - rq) ** 2))
+
+
 def test_signal_hansen_hodrick_und_welch():
     rng = np.random.default_rng(7)
     n = 160
@@ -102,10 +131,9 @@ def test_signal_hansen_hodrick_und_welch():
         e = f[b == j] - f[b == j].mean()
         v = _hh(e, pos[b == j], 2) / (b == j).sum() ** 2
         assert math.isclose(sa["bins"]["se"].iloc[j - 1], math.sqrt(v), rel_tol=1e-12)
-    z = np.zeros(len(f))
-    z[b == 3] = (f[b == 3] - f[b == 3].mean()) / (b == 3).sum()
-    z[b == 1] = -(f[b == 1] - f[b == 1].mean()) / (b == 1).sum()
-    tt = (f[b == 3].mean() - f[b == 1].mean()) / math.sqrt(_hh(z, pos, 2))
+    t0 = 1 + 2 * np.arange(len(f))
+    w = (b == 3) / (b == 3).sum() - (b == 1) / (b == 1).sum()
+    tt = (f[b == 3].mean() - f[b == 1].mean()) / math.sqrt(_tage_var(d["p"].to_numpy(), t0, w, 6))
     assert math.isclose(sa["spread"]["t"], tt, rel_tol=1e-12)
     assert math.isclose(sa["spread"]["p"], 2 * stats.norm.cdf(-abs(tt)), rel_tol=1e-12)
     assert "t nach Hansen-Hodrick" in str(sa)
@@ -114,6 +142,26 @@ def test_signal_hansen_hodrick_und_welch():
     b = sw["data"]["bin"].cat.codes.to_numpy() + 1
     tw = stats.ttest_ind(f[b == 3], f[b == 1], equal_var=False)
     assert sw["test"] == "welch" and math.isclose(sw["spread"]["t"], tw.statistic, rel_tol=1e-12)
+
+
+def test_signal_se_null_und_quantilsgrenzen():
+    rng = np.random.default_rng(3)
+    n = 160
+    d = pd.DataFrame({"date": pd.date_range("2018-01-01", periods=n), "p": 100 * np.cumprod(1 + rng.normal(3e-4, 0.01, n)),
+                      "s": np.arange(1.0, n + 1)})
+    sa, _, w = _mit(sl.signal_analysis, d, "s", "p", horizon=60, step=1, bins=3, degree=0)
+    assert w == ("signal_analysis: Standardfehler (se) und t sind in 3 Zeile(n) NA (Bereiche bzw. alle Stichtage): "
+                 "Alle Stichtage dort liegen innerhalb eines Horizonts, die Varianz des Mittels ist daher 0.")
+    assert sa["bins"]["se"].isna().all() and sa["bins"]["t"].isna().all() and math.isfinite(sa["overall"]["t"])
+    n = 135
+    x = np.full(n, np.nan)
+    x[np.arange(0, n - 5, 5)] = rng.permutation(26) + 1.0
+    d = pd.DataFrame({"date": pd.date_range("2018-01-01", periods=n), "p": 100 * np.cumprod(1 + rng.normal(3e-4, 0.01, n)),
+                      "x": x, "y": 3 * x + 7})
+    a = sl.signal_analysis(d, "x", "p", horizon=5, degree=0)
+    b = sl.signal_analysis(d, "y", "p", horizon=5, degree=0)
+    assert list(a["bins"]["n"]) == [5, 5, 5, 5, 6]
+    assert list(a["data"]["bin"].cat.codes) == list(b["data"]["bin"].cat.codes)
 
 
 def test_signal_rueckfall_und_polygrad():

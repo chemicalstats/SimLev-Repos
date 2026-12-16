@@ -1,0 +1,36 @@
+# julia/src/pz_gfe_signalscore.jl – Prüfzugang GFE im Modul SignalsCore: Einheiten, die nur die Tests erreichen (aus gfe_signals_core.jl).
+
+# Fensterlänge wie R's as.integer für den Kern: außerhalb von Int32 bleibt sie außerhalb von
+# 1 … Länge (der Kern liefert dann nur NA), wie python/simlev/_gfe_signals_core.py
+_n32(n::Integer) = Cint(clamp(Int128(n), typemin(Cint), typemax(Cint)))
+
+"""
+    roll_mean_core(x, n)
+
+`.roll_mean_core(x, n)`: rollierender Mittelwert mit kompensierter Summe
+(Neumaier); Fenster der Länge `n` einschließlich der aktuellen Zeile, NA für
+Fenster mit nicht endlichen Werten. Die Summe wird alle 4096 Schritte neu
+aufgebaut.
+"""
+function roll_mean_core(x::AbstractVector, n::Integer)
+    x = Vector{Float64}(x)
+    out = Vector{Float64}(undef, length(x))
+    CAbi.check(SimLev.SLib.simlev_c_roll_mean_core(
+                     x, length(x), _n32(n), out))
+    return out
+end
+
+"""
+    roll_cov_core(x, y, n)
+
+`.roll_cov_core(x, y, n)`: rollierende Kovarianz (Populationsform,
+Zwei-Pass) `(Σ dx dy - Σ dx Σ dy / n) / n`; NA, wenn das Fenster einen
+nicht endlichen Wert enthält.
+"""
+function roll_cov_core(x::AbstractVector, y::AbstractVector, n::Integer)
+    x = Vector{Float64}(x); y = Vector{Float64}(y)
+    out = Vector{Float64}(undef, length(x))
+    CAbi.check(SimLev.SLib.simlev_c_roll_cov_core(
+                     x, length(x), y, length(y), _n32(n), out))
+    return out
+end

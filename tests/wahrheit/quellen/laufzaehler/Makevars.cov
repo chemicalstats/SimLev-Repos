@@ -1,0 +1,3 @@
+CXX17FLAGS = -O0 -g --coverage
+LDFLAGS = --coverage
+CXXFLAGS = -O0 -g --coverage

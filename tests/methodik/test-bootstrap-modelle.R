@@ -66,6 +66,51 @@ test_that("MS-GARCH: Langfrist-Varianz je Regime aus der stationären Verteilung
     bed(abs(mean(r^2) / 1e-4 - 1) > 0.025, quelle = "Näherung mit unabhängigen Regimen trifft nicht"))
 })
 
+# Seit 1.7.1: Start der Pfade aus den Daten, Regimemittel mit den geglätteten Wahrscheinlichkeiten, Kennzahlen. Soll
+# unabhängig von SimLev: Hamilton-Filter mit h1 = var(y) und Start in der stationären Verteilung, Rückwärtsschritt von
+# Kim (1994) xs[t, i] = filt[t, i] sum_j P[i, j] xs[t + 1, j] / pred[t + 1, j]; Start h0[j, k] = sum_t xs[t, j] h[t, k] /
+# sum_t xs[t, j]; mu_k = sum_t xs[t, k] y_t / sum_t xs[t, k] + c mit sum_k pi_k mu_k = mean(y).
+ms_glatt <- function(y, om, al, be, ga, P) {
+  n <- length(y); K <- length(om); pi <- c(P[2, 1], P[1, 2]) / (P[1, 2] + P[2, 1])
+  H <- F <- Pr <- matrix(0, n, K); h <- rep(var(y), K); pr <- pi
+  for (t in seq_len(n)) {
+    if (t > 1) h <- om + (al + ga * (y[t - 1] < 0)) * y[t - 1]^2 + be * h
+    H[t, ] <- h; Pr[t, ] <- pr
+    f <- pr * exp(-0.5 * y[t]^2 / h) / sqrt(2 * pi_c * h); F[t, ] <- f / sum(f); pr <- as.vector(F[t, ] %*% P)
+  }
+  S <- F
+  for (t in (n - 1):1) S[t, ] <- F[t, ] * as.vector(P %*% (S[t + 1, ] / Pr[t + 1, ]))
+  w <- colSums(S); h0 <- sapply(seq_len(K), function(k) colSums(S * H[, k]) / w)
+  m <- colSums(S * y) / w
+  list(h0 = h0, mu = m + (mean(y) - sum(pi * m)), pi = pi)
+}
+pi_c <- base::pi
+
+test_that("MS-GARCH: Start aus den Daten, Mittel mit Stichprobenmittel, Kennzahl der Trennung, Warnmerker der Pfade", {
+  n <- 300L; t <- seq_len(n); y <- 0.01 * sin(t * 0.7) * (1 + (t > 150)) + 2e-4
+  reg <- as.integer(1 + (t > 150))
+  om <- c(2e-6, 1e-5); al <- c(0.05, 0.1); be <- c(0.9, 0.8); ga <- c(0.04, 0.08); P <- matrix(c(0.97, 0.05, 0.03, 0.95), 2)
+  so <- ms_glatt(y, om, al, be, ga, P)
+  r0 <- .Call(sl$C_sl_bst_ms_info, y, reg, rep(1e-4, n), om, al, be, ga, as.double(P), c(0L, 0L, 1L))
+  d <- diag(so$h0)
+  # Pfadstart: Varianz konstant (alpha = gamma = omega = 0, beta = 1), also mittlere Varianz = Start; Merker hoch genau
+  # über dem 4-Fachen von vref
+  z <- c(-1, 1); s <- sl$.sl_stream(3)
+  gen <- function(vref) sl$.sl_boot_ms_garch(20L, 0L, 1L, 2L, c(0, 0), c(0, 0), c(0, 0), c(1, 1), c(0, 0), c(0, 0), c(0, 0),
+                                             diag(2), matrix(0, 2, 2), c(1, 1), c(1, 0), list(1:2, 1:2), z, integer(0),
+                                             numeric(0), numeric(0), numeric(0), numeric(0), logical(0), numeric(0), NULL,
+                                             h_start = matrix(4e-4, 2, 2), vref = vref, stream = s)
+  g1 <- gen(1e-4 * (1 - 1e-9)); g2 <- gen(1e-4 * (1 + 1e-9))
+  tabelle("MS-GARCH: Start, Mittel, Kennzahlen (seit 1.7.1)",
+    wert(r0$h0, so$h0, tol = 1e-12, quelle = "Kim (1994), Rückwärtsschritt; Herleitung im Test"),
+    wert(r0$mu, so$mu, tol = 1e-12, quelle = "geglättet gewichtete Mittel mit gemeinsamer Verschiebung"),
+    wert(sum(r0$stat * r0$mu), mean(y), tol = 1e-14, quelle = "sum pi_k mu_k = Stichprobenmittel"),
+    wert(r0$kenn, c(var(y), sqrt(max(d) / min(d)), as.numeric(sqrt(max(d) / min(d)) < 1.5)), tol = 1e-12,
+         quelle = "Stichprobenvarianz, Volatilitätsverhältnis der Regime, Grenze 1,5"),
+    ident(g1$hoch, TRUE, quelle = "mittlere Varianz 4e-4 > 4 vref"), ident(g2$hoch, FALSE, quelle = "4e-4 < 4 vref"),
+    wert(abs(g1$ret[, 1] - 1), rep(0.02, 20), tol = 1e-15, quelle = "Schock sqrt(4e-4) |z| mit |z| = 1"))
+})
+
 # Reihe ohne Schwankungscluster (gleichverteilte Folge frac(t sqrt 2), deterministisch): die ML-Schätzung landet am Rand
 frac2 <- function(n) { t <- seq_len(n) * sqrt(2); 0.01 * (t - floor(t) - 0.5) + 3e-4 }
 
@@ -123,22 +168,106 @@ test_that("GJR-GARCH: Persistenz und Startvarianz mit kappa = mean(z^2 1(z < 0))
                                        progress = FALSE)), "garch_drift"), quelle = "nur model oder sample"))
 })
 
-test_that("reset spiegelt um das Spaltenmittel und bricht bei v >= 2 bzw. Spiegelbild <= 0 ab", {
-  # p_break = 1: jede Zeile beginnt ein Segment, also werden die Zeilen 1, 3, 5, 7 gespiegelt. mu = 8,01/8 = 1,00125,
-  # 2 mu - v: 2,0025 - 1,01 = 0,9925; 2,0025 - 1,02 = 0,9825; 2,0025 - 1,03 = 0,9725; 2,0025 - 1,01 = 0,9925.
+# Reihen aus einem GARCH(1,1)-/GJR-Erzeuger mit bekannter Wahrheit (Tagesvolatilität 1 %, mu = 3e-4, Persistenz 0,98,
+# Start stationär, 2000 Tage Vorlauf; a = alpha, b = beta, g = gamma; out: Rendite am Tag n %/% 2 ersetzt), als Kurse
+# geschrieben und wieder als Renditen gelesen. Die vier Seeds stammen aus einer Simulationsstudie zu entarteten Schätzungen.
+gen_g2 <- function(a, b, g, n, seed, out = 0) {
+  set.seed(seed); N <- 2000L + n; z <- rnorm(N); om <- 0.01^2 * (1 - (a + g / 2 + b)); h <- 0.01^2; r <- numeric(n)
+  for (t in seq_len(N)) { e <- sqrt(h) * z[t]; if (t > 2000L) r[t - 2000L] <- 3e-4 + e; h <- om + (a + (if (e < 0) g else 0)) * e * e + b * h }
+  if (out != 0) r[n %/% 2] <- out
+  px <- 100 * cumprod(c(1, 1 + r)); px[-1] / px[-length(px)] - 1
+}
+
+test_that("GARCH: Rand bei omega nahe 0 relativ, Startvarianz im Band, gemeinsame Warnung (seit 1.7.1)", {
+  yk <- gen_g2(0.08, 0.90, 0, 2500L, 172250139L, -0.30)   # ein Tag -30 %, GJR: ML mit omega um 1e-35
+  y5 <- gen_g2(0.08, 0.90, 0, 500L, 172230016L)           # GARCH: Persistenz fast 1, Langfrist-Niveau weit über den Daten
+  y3 <- gen_g2(0.08, 0.90, 0, 250L, 172220015L, -0.30)    # GJR: Persistenz mit kappa der Residuen über 1
+  y0 <- gen_g2(0.08, 0.90, 0, 1250L, 172240001L)          # gewöhnliche Schätzung
+  raw <- leise(sl$.sl_garch11_fit(yk, TRUE))
+  fk <- leise(sl$.fit_garch11(yk, gjr = TRUE, quiet = TRUE))
+  f5 <- leise(sl$.fit_garch11(y5, quiet = TRUE)); f3 <- leise(sl$.fit_garch11(y3, gjr = TRUE, quiet = TRUE))
+  f0 <- leise(sl$.fit_garch11(y0, quiet = TRUE))
+  lv <- function(f, y) f$omega / (1 - f$persistence) / var(y)
+  k3 <- mean(f3$z^2 * (f3$z < 0))
+  cfg <- bootstrap_config(c(a = "a"))
+  inf <- function(y, m) { w <- character(0)
+    withCallingHandlers(suppressMessages(sl$.prepare_method_info(matrix(1 + y, ncol = 1, dimnames = list(NULL, "a")), cfg, m, list())),
+                        warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
+    w }
+  w5 <- inf(y5, "garch"); w3 <- inf(y3, "gjr_garch"); w0 <- inf(y0, "garch")
+  bk <- leise(bootstrap(data.frame(a = 100 * cumprod(c(1, 1 + yk))), bootstrap_config(c(a = "a"), input = "prices"), "gjr_garch",
+                        n = 20, path_length = 500, seed = 1, cores = 1, progress = FALSE))
+  vk <- sd(unlist(lapply(bk$paths, function(p) p[-1, 1] / p[-nrow(p), 1] - 1))) / sd(yk)
+  tabelle("GARCH: Rand relativ, Startvarianz, Warnung",
+    bed(raw$omega > 0, raw$omega / var(yk) <= 1e-6, max(raw$alpha, raw$alpha + raw$gamma) > 1e-6,
+        quelle = "rohe ML-Lösung: omega > 0, aber vernachlässigbar gegen die Stichprobenvarianz, Reaktion auf Schocks vorhanden"),
+    ident(fk$method, "konstant", quelle = "Rand seit 1.7.1: omega <= 1e-6 x Stichprobenvarianz (bis 1.7.0 nur omega > 0)"),
+    wert(c(fk$s2_init, fk$warn, fk$lv_ratio), c(var(yk), 0, 1), tol = 1e-14, quelle = "konstante Schwankung: Start Stichprobenvarianz, kein Merker"),
+    bed(vk > 0.5, quelle = "Pfade stehen nicht still (bis 1.7.0 Pfadvolatilität rund 1e-5 der Daten)"),
+    bed(f5$method == "ml", f5$persistence >= 0.99, f5$persistence < 1, sqrt(lv(f5, y5)) > 2, quelle = "Lage der Schätzung"),
+    ident(f5$warn, 5L, quelle = "Merker 1 (Persistenz ab 0,99) und 4 (Langfrist-Volatilität außerhalb 0,5- bis 2-fach)"),
+    wert(c(f5$s2_init, f5$lv_ratio), c(var(y5), sqrt(lv(f5, y5))), tol = 1e-12, quelle = "außerhalb des Bands: Start bei der Stichprobenvarianz"),
+    ident(w5, sl$chk_msg("m.prepare_method_info", paste(sl$chk_msg("m.garch_w_pers", f5$persistence), sl$chk_msg("m.garch_w_lang", sqrt(lv(f5, y5))), sep = "; ")),
+          quelle = "eine gemeinsame Warnung mit beiden Gründen"),
+    wert(f3$persistence, f3$alpha + f3$beta + k3 * f3$gamma, tol = 1e-14, quelle = "GJR-Persistenz mit kappa der gezogenen Residuen"),
+    bed(f3$persistence > 1, f3$alpha + f3$beta + f3$gamma / 2 < 1, quelle = "Schranke der Schätzung mit 1/2, Persistenz der Pfade mit kappa über 1"),
+    ident(c(f3$warn, is.na(f3$lv_ratio)), c(3L, 1L), quelle = "Merker 1 und 2 (Persistenz ab 1), kein Langfrist-Niveau"),
+    wert(f3$s2_init, var(y3), tol = 1e-14, quelle = "Start bei der Stichprobenvarianz"),
+    ident(w3, sl$chk_msg("m.prepare_method_info", sl$chk_msg("m.garch_w_instat", f3$persistence)), quelle = "Text sagt Persistenz ab 1 (bis 1.7.0 'nahe IGARCH')"),
+    ident(c(f0$warn, length(w0)), c(0L, 0L), quelle = "gewöhnliche Schätzung ohne Warnung"),
+    wert(f0$s2_init, f0$omega / (1 - f0$persistence), tol = 1e-14, quelle = "im Band: Start bei omega / (1 - Persistenz)"))
+})
+
+test_that("reset spiegelt jedes Segment, auch das erste, mit Wahrscheinlichkeit 1/2 um das Spaltenmittel; Abbruch bei v >= 2 bzw. Spiegelbild <= 0", {
+  # Jeder Pfadtag ist v_t oder 2 mu - v_t; mu = 8,01/8 = 1,00125, also 2 mu - v = 2,0025 - v. Mit p_break = 1 beginnt an
+  # jedem Tag ein Segment mit eigenem Münzwurf: in 400 Pfaden kommen je Zeile genau diese beiden Werte vor.
   d <- data.frame(a = c(1.01, 0.99, 1.02, 1.00, 1.03, 0.98, 1.01, 0.97))
-  b <- leise(bootstrap(d, bootstrap_config(c(a = "a")), "reset", n = 1, params = list(p_break = 1), seed = 1,
+  b <- leise(bootstrap(d, bootstrap_config(c(a = "a")), "reset", n = 400, params = list(p_break = 1), seed = 1,
                        cores = 1, progress = FALSE))
-  soll <- 100 * cumprod(c(1, 0.9925, 0.99, 0.9825, 1.00, 0.9725, 0.98, 0.9925, 0.97))
+  r1 <- sapply(b$paths, function(P) P[-1, 1] / P[-nrow(P), 1])
+  ist_zeile <- lapply(seq_len(8), function(t) sort(unique(round(r1[t, ], 12))))
+  soll_zeile <- lapply(seq_len(8), function(t) sort(c(d$a[t], round(2.0025 - d$a[t], 12))))
   d2 <- d; d2$a[3] <- 2.5
   d3 <- data.frame(a = c(0.3, 0.3, 0.3, 1.5, 0.3, 0.3))   # mu = 0,5: 2 mu - 1,5 = -0,5
   tabelle("reset: Spiegelung 2 mu - v",
-    wert(unname(b$paths[[1]][, 1]), soll, tol = 1e-13, quelle = "Handrechnung (Herleitung im Test)"),
+    ident(ist_zeile, soll_zeile, quelle = "Handrechnung (Herleitung im Test)"),
     pruef(expect_error(leise(bootstrap(d2, bootstrap_config(c(a = "a")), "reset", n = 1, progress = FALSE)),
                        "Zeile 3 der Spalte 'a' ist >= 2"), quelle = "Antwort des Nutzers (reset): Abbruch bei v >= 2"),
     pruef(expect_error(leise(bootstrap(d3, bootstrap_config(c(a = "a")), "reset", n = 1, progress = FALSE)),
                        "Zeile 4 der Spalte 'a' liegt nicht unter dem doppelten Spaltenmittel"),
           quelle = "Spiegelbild <= 0 wäre ein Kurs <= 0"))
+
+  # Sollwerte der Spiegelung (schnelle Größe: 60 Tage, 4000 Pfade; Schranken 5 Zufallsfehler ZF): s_t = +1 (Pfadtag
+  # v_t) bzw. -1 (2 mu - v_t). Münzwurf je Segment: jeder Tag mit 1/2 gespiegelt (ZF sqrt(1/4 / 4000) = 0,0079, also
+  # |E[s_t]| = |1 - 2 Anteil| <= 0,08), sichtbarer Wechsel je Tag mit p/2 (Bruch mal 1/2), unabhängig vom Zustand,
+  # mittleres s_t s_t+1 = 1 - p; p_break = 0: jeder Pfad sind die Daten oder ihr volles Spiegelbild, Pfadmittel = mu.
+  n <- 60L; m <- 4000L
+  v <- 1 + 3e-4 + 0.01 * sin(1.3 * seq_len(n)); mu <- mean(v)
+  zeichen <- function(p) {
+    bb <- leise(bootstrap(data.frame(a = v), bootstrap_config(c(a = "a")), "reset", n = m, params = list(p_break = p),
+                          seed = 7, cores = 1, progress = FALSE))
+    R <- sapply(bb$paths, function(P) P[-1, 1] / P[-nrow(P), 1])
+    S <- ifelse(abs(R - v) <= 1e-9, 1, ifelse(abs(R - (2 * mu - v)) <= 1e-9, -1, NA))
+    list(R = R, S = S)
+  }
+  fenster <- list(1L, 2:10, 11:30, 31:60)
+  for (p in c(0.05, 0.2)) {
+    S <- zeichen(p)$S
+    a <- S[-n, ]; z <- S[-1, ]
+    wz <- function(sel) { w <- mean(a[sel] != z[sel]); zf <- sqrt(p / 2 * (1 - p / 2) / sum(sel)); abs(w - p / 2) / zf }
+    tabelle(sprintf("reset: Sollwerte der Spiegelung, p_break = %g", p),
+      ident(sum(is.na(S)), 0L, quelle = "jeder Pfadtag ist v oder 2 mu - v"),
+      bed(all(vapply(fenster, function(f) abs(mean(S[f, ] < 0) - 0.5) <= 0.04, NA)), quelle = "Anteil gespiegelt an Tag 1 und je Fenster 1/2 (5 ZF)"),
+      bed(max(abs(rowMeans(S))) <= 0.08, quelle = "Impulsprobe |E[s_t]| je Tag (5 ZF)"),
+      bed(wz(a == a) <= 5, quelle = "sichtbare Wechsel je Tag p/2 (5 ZF)"),
+      bed(wz(a > 0) <= 5 && wz(a < 0) <= 5, quelle = "Wechsel nach ungespiegelt und nach gespiegelt je p/2"),
+      bed(abs(mean(a * z) - (1 - p)) <= 10 * sqrt(p / 2 * (1 - p / 2) / length(a)), quelle = "Mittel s_t s_t+1 = 1 - p"))
+  }
+  z0 <- zeichen(0)
+  tabelle("reset: p_break = 0",
+    bed(all(apply(z0$S, 2, function(s) all(s == s[1]))), quelle = "Pfad = Daten oder volles Spiegelbild"),
+    bed(abs(mean(z0$S[1, ] < 0) - 0.5) <= 0.04, quelle = "je etwa die Hälfte (5 ZF)"),
+    wert(unname(colMeans(z0$R)), rep(mu, m), tol = 1e-13, quelle = "Pfadmittel = Datenmittel (2 mu - mittel(v) = mu)"))
 })
 
 test_that("evt: Kopplung joint als Standard, Randtag mit der nächsten Überschreitung; Abbruch mit Rat", {
@@ -237,4 +366,33 @@ test_that("Plateau einer ganzzahligen Kennzahl ist das einmal gerundete Mittel",
     ident(p$plateau_mean, c(211, 321, 257, 134, 24) / c(2, 3, 3, 3, 2),
           quelle = "Mittel ganzer Zahlen: genaue Summe durch Anzahl; Handrechnung"),
     ident(p$plateau_min, c(82, 82, 18, 6, 6), quelle = "ungünstigster Wert der Nachbarn (größer ist besser)"))
+})
+
+test_that("GARCH: rohe Residuen wählbar (garch_resid = \"raw\"), Standard zentriert und auf Streuung 1 (seit 1.7.1)", {
+  # Sollwert roh: z = (e - mu) / sqrt(s2) mit mu und s2 der Schätzung, ohne Nachnormierung (wie arch std_resid);
+  # kappa der GJR-Persistenz aus den gezogenen Residuen.
+  y0 <- gen_g2(0.08, 0.90, 0, 1250L, 172240001L)
+  y1 <- gen_g2(0.03, 0.88, 0.1, 2000L, 172240002L)
+  fn <- leise(sl$.fit_garch11(y0, quiet = TRUE)); fr <- leise(sl$.fit_garch11(y0, quiet = TRUE, raw = TRUE))
+  gn <- leise(sl$.fit_garch11(y1, gjr = TRUE, quiet = TRUE)); gr <- leise(sl$.fit_garch11(y1, gjr = TRUE, quiet = TRUE, raw = TRUE))
+  roh <- (y0 - fr$mu) / sqrt(fr$s2); roh1 <- (y1 - gr$mu) / sqrt(gr$s2)
+  kr <- mean(gr$z^2 * (gr$z < 0))
+  ret <- matrix(1 + y1, ncol = 1, dimnames = list(NULL, "a")); cfg <- bootstrap_config(c(a = "a"))
+  i0 <- leise(sl$.prepare_method_info(ret, cfg, "gjr_garch", list()))
+  i1 <- leise(sl$.prepare_method_info(ret, cfg, "gjr_garch", list(garch_resid = "normalized")))
+  i2 <- leise(sl$.prepare_method_info(ret, cfg, "gjr_garch", list(garch_resid = "raw")))
+  tabelle("GARCH: rohe oder normierte Residuen",
+    ident(c(fn$method, gn$method), c("ml", "ml"), quelle = "gewöhnliche Schätzungen"),
+    wert(fr$z, roh, tol = 1e-12, quelle = "Sollwert roh: z = (e - mu) / sqrt(s2), arch std_resid"),
+    wert(gr$z, roh1, tol = 1e-12, quelle = "Sollwert roh (GJR): z = (e - mu) / sqrt(s2)"),
+    ident(fr[c("mu", "omega", "alpha", "beta", "s2")], fn[c("mu", "omega", "alpha", "beta", "s2")],
+          quelle = "Schätzung und Filter unabhängig von der Wahl"),
+    wert(c(mean(fn$z), sd(fn$z)), c(0, 1), tol = 1e-14, quelle = "Standard: zentriert und auf Streuung 1"),
+    bed(abs(mean(fr$z)) > 1e-6, quelle = "roh: Mittel der Residuen nicht 0"),
+    wert(gr$persistence, gr$alpha + gr$beta + kr * gr$gamma, tol = 1e-14,
+         quelle = "Persistenz mit kappa der gezogenen (rohen) Residuen"),
+    ident(i1$garch, i0$garch, quelle = "Standard \"normalized\" = Verhalten bis 1.7.0 (bitgleich)"),
+    ident(i2$garch$z, gr$z, quelle = "params$garch_resid = \"raw\" reicht die rohen Residuen durch"),
+    pruef(expect_error(leise(bootstrap(data.frame(a = 1 + y1), cfg, "garch", n = 1, params = list(garch_resid = "roh"),
+                                       progress = FALSE)), "garch_resid"), quelle = "nur normalized oder raw"))
 })

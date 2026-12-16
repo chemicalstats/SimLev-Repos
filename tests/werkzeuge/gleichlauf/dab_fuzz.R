@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/dab_fuzz.R – Fuzz der Benchmark-Kennzahlen, Korrelationen und Aufbereitung der Reihen von
-# result_analysis() (seit 1.6.7 im Kern: core/slc_da.cpp, sl_da_benchmark, sl_da_cor, sl_da_reihe; bis 1.6.6 rechneten
+# result_analysis() (seit 1.7.0 im Kern: core/slc_aus_da.cpp, sl_da_benchmark, sl_da_cor, sl_da_reihe; bis 1.6.6 rechneten
 # die Sprachen sie je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/dab_fuzz.R <n> <seed>
@@ -25,7 +25,7 @@ args <- commandArgs(TRUE)
 N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] else 20261147)
 ref_bereich("dab_fuzz", alle = TRUE); ref_init("dab_fuzz")
 
-PY <- "import numpy as np\nimport pandas as pd\nimport simlev\nfrom simlev import deep_analysis as DA\nfrom simlev.data_prep import series_align\n"
+PY <- "import numpy as np\nimport pandas as pd\nimport simlev\nfrom simlev import _aus_deep_analysis as DA\nfrom simlev._kon_data_prep import series_align\n"
 JL <- "DA = SL.DeepAnalysis\n"
 num <- function(v) sprintf("%.17g", v)
 

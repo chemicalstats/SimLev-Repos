@@ -3,14 +3,16 @@
 #
 # Läuft bei Pkg.build("SimLev") bzw. Pkg.build() im Projekt und bei Pkg.add. Quellen sind die
 # Kopien in deps/core/ der kanonischen Dateien in core/ (core/sync.py): slc*.{cpp,h}, die
-# geteilten Kerne simlev_core.h und *_core_impl.h und ihre C-ABI-Hülle simlev_cabi.cpp; seit 1.6.0
+# geteilten Kerne slk_iho_core.h und slk_*.h und ihre C-ABI-Hülle cabi_*.cpp; welche Dateien
+# übersetzt werden, steht in der Bau-Tabelle deps/core/dateien.tsv (Kopie von core/dateien.tsv: Kerndateien
+# .cpp mit Zielspalte ziel_jl, erst die Bibliothek nach Namen, dann die Bindung); seit 1.6.0
 # alles C++ (bis 1.5.2 slc in C99). Compiler aus ENV["SIMLEV_CXX"] (darf Optionen enthalten), sonst
 # c++, g++, clang++. Gleiche Gleitkomma-Schalter für alle Dateien wie R (r/src/Makevars) und
 # Python (python/setup.py): -std=gnu++17 -O2 -ffp-contract=off -fno-fast-math mit
-# SIMLEV_FP_CONTRACT_BY_FLAG (core/simlev_core.h: kein Zusammenziehen zu fma, kein -ffast-math);
+# SIMLEV_FP_CONTRACT_BY_FLAG (core/slk_iho_core.h: kein Zusammenziehen zu fma, kein -ffast-math);
 # außer unter Windows mit Threads (-DSLC_THREADS -pthread) für die parallelen Starts des
 # MS-GARCH-Fits, beim Binden ebenfalls -pthread. Die öffentliche Schnittstelle (slc*.h,
-# simlev_cabi.cpp) hat C-Bindung (extern "C"); die ccall-Namen sind unverändert.
+# cabi_*.cpp) hat C-Bindung (extern "C"); die ccall-Namen sind unverändert.
 # Ergebnis: deps/usr/lib/libslc.<dlext> und deps/deps.jl (const LIBSLC).
 # Geprüft nur unter Linux x86-64; unter macOS und Windows ist ein C++-Compiler nötig.
 const dlext = Base.Libc.Libdl.dlext   # ohne Paketabhängigkeit (Libdl ist keine Abhängigkeit von SimLev)
@@ -22,7 +24,21 @@ const LIBDIR = joinpath(DEPS, "usr", "lib")
 const CXXFLAGS = ["-std=gnu++17", "-O2", "-fPIC", "-ffp-contract=off", "-fno-fast-math",
                   "-DSIMLEV_FP_CONTRACT_BY_FLAG=1"]
 const THREAD_FLAGS = Sys.iswindows() ? String[] : ["-DSLC_THREADS", "-pthread"]
-const CABI = "simlev_cabi.cpp"
+
+# Quellen aus der Bau-Tabelle: Kerndateien .cpp mit ziel_jl, Bibliothek (bauart bib) nach Namen, danach Bindungen
+function quellen()
+    p = joinpath(SRC, "dateien.tsv")
+    isfile(p) || error("SimLev: $p fehlt (core/sync.py --write ausführen)")
+    zeilen = filter(!isempty, split(read(p, String), '\n'))
+    kopf = split(zeilen[1], '\t')
+    sp(n) = something(findfirst(==(n), kopf), 0)
+    d, b, j = sp("datei"), sp("bauart"), sp("ziel_jl")
+    (d > 0 && b > 0 && j > 0) || error("SimLev: $p ohne Spalten datei, bauart, ziel_jl")
+    tab = [split(z, '\t') for z in zeilen[2:end]]
+    wahl(art) = sort([basename(z[d]) for z in tab if startswith(z[d], "core/") && endswith(z[d], ".cpp") &&
+                      z[j] == "1" && z[b] == art])
+    return [wahl("bib"); wahl("bindung")]
+end
 
 function find_compiler(var, names, what)
     cc = strip(get(ENV, var, ""))
@@ -53,10 +69,11 @@ function build()
         @warn "SimLev: SIMLEV_CC wird seit 1.6.0 nicht mehr gelesen (alle Quellen C++); den Compiler wählt SIMLEV_CXX"
     cxx = find_cxx()
     lay = layout_flags(cxx)
-    srcs = sort([joinpath(SRC, f) for f in readdir(SRC) if startswith(f, "slc") && endswith(f, ".cpp")])
-    isempty(srcs) && error("SimLev: keine Quellen in $SRC (core/sync.py --write ausführen)")
-    isfile(joinpath(SRC, CABI)) || error("SimLev: $CABI fehlt in $SRC (core/sync.py --write ausführen)")
-    push!(srcs, joinpath(SRC, CABI))
+    srcs = [joinpath(SRC, f) for f in quellen()]
+    isempty(srcs) && error("SimLev: keine Quellen in deps/core/dateien.tsv (core/sync.py --write ausführen)")
+    for s in srcs
+        isfile(s) || error("SimLev: $s fehlt (core/sync.py --write ausführen)")
+    end
     mkpath(LIBDIR)
     lib = joinpath(LIBDIR, "libslc." * dlext)
     tmp = lib * ".neu"

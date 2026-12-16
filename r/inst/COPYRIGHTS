@@ -6,7 +6,7 @@ Copyright ChemicalStats von der Mauerstrasse.
 
 SimLev enthält keinen Code aus anderen Paketen. Das R-Paket nutzt die
 Grundfunktionen von R selbst; nachgebildet sind sie nur in den Kernen
-src/slc_rbase.cpp und src/slc_rbase.h, die die gemeinsamen C++-Kerne der
+src/slc_gnu_rbase.cpp, src/slc_gel_rbase.cpp und src/slc_gop_rbase.cpp (mit Kopfdateien), die die gemeinsamen C++-Kerne der
 Tagesengine und der Auswertung von simulation() brauchen (seit 1.4.0,
 Abschnitte 2.2 und 2.3; 2.1 entfällt), und seit 1.6.4 in den Statistikwegen
 cov/cor/var/sd, optimize, approx, filter, dist und hclust (Abschnitt 2.5). Sonst sind fremde Vorlage nur
@@ -41,16 +41,16 @@ haben dieselben Felder, dazu "Dateien:".
 1. Eigener Code
 ===============
 
-R/          R-Code des Pakets (Ausnahme: R/slc_stats.R, Abschnitt 2.5).
+R/          R-Code des Pakets (Ausnahme: R/por_slc_stats.R, Abschnitt 2.5).
 
 src/        C++-Kerne der Engine (Markt-Updates, FIFO-Lotverwaltung,
             Steuer), der Research-, Optimierungs- und Abhängigkeitsrechnungen
-            und der Entnahme (*_core.cpp, *_core_impl.h, simlev_core.h,
+            und der Entnahme (b_*.cpp, slk_*.h, slk_iho_core.h,
             simlev_capi.h, init.cpp; Ausnahme: Kalenderteile, Abschnitt 2.4)
             sowie die C-Bibliothek von SimLev (slc*.cpp, slc*.h: Zufall,
             Verteilungen, lineare Algebra, Optimierer, GARCH/GJR, GPD, DCC,
             MS-GARCH, Bootstrap-Kerne, Stineman-Interpolation,
-            Glättungsspline, Kerndichte) und ihre R-Hüllen (slc_r*.cpp;
+            Glättungsspline, Kerndichte) und ihre R-Hüllen (b_*.cpp;
             Ausnahmen: Abschnitte 2.2 und 2.5).
 
             Die C-Quellen sind Kopien der kanonischen Dateien im Ordner
@@ -63,14 +63,14 @@ src/        C++-Kerne der Engine (Markt-Updates, FIFO-Lotverwaltung,
             (core/gen_constants.py, nicht Teil des R-Pakets);
             Verfahrenskonstanten aus den Veröffentlichungen (etwa die
             Parameter von xoshiro256** und SplitMix64) nennen die Dateiköpfe.
-            Von den Kernen core/slc_rbase* gehören seit 1.4.0
-            src/slc_rbase.cpp und src/slc_rbase.h zum R-Paket, seit 1.6.4
-            auch src/slc_rbase2.h, slc_rbase_cov.cpp, slc_rbase_smooth.cpp
-            und slc_rbase_clust.cpp (Abschnitt 2.2:
-            Summen in long double für die Tagesengine engine_core_impl.h,
+            Von den Kernen core/slc_g*_rbase* gehören seit 1.4.0
+            src/slc_gnu_rbase.*, src/slc_gel_rbase.*, src/slc_gop_rbase.*, src/slc_gla_rbase.* und src/slc_gka_rbase.* zum R-Paket, seit 1.6.4
+            auch src/slc_gnu_rbase2.h, slc_gnu_rbase_cov.cpp, slc_gnu_rbase_smooth.cpp
+            und slc_gnu_rbase_clust.cpp (Abschnitt 2.2:
+            Summen in long double für die Tagesengine slk_sim_engine.h,
             seit 1.4.0 auch Summen, Mittel, Varianz, Kumulationen,
             Potenz und die Nullstellensuche nach Brent für die Auswertung
-            evaluate_core_impl.h).
+            slk_sim_evaluate.h).
 
 inst/extdata/steuertarif.csv
             Tarifdatei für tax_tariff(), von SimLev zusammengestellt; die
@@ -85,12 +85,12 @@ inst/extdata/steuertarif.csv
 -----------------------------------------
 Entfällt im R-Paket (nur Python und Julia).
 
-2.2 C-Kerne mit R-Regeln (slc_rbase*)
+2.2 C-Kerne mit R-Regeln (slc_g*_rbase*)
 -------------------------------------
-Dateien:            src/slc_rbase.cpp, src/slc_rbase.h (seit 1.4.0), seit 1.6.4
-                    src/slc_rbase2.h, src/slc_rbase_cov.cpp,
-                    src/slc_rbase_smooth.cpp, src/slc_rbase_clust.cpp und
-                    src/slc_opt_fmin.cpp (die übrigen slc_rbase*-Dateien nur
+Dateien:            src/slc_gnu_rbase.cpp, src/slc_gel_rbase.cpp, src/slc_gla_rbase.cpp, src/slc_gop_rbase.cpp mit Kopfdateien (seit 1.4.0), seit 1.6.4
+                    src/slc_gnu_rbase2.h, src/slc_gnu_rbase_cov.cpp,
+                    src/slc_gnu_rbase_smooth.cpp, src/slc_gnu_rbase_clust.cpp und
+                    src/slc_gop_opt_fmin.cpp (die übrigen slc_g*_rbase*-Dateien nur
                     in Python und Julia)
 Herkunft:           übersetzt aus R 4.3.3 (src/main/summary.c, cum.c,
                     array.c, arithmetic.c, src/library/stats/src/zeroin.c,
@@ -102,14 +102,14 @@ Rechte:             The R Core Team, teils Robert Gentleman und Ross Ihaka,
 Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 Änderungen:         C99 ohne R-Datenstrukturen, gemeinsamer Kern für R, Python
                     und Julia; das R-Paket nutzt daraus sl_r_sum für die
-                    Summen der Tagesengine (src/engine_core_impl.h), wie R
+                    Summen der Tagesengine (src/slk_sim_engine.h), wie R
                     in long double, seit 1.4.0 für die Auswertung
-                    (src/evaluate_core_impl.h) auch sl_r_rowsums, sl_r_prod,
+                    (src/slk_sim_evaluate.h) auch sl_r_rowsums, sl_r_prod,
                     sl_r_mean, sl_r_var, sl_r_cumsum, sl_r_cumprod,
                     sl_r_cummax, sl_r_pow und sl_r_zeroin2 (Brent wie
                     stats::uniroot, für den internen Zinsfuß .xirr_rate),
                     seit 1.5.0 für die Auswertung je Pfad der Entnahme
-                    (src/withdrawal_core_impl.h) sl_r_colsums, sl_r_sum,
+                    (src/slk_ent_withdrawal.h) sl_r_colsums, sl_r_sum,
                     sl_r_prod, sl_r_mean, sl_r_cumprod, sl_r_cummax,
                     sl_r_pow und sl_r_pow1; seit 1.6.4 rechnen auch
                     cov/cor/var/sd (sl_r_cov), approx (sl_r_approx), filter
@@ -119,7 +119,7 @@ Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 
 2.3 Ältere Herkunft innerhalb der R-Vorlagen
 --------------------------------------------
-Dateien:            src/slc_rbase.cpp (sl_r_zeroin2, seit 1.4.0)
+Dateien:            src/slc_gop_rbase.cpp (sl_r_zeroin2, seit 1.4.0)
 Herkunft:           zeroin.c von R: "from NETLIB c/brent.shar with
                     max.iter, add'l info and convergence details hacked in
                     by Peter Dalgaard"; Netlib go/zeroin.f: Übersetzung von
@@ -132,7 +132,7 @@ Lizenz der Vorlage: go/zeroin.f: keiner; c/brent.shar: nicht geprüft (Abruf
 
 2.5 Statistikwege von R über die Kerne (seit 1.6.4)
 ---------------------------------------------------
-Dateien:            R/slc_stats.R, src/slc_r_stats.cpp
+Dateien:            R/por_slc_stats.R, src/b_gnu.cpp
 Herkunft:           übersetzt aus R 4.3.3, src/library/stats/R/cor.R (cor,
                     cov, var), sd.R, optimize.R, approx.R, filter.R, dist.R,
                     hclust.R; Prüfungen, Dimensionen und Namen nach
@@ -147,8 +147,8 @@ Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 
 2.4 Kalenderrechnung nach Hinnant
 ---------------------------------
-Dateien:            src/prepare_core_impl.h (eng_civil, eng_days; bis 1.3.0
-                    src/engine_core_impl.h, davor src/fifo_core_impl.h und
+Dateien:            src/slk_sim_prepare.h (eng_civil, eng_days; bis 1.3.0 in der
+                    damaligen Datei src/engine_core_impl.h, davor src/fifo_core_impl.h und
                     src/tax_core_impl.h)
 Herkunft:           übersetzt aus H. Hinnant, "chrono-Compatible Low-Level
                     Date Algorithms",

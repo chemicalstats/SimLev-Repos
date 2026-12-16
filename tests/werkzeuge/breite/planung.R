@@ -10,10 +10,10 @@ ref_bereich("breite_planung", alle = TRUE)
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul planning
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für r/R/planning.R (series_shift_return, .period_gross, bootstrap_pooled,
-# portfolio_returns, planning_goal, print.SimLevGoalPlan) -> python/simlev/planning.py
+# Referenzfälle für r/R/pla_planning.R (series_shift_return, .period_gross, bootstrap_pooled,
+# portfolio_returns, planning_goal, print.SimLevGoalPlan) -> python/simlev/_pla_planning.py, python/simlev/_por_planning.py
 ref_init("planning")
-P <- "from simlev import planning as PL\n"
+P <- "from namensraum import namensraum\nPL = namensraum('_kon_planning', '_gnu_planning', '_boo_planning', '_por_planning', '_pla_planning')\n"
 JH <- "PL = SL.Planning\n"   # Kopf des Julia-Codes (jl)
 SH <- function(call) sprintf("x <- %s; list(data = x, shift = attr(x, 'shift'))", call)
 PSH <- function(call) paste0(P, sprintf("x = %s\nresult = {'data': x, 'shift': x.attrs['shift']}", call))
@@ -87,10 +87,10 @@ ref_case("pb_month", "bootstrap_pooled(dm, 'aktien', frequency = 'month', n = 6,
          paste0(P, "result = PL.bootstrap_pooled(dm, 'aktien', frequency='month', n=6, years=3, L=6, country_weights=[0.9, 0.1], seed=7)"), I,
          jl = paste0(JH, 'result = PL.bootstrap_pooled(dm, "aktien"; frequency = "month", n = 6, years = 3, L = 6, country_weights = [0.9, 0.1], seed = 7)'))
 ref_case("pb_noseed", "simlev_seed(42); a <- bootstrap_pooled(ds, 'aktien', n = 8, years = 5, L = 2); list(a, SimLev:::.sl_runif(1))",
-         paste0(P, "simlev.simlev_seed(42); a = PL.bootstrap_pooled(ds, 'aktien', n=8, years=5, L=2); result = [a, simlev._lib.runif(1)]"), I,
+         paste0(P, "simlev.simlev_seed(42); a = PL.bootstrap_pooled(ds, 'aktien', n=8, years=5, L=2); result = [a, simlev._pz_gzu.runif(1)]"), I,
          jl = paste0(JH, 'SL.simlev_seed(42); a = PL.bootstrap_pooled(ds, "aktien"; n = 8, years = 5, L = 2); result = Any[a, SL.SLib.runif(1)]'))
 ref_case("pb_seed_restore", "simlev_seed(42); a <- bootstrap_pooled(ds, 'aktien', n = 3, years = 5, L = 2, seed = 1); SimLev:::.sl_runif(2)",
-         paste0(P, "simlev.simlev_seed(42); a = PL.bootstrap_pooled(ds, 'aktien', n=3, years=5, L=2, seed=1); result = simlev._lib.runif(2)"), I,
+         paste0(P, "simlev.simlev_seed(42); a = PL.bootstrap_pooled(ds, 'aktien', n=3, years=5, L=2, seed=1); result = simlev._pz_gzu.runif(2)"), I,
          jl = paste0(JH, 'SL.simlev_seed(42); a = PL.bootstrap_pooled(ds, "aktien"; n = 3, years = 5, L = 2, seed = 1); result = SL.SLib.runif(2)'))
 ref_case("pb_err_w", "bootstrap_pooled(ds, c('aktien', 'anleihen'), weights = 1, n = 5, L = 5, seed = 1)", paste0(P, "result = PL.bootstrap_pooled(ds, ['aktien', 'anleihen'], weights=1, n=5, L=5, seed=1)"), I,
          jl = paste0(JH, 'result = PL.bootstrap_pooled(ds, ["aktien", "anleihen"]; weights = 1, n = 5, L = 5, seed = 1)'))
@@ -143,7 +143,7 @@ ref_case("go_df", "planning_goal(as.data.frame(R[1:30, ]), 100, 110, 1, n_grid =
 set.seed(3)
 S5 <- cbind(safe = exp(rnorm(5, 0.02, 0.01)), mid = exp(rnorm(5, 0.04, 0.1)), risky = exp(rnorm(5, 0.06, 0.25)))
 ref_case("go_noseed", "simlev_seed(8); g <- planning_goal(R[1:30, ], 100, 120, 3, n_grid = 12, n_sim = 80); list(g, SimLev:::.sl_runif(1))",
-         paste0(P, "simlev.simlev_seed(8); g = PL.planning_goal(R.iloc[:30], 100, 120, 3, n_grid=12, n_sim=80); result = [g, simlev._lib.runif(1)]"), I,
+         paste0(P, "simlev.simlev_seed(8); g = PL.planning_goal(R.iloc[:30], 100, 120, 3, n_grid=12, n_sim=80); result = [g, simlev._pz_gzu.runif(1)]"), I,
          jl = paste0(JH, 'SL.simlev_seed(8); g = PL.planning_goal(SL.NamedMat(R.data[1:30, :]; colnames = R.colnames[:]), 100, 120, 3; n_grid = 12, n_sim = 80); result = Any[g, SL.SLib.runif(1)]'))
 ref_case("go_err_R_na", "x <- R; x[2, 2] <- NA; planning_goal(x, 1, 2, 3)", paste0(P, "x = R.copy(); x.iloc[1, 1] = simlev._r.fmt.NA_REAL; result = PL.planning_goal(x, 1, 2, 3)"), I,
          jl = paste0(JH, 'x = copy(R.data); x[2, 2] = SL.NA; result = PL.planning_goal(x, 1, 2, 3)'))
@@ -158,9 +158,9 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul scenarios
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für scenarios.R.
+# Referenzfälle für por_scenarios.R.
 ref_init("scenarios")
-P <- "from simlev import scenarios as SC\n"
+P <- "from namensraum import namensraum\nSC = namensraum('_por_scenarios', '_abh_scenarios', '_sze_scenarios')\n"
 J <- 'SC = SL.Scenarios\n'
 
 # ── Annahmen ─────────────────────────────────────────────────────────────
@@ -258,7 +258,7 @@ ref_case("cs_table_psd", "scenario_copula(XS, c('x', 'y', 'z'), n = 200, seed = 
          paste0(P, "result = SC.scenario_copula(XS, ['x', 'y', 'z'], n=200, seed=8)"), inputs = list(XS = XS),
          jl = paste0(J, 'result = SC.scenario_copula(XS, ["x", "y", "z"]; n = 200, seed = 8)'))
 ref_case("cs_seednull", "simlev_seed(10); x <- scenario_copula(XS, c('x', 'y'), n = 100, family = 'gaussian'); list(x, SimLev:::.sl_runif(2))",
-         paste0(P, "simlev.simlev_seed(10); x = SC.scenario_copula(XS, ['x', 'y'], n=100, family='gaussian'); result = [x, simlev._lib.runif(2)]"), inputs = list(XS = XS),
+         paste0(P, "simlev.simlev_seed(10); x = SC.scenario_copula(XS, ['x', 'y'], n=100, family='gaussian'); result = [x, simlev._pz_gzu.runif(2)]"), inputs = list(XS = XS),
          jl = paste0(J, 'SL.simlev_seed(10); x = SC.scenario_copula(XS, ["x", "y"]; n = 100, family = "gaussian"); result = [x, SL.SLib.runif(2)]'))
 JST <- c("1" = "[[0, 0.1]]", "2" = "(zz = [0, 0.1],)", "3" = "(x = [0.2, 0.1],)", "4" = "(x = [0, 5],)", "5" = "(x = 0.1,)",
          "6" = "SL.RList()", "7" = "(x = [SL.NA, 0.1],)")
@@ -311,11 +311,11 @@ ref_done()
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
 # Modul tactical
 # ════════════════════════════════════════════════════════════════════════════════════════════════════
-# Referenzfälle für tactical.R (Gewichts-Erzeuger, Druckausgabe, tactical_simulation).
+# Referenzfälle für tak_tactical.R (Gewichts-Erzeuger, Druckausgabe, tactical_simulation).
 # Aufruf aus der Repo-Wurzel:
 ref_init("tactical")
 
-P <- "from simlev import tactical as T\nimport numpy as np, pandas as pd, math\n"
+P <- "from namensraum import namensraum\nT = namensraum('_ind_tactical', '_tak_tactical', '_pz_tak', '_por_tactical', '_pz_por')\nimport numpy as np, pandas as pd, math\n"
 J <- "T = SL.Tactical\n"   # Kopf des Julia-Codes (jl)
 cs <- function(id, r, py, inputs = I, jl = NULL, ...) {
   used <- names(inputs)[vapply(names(inputs), function(k) grepl(sprintf("(^|[^A-Za-z0-9_.])%s([^A-Za-z0-9_.]|$)", k), r), TRUE)]

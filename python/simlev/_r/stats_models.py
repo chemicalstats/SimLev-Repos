@@ -3,7 +3,7 @@
 #                     Kopf der jeweiligen R-Quelle)
 # Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
 # Änderungen:         Übertragung nach Python bzw. Julia (Julia nach der Python-Fassung) im von
-#                     SimLev genutzten Umfang; seit 1.6.0 rechnet p.adjust im C-Kern core/slc_rbase_models.cpp
+#                     SimLev genutzten Umfang; seit 1.6.0 rechnet p.adjust im C-Kern core/slc_gmo_rbase_models.cpp
 #                     (sl_r_p_adjust, in Julia auch ecdf über sl_r_ecdf); seit 1.6.1 ohne ecdf, ave und aggregate
 #                     (nur von Referenzfällen genutzt).
 """Generische Zugriffe ``coef``, ``fitted``, ``residuals`` sowie ``p.adjust``, nachgebildet aus R 4.3.3
@@ -11,7 +11,7 @@
 
 Seit 1.0.0 entfallen ``lm.fit``, ``lm``, ``poly``, ``summary.lm``, ``glm``/``binomial``,
 ``t.test`` und das generische ``predict``: SimLev rechnet kleinste Quadrate, Logit-IRLS, Polynomfit,
-r² und den Welch-Test selbst (C-Bibliothek slc, :mod:`simlev._lib`).
+r² und den Welch-Test selbst (C-Bibliothek slc, :mod:`simlev._gzu_lib`).
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ import math
 import numpy as np
 
 from .linalg import RError, _vec_out
-from .. import _ext   # C-Kern sl_r_p_adjust (core/slc_rbase_models.cpp, seit 1.6.0)
+from .. import _ext   # C-Kern sl_r_p_adjust (core/slc_gmo_rbase_models.cpp, seit 1.6.0)
 from .stats_sort import _vec
 
 __all__ = ["p_adjust"]
@@ -78,6 +78,6 @@ def _r_alloc_msg(nbytes):
 _PADJ_CODE = {"holm": 0, "hochberg": 1, "hommel": 2, "bonferroni": 3, "BH": 4, "BY": 5, "none": 6}
 
 
-from .base import quiet_fp  # noqa: E402
+from .._ipr_pruefen import quiet_fp  # noqa: E402
 
 quiet_fp(globals(), __all__)

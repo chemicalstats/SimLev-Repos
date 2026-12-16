@@ -21,7 +21,7 @@ gelistete Stelle zurück oder ist ein Befund; ``tests/werkzeuge/numerik/tor.py``
             research_vec je Operation)
   r_intern  nicht exportierte R-Funktionen, die die Stelle erreichen (Kernkarte)
   py_intern nicht exportierte Python-Funktionen (Name ohne Modul), die die Stelle erreichen (Kernkarte), z. B.
-            ``eigen_sym`` (``simlev._lib``) oder ``_rolling_returns`` (Dashboard)
+            ``eigen_sym`` (``simlev._gzu_lib``) oder ``_rolling_returns`` (Dashboard)
 
 Schlüssel: datei + funktion + ausdruck + nr. Zahlen im Ausdruck passen beim Wiederfinden auch auf einen Namen (eine
 benannte Konstante ersetzt das Literal), Leerraum zählt nicht.
@@ -30,16 +30,17 @@ Herkunft der Zeilen:
   Vergleiche  die steuernden Vergleiche der Review am Code mit Eingang SUMME und Art EXAKT oder VERGLEICH_ZWEI (Tabellen
               05, 06, 08, 10; zusammen 191). Nur beim ersten Erzeugen gelesen (``--review``); danach bleiben die Zeilen
               aus der vorhandenen Tabelle und werden im Code wiedergefunden.
-  Summen      (1) Funktionen in core/slc_rbase*.cpp mit ``long double`` bzw. ``ldouble`` außer den Funktionen zum
+  Summen      (1) Funktionen in core/slc_<ber>_rbase*.cpp mit ``long double`` bzw. ``ldouble`` außer den Funktionen zum
               Lesen und Formatieren von Zahlen, fmod und ganzzahlige Potenz (Liste OHNE_SUMME); ausdruck ``ldouble``
               bzw. ``long double``; (2) direkte ``long double``-Stellen in den übrigen Kerndateien (je Funktion,
               ausdruck ``long double``); (3) Kopien der kompensierten Summe: Neumaier-Schritt
               ``fabs(s) >= fabs(v)`` mit Korrektur ``(s - t) + v`` außerhalb von slc_acc_add (je Zeile, ausdruck =
               Codezeile); (4) einfache Schleifen: Aufsummieren in einer for-Schleife (``a += …``, ``a -= …``,
               ``a = a + …``; Ziel ohne die Schleifenvariable, kein Ganzzahl- oder ``slc_sum``-Ziel, nicht nur eine Konstante) in
-              core/slc_dcc.cpp, core/slc_boot.cpp und im Hamilton-Filter von core/slc_msgarch.cpp (filter_run,
+              core/slc_abh_dcc.cpp, core/slc_boo_boot.cpp, core/slc_gfe_boot.cpp und im Hamilton-Filter von
+              core/slc_gmo_msgarch.cpp (filter_run,
               ms_loglik) (je Zeile, ausdruck = Anweisung), ohne die geführten Ausnahmen in register/ausnahmen.tsv.
-  Produkte    sl_r_prod und sl_r_cumprod (core/slc_rbase.cpp; ausdruck ``ldouble``).
+  Produkte    sl_r_prod und sl_r_cumprod (core/slc_gnu_rbase.cpp; ausdruck ``ldouble``).
   Fehlwert    je Funktion (Schritt 2c auf Funktionsebene): Aufrufe von slc_lnan (linker Operand) und der Hilfen der
               Regel „NA vor NaN“ (simlev_nan2_, simlev_add/_sub/_mul/_div, sl_num_nan2_, simlev_r_nan2_,
               simlev_r_min2/_max2); ausdruck = die gerufenen Hilfen, durch Komma getrennt; die Hilfen selbst mit
@@ -49,6 +50,14 @@ Herkunft der Zeilen:
 
 ``--check``: Ende 0, wenn jede Zeile im Code steht, die Suchregeln dieselben Zeilen ergeben und exporte/r_intern
 zur Kernkarte passen (auch py_intern); sonst Ende 1 mit Liste. Nur Standardbibliothek; liest den Quelltext, baut und startet nichts.
+Mit ``--kanten ORDNER`` zusätzlich die Kontrollregel Bindung (``bindung.py``): jeder Export, der eine Bindung ruft,
+deren C/C++-Rumpf die Funktion einer Zeile erreicht (Kanten aus dem clang-AST, ``kanten_kern.tsv``), steht in exporte.
+
+Kontrollregel research_vec (in ``--check``, unabhängig davon, ob die Kernkarte den Verteiler zerlegt): Die Zweige
+(Funktionen je ``case`` von research_vec) werden aus dem Kerntext bestimmt, die nennenden Funktionen aus der
+Sprachschicht (R und Python: Funktionen, die eine Operation wörtlich übergeben, mit wörtlicher Art bzw. als Art-Hülle).
+Erreicht ein Zweig, den eine von einem Export aus gerufene nennende Funktion bindet, die Funktion einer Zeile (auch die
+Zweigfunktion selbst), so darf exporte nicht leer sein und muss jeden solchen Export enthalten.
 """
 import argparse
 import collections
@@ -62,14 +71,14 @@ sys.path.insert(0, os.path.join(HERE, "..", "kernkarte"))
 import kernkarte as KK  # noqa: E402
 
 COLS = ["id", "datei", "funktion", "ausdruck", "nr", "art", "schritt", "regel", "exporte", "r_intern", "py_intern"]
-REVIEW_STANDARD = "/home/claude/S/review2/tab/SimLev-Review-Tabellen"
-REVIEW_TAB = (("05_kernmodule_vergleiche.tsv", None), ("06_research_core_vergleiche.tsv", "research_core_impl.h"),
+REVIEW_STANDARD = os.environ.get("SIMLEV_REVIEW_TABELLEN", os.path.expanduser("~/SimLev-Review-Tabellen"))
+REVIEW_TAB = (("05_kernmodule_vergleiche.tsv", None), ("06_research_core_vergleiche.tsv", "slk_por_research.h"),
               ("08_modelle_vergleiche.tsv", None), ("10_engine_vergleiche.tsv", None))
-# long double in slc_rbase*.cpp ohne Summe: Zahl lesen (R_strtod), formatieren (scientific), fmod/%/%, Potenz
+# long double in slc_<ber>_rbase*.cpp ohne Summe: Zahl lesen (R_strtod), formatieren (scientific), fmod/%/%, Potenz
 OHNE_SUMME = {"sl_r_strtod_num", "sl_r_fmod_ld", "sl_r_idiv_ld", "sl_r_scientific", "pow_int_"}
 PRODUKT = {"sl_r_prod", "sl_r_cumprod"}
-SCHLEIFEN = (("core/slc_dcc.cpp", None), ("core/slc_boot.cpp", None),
-             ("core/slc_msgarch.cpp", {"filter_run", "ms_loglik"}))
+SCHLEIFEN = (("core/slc_abh_dcc.cpp", None), ("core/slc_boo_boot.cpp", None), ("core/slc_gfe_boot.cpp", None),
+             ("core/slc_gmo_msgarch.cpp", {"filter_run", "ms_loglik"}))
 NA_HILFEN = ("slc_lnan", "simlev_nan2_", "simlev_add", "simlev_sub", "simlev_mul", "simlev_div", "sl_num_nan2_",
              "simlev_r_nan2_", "simlev_r_min2", "simlev_r_max2")
 GANZ = r"(?:int|int64_t|int32_t|size_t|ptrdiff_t|long|unsigned|R_xlen_t|bool)"
@@ -96,7 +105,7 @@ class Datei:
         self.rl = self.raw.split("\n")
         self.rv = None
         for name, z, b0, b1 in self.defs:
-            if name == "research_vec" and rel.endswith("research_core_impl.h"):
+            if name == "research_vec" and rel.endswith("slk_por_research.h"):
                 self.rv = (b0, rv_spannen(self.st[b0:b1], b0))
 
     def besitzer(self, pos):
@@ -400,7 +409,7 @@ def kommentar_davor(d, zeile, n=4):
 def suchregeln(root, dateien):
     rows = []
     kern = sorted(f for f in os.listdir(os.path.join(root, "core")) if f.endswith((".h", ".cpp"))
-                  and f != "simlev_cabi.cpp")
+                  and not f.startswith("cabi_"))
     for f in kern:
         rel = "core/" + f
         d = dateien(rel)
@@ -411,7 +420,7 @@ def suchregeln(root, dateien):
                 "long double" if re.search(r"\blong\s+double\b", body) else None)
             if tok is None:
                 continue
-            if f.startswith("slc_rbase") and f.endswith(".cpp"):
+            if re.match(r"slc_[a-z]+_rbase\w*\.cpp$", f):
                 if name in OHNE_SUMME:
                     continue
                 art = "produkt" if name in PRODUKT else "summe"
@@ -476,10 +485,76 @@ def suchregeln(root, dateien):
 
 # ── Kernkarte ─────────────────────────────────────────────────────────────
 
-def kernkarte(root):
-    K = KK.Karte(root)
+def kernkarte(root, K=None):
+    K = K or KK.Karte(root)
     rows = KK.tabelle(K)[0]
     return {(r["datei"], r["funktion"]): r for r in rows}
+
+
+def zweige(K):
+    """research_vec aus dem Kerntext: {op: Funktionen, die der Abschnitt der Operation ruft}."""
+    g, out = K.kern.g, {}
+    for key in g.by_name.get("research_vec", []):
+        t = KK.c_strip(KK.read(os.path.join(K.root, key[0])))
+        KK.start_name_pos.clear()
+        for name, z, b0, b1 in KK.c_functions(t):
+            if name != "research_vec":
+                continue
+            for op, seg in KK.switch_cases(t[b0:b1]).items():
+                for c in sorted(KK.c_calls(seg)):
+                    out.setdefault(op, set()).update(k for k in g.resolve(c, key[0]) if k[1] != "research_vec")
+    return out
+
+
+def kontrolle_zweige(K, rows):
+    """Kontrollregel research_vec (siehe Kopf): Liste der Probleme."""
+    kern, Z, memo = K.kern, zweige(K), {}
+
+    def erreicht(op, art):
+        if (op, art) not in memo:
+            n = None
+            if art is not None and op in getattr(kern, "art_ops", {}):
+                n = KK.op_art_node(kern.g.rv_key, op, art)
+            out = set()
+            if n is not None and n in kern.nodes:
+                out = set(kern.closure(n))
+            else:
+                for b in Z.get(op, ()):
+                    out |= kern.closure(b)
+            memo[(op, art)] = out
+        return memo[(op, art)]
+
+    def nennungen(G, fn, selbst):
+        out = {(op, None) for op in G.ops.get(fn, ())}
+        out |= set(getattr(G, "opart", {}).get(fn, ()))
+        if selbst:
+            out |= {(op, None) for op in getattr(G, "ops_eigen", {}).get(fn, ())}
+        return out
+    soll = collections.defaultdict(set)
+    for L in ("R", "Python"):
+        G = K.G[L]
+        for e in G.exports:
+            for key in G.export_keys.get(e, ()):
+                for g in G.closure(key):
+                    for op, art in nennungen(G, g, g == key):
+                        for f in erreicht(op, art):
+                            soll[f].add(e)
+    probleme = []
+    for r in rows:
+        if r["funktion"].startswith("research_vec#"):
+            keys = [(r["datei"], "research_vec#" + o) for o in r["funktion"][13:].split(",")]
+        else:
+            keys = [(r["datei"], r["funktion"])]
+        ist = {x for x in r["exporte"].split(",") if x}
+        fehlt = set().union(*(soll.get(k, set()) for k in keys)) - ist
+        if not fehlt:
+            continue
+        if not ist:
+            probleme.append("%s: exporte leer, obwohl %s:%s von einem genannten research_vec-Zweig erreicht wird "
+                            "(Exporte: %s)" % (r["id"], r["datei"], r["funktion"], ",".join(sorted(fehlt))))
+        else:
+            probleme.append("%s: exporte ohne Exporte nennender Funktionen: %s" % (r["id"], ",".join(sorted(fehlt))))
+    return probleme
 
 
 def bezug(karte, r):
@@ -588,6 +663,8 @@ def main(argv=None):
     ap.add_argument("--review", default=REVIEW_STANDARD)
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--zeilen", action="store_true")
+    ap.add_argument("--kanten", default="", help="mit --check: Ordner mit einheiten.tsv und kanten_kern.tsv "
+                    "(tests/werkzeuge/ordnung/register.py erzeugen) für die Kontrollregel Bindung (bindung.py)")
     a = ap.parse_args(argv)
     root = os.path.abspath(a.repo)
     tsv = a.tsv or os.path.join(root, "register", "numerik.tsv")
@@ -596,7 +673,8 @@ def main(argv=None):
         print("numerik: %s fehlt" % tsv, file=sys.stderr)
         return 2
     rows, notizen, dateien = aufbauen(root, alt, a.review)
-    karte = kernkarte(root)
+    K = KK.Karte(root)
+    karte = kernkarte(root, K)
     ohne_karte = []
     for r in rows:
         r["exporte"], r["r_intern"], r["py_intern"], ok = bezug(karte, r)
@@ -625,6 +703,13 @@ def main(argv=None):
         for k, r in altk.items():
             if k not in neuk:
                 probleme.append("Stelle entfallen: %s %s | %s | %s #%s" % ((r["id"],) + k))
+        probleme += ["Kontrollregel research_vec: " + p for p in kontrolle_zweige(K, alt)]
+        if a.kanten:
+            sys.path.insert(0, HERE)
+            import bindung
+            probleme += ["Kontrollregel Bindung: " + p for p in bindung.kontrolle(K, alt, a.kanten, zweige(K), KK.op_art_node)[0]]
+        else:
+            print("Kontrollregel Bindung: nicht geprüft (ohne --kanten)")
         for p in probleme:
             print(p)
         print("numerik --check: %d Zeilen, %d Probleme" % (len(alt), len(probleme)))

@@ -28,7 +28,7 @@ def test_api_eingefroren():
         pytest.skip("tests/schnittstelle/frozen/py.json fehlt")
     env = dict(os.environ, LC_ALL="C.UTF-8")
     with tempfile.TemporaryDirectory() as d:
-        r = subprocess.run([sys.executable, SCRIPT, os.path.join(d, "api_py.json"), "--frozen-check", FROZEN],
+        r = subprocess.run([sys.executable, "-I", "-B", SCRIPT, os.path.join(d, "api_py.json"), "--frozen-check", FROZEN],
                            cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8")
     report = (r.stdout + r.stderr).strip()
     assert r.returncode == 0, "\n" + report

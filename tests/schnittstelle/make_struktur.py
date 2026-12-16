@@ -14,13 +14,13 @@ import argparse
 import json
 import os
 
-# Schichten (zentrales Entwicklungsdokument, Anhang F)
+# Schichten des Pakets
 SCHICHTEN = [
-    ("0", "R-Grundfunktionen, Hüllen der C-Bibliothek", "(R selbst), `slc*.R`", "`simlev/_r/`, `_lib*.py`", "`src/r/`, `slib*.jl`"),
-    ("1", "Daten und Strategie", "`data_prep.R`, `strategy.R` …", "`data_prep.py`, `config.py`", "`data_prep.jl`, `config.jl`"),
-    ("2", "Engine", "`simulation.R`, `sim_*.R`, Kerne", "`engine.py`, `_sim_*.py`, `result.py`", "`engine.jl`, `sim_*.jl`"),
+    ("0", "R-Grundfunktionen, Hüllen der C-Bibliothek", "(R selbst), `*_slc*.R`", "`simlev/_r/`, `_*_lib*.py`", "`src/r/`, `slib.jl`, `*_slib*.jl`"),
+    ("1", "Daten und Strategie", "`kon_data_prep.R`, `sim_strategy.R` …", "`_kon_data_prep.py`, `_sim_config.py`", "`data_prep.jl`, `sim_config.jl`"),
+    ("2", "Engine", "`sim_simulation.R`, `sim_*.R`, Kerne", "`_sim_simulation.py`, `_sim_*.py`, `_sim_result.py`", "`sim_simulation.jl`, `sim_*.jl`"),
     ("3", "Analysen", "je eine `.R`", "je ein Modul", "je eine Datei"),
-    ("4", "Ausgabe", "`print`-Methoden, `plot_dashboard.R`", "`svg.py`, `dashboard.py`", "`svg.jl`, `dashboard.jl`"),
+    ("4", "Ausgabe", "`print`-Methoden, `dsh_plot_dashboard.R`", "`_iau_svg.py`, `_dsh_dashboard.py`", "`iau_svg.jl`, `dsh_dashboard.jl`"),
 ]
 
 PREFIX = {"R": "r/R/", "Python": "python/simlev/", "Julia": "julia/src/"}

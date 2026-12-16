@@ -1,4 +1,4 @@
-# Zufallsprüfung der Kerne core/slc_rbase*.cpp gegen R (Orakel); seit 1.3.0 auch slc_rbase_num.cpp über seine Nutzer. Schreibt je Kern eine Binärdatei
+# Zufallsprüfung der Kerne core/slc_g*_rbase*.cpp gegen R (Orakel); seit 1.3.0 auch slc_gnu_rbase_num.cpp über seine Nutzer. Schreibt je Kern eine Binärdatei
 # mit Datensätzen aus Doubles: Felder als (Länge, Werte ...); Fehler als Länge -1.
 #   Rscript tests/werkzeuge/gleichlauf/rbase_fuzz.R <ordner> [fälle je kern]
 args <- commandArgs(TRUE)
@@ -44,10 +44,6 @@ for (i in 1:N) {
   rec(nr, nc, x, narm, colSums(m, na.rm = narm), colMeans(m, na.rm = narm), rowSums(m, na.rm = narm),
       rowMeans(m, na.rm = narm))
 }
-# 4 Potenz
-open_k("pow")
-ys <- c(2, 0, 0.5, -1, 3, -2, 1.5, -0.5, 1/3, 10, 400, -400, NA, NaN, Inf, -Inf, 1, -0, 1e-300)
-for (i in 1:N) { x <- rx(rn()); y <- if (runif(1) < 0.7) sample(ys, 1) else rnorm(1) * 3; rec(x, y, x^y) }
 # 5 order: nkey, x (nkey Spalten), dec, nalast (1, 0, -1); Ergebnis
 open_k("order")
 for (i in 1:N) {
@@ -104,7 +100,7 @@ for (i in 1:N) {
   rec(n, ncx, x, ncy, if (hasy) y else numeric(0), use, kend, cr)
   if (is.null(r)) err() else rec(r)
 }
-# 12 (seit 1.3.0) Nutzer von core/slc_rbase_num.cpp: as.numeric(<Text>) (R_strtod), %% und %/%, format(x, digits)
+# 12 (seit 1.3.0) Nutzer von core/slc_gnu_rbase_num.cpp: as.numeric(<Text>) (R_strtod), %% und %/%, format(x, digits)
 # (scientific()); Texte als Unicode-Codepunkte
 open_k("strtod")
 dg <- function(k, hex = FALSE) paste(sample(if (hex) c(0:9, letters[1:6], LETTERS[1:6]) else 0:9, k, TRUE), collapse = "")

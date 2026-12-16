@@ -8,7 +8,7 @@ geprüft gegen eine vorher geschriebene Erwartung (welche Funktionen, welche Fel
                                      [--nur MUSTER ...]
 
   einfrieren  Abbild des aktuellen Stands (``abbild.py``: Python-Paket dieses Repos, Fallmenge dort beschrieben) nach
-              ``<REF>/NAME/`` (gzip; REF = ``$SIMLEV_BILANZ_REF`` bzw. ``/home/claude/bilanz_ref``). Eine vorhandene
+              ``<REF>/NAME/`` (gzip; REF = ``$SIMLEV_BILANZ_REF`` bzw. ``~/bilanz_ref``). Eine vorhandene
               Referenz wird nicht überschrieben. ``--aus ABBILD``: ein schon gerechnetes Abbild (z. B. ``OUT/abbild``
               eines Prüflaufs) übernehmen statt neu zu rechnen.
   liste       vorhandene Referenzen mit Modus, Quellen (Katalog + Zufallsfamilien), Fällen, Größe, Datum, Fassung,
@@ -68,7 +68,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import abbild as AB  # noqa: E402
 
-REF_STANDARD = os.environ.get("SIMLEV_BILANZ_REF", "/home/claude/bilanz_ref")
+REF_STANDARD = os.environ.get("SIMLEV_BILANZ_REF", os.path.expanduser("~/bilanz_ref"))
 KLASSEN = ("gleich", "stellen", "sichtbar", "diskret")
 RANG = {k: i for i, k in enumerate(KLASSEN)}
 TOL = 1e-12

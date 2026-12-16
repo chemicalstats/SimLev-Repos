@@ -72,6 +72,12 @@ DOI hat, fehlt er auch hier.
   gewichtete Quantile (Typ 7) bei ESS-gewichteten Studien.
 - Kish, L. (1965). *Survey Sampling*. John Wiley, New York. – effektive
   Stichprobengröße (Σw)²/Σw² der gewichteten Quantile.
+- Wilson, E. B. (1927). Probable inference, the law of succession, and
+  statistical inference. *Journal of the American Statistical Association*
+  22(158), 209–212.
+  [doi:10.1080/01621459.1927.10502953](https://doi.org/10.1080/01621459.1927.10502953)
+  – Wilson-Intervall in `bootstrap_probability()` (Angaben über Crossref
+  geprüft; Text nicht eingesehen).
 
 Ohne Literaturquelle, eigene Verfahren von SimLev: die Bootstrap-Verfahren
 `"regime"` (Volatilitätsregime als Markov-Kette), `"tails"` (empirische
@@ -96,6 +102,12 @@ Hyperparameter.
   *Econometrica* 55(2), 391–407.
   [doi:10.2307/1913242](https://doi.org/10.2307/1913242) –
   GARCH-in-Mean-Term im Verfahren `"ms_ar_garch_m"`.
+- Hwang, S., Valls Pereira, P. L. (2006). Small sample properties of GARCH
+  estimates and persistence. *The European Journal of Finance* 12(6–7),
+  473–494.
+  [doi:10.1080/13518470500039436](https://doi.org/10.1080/13518470500039436)
+  – Hinweis der GARCH-Verfahren bei weniger als etwa 500 Renditen
+  (Angaben über Crossref geprüft; Text nicht eingesehen).
 - Haas, M., Mittnik, S., Paolella, M. S. (2004). A new approach to
   Markov-switching GARCH models. *Journal of Financial Econometrics* 2(4),
   493–530. [doi:10.1093/jjfinec/nbh020](https://doi.org/10.1093/jjfinec/nbh020)
@@ -105,6 +117,10 @@ Hyperparameter.
   nonstationary time series and the business cycle. *Econometrica* 57(2),
   357–384. [doi:10.2307/1912559](https://doi.org/10.2307/1912559) –
   Filter der MS-GARCH-Likelihood, `regime_hmm()`, `regime_states()`.
+- Kim, C.-J. (1994). Dynamic linear models with Markov-switching. *Journal
+  of Econometrics* 60(1–2), 1–22 – Rückwärtsschritt der Glättung
+  (geglättete Regimewahrscheinlichkeiten) für Start der Pfade und
+  Regimemittel im Verfahren `"ms_garch"` (seit 1.7.1).
 - Diebold, F. X., Lee, J.-H., Weinbach, G. C. (1994). Regime switching
   with time-varying transition probabilities. In: C. P. Hargreaves (Hrsg.),
   *Nonstationary Time Series Analysis and Cointegration*. Oxford University
@@ -179,21 +195,23 @@ Hyperparameter.
 - Joe, H. (2014). *Dependence Modeling with Copulas*. Chapman & Hall/CRC,
   Boca Raton (Monographs on Statistics and Applied Probability 134). –
   Copula-Familien und implizite Tail-Abhängigkeit in `copula_fit()`; seit
-  1.6.6 die Joe-Copula (Familie B5) im Kern `core/slc_cop.cpp`.
+  1.6.6 die Joe-Copula (Familie B5) im Kern `core/slc_abh_cop.cpp`.
 - Galambos, J. (1975). Order statistics of samples from multivariate
   distributions. *Journal of the American Statistical Association*
   70(351), 674–680.
   [doi:10.1080/01621459.1975.10482493](https://doi.org/10.1080/01621459.1975.10482493)
-  – Galambos-Copula in `copula_fit()` (seit 1.6.6, `core/slc_cop.cpp`).
+  – Galambos-Copula in `copula_fit()` (seit 1.6.6, `core/slc_abh_cop.cpp`; seit 1.7.1
+  experimentell, nur mit Namen in `families`).
 - Tawn, J. A. (1988). Bivariate extreme value theory: Models and
   estimation. *Biometrika* 75(3), 397–415.
   [doi:10.1093/biomet/75.3.397](https://doi.org/10.1093/biomet/75.3.397) –
   asymmetrisches logistisches Modell, Familien `tawn1`/`tawn2` in
-  `copula_fit()` (seit 1.6.6, `core/slc_cop.cpp`).
+  `copula_fit()` (seit 1.6.6, `core/slc_abh_cop.cpp`; seit 1.7.1 experimentell, nur mit
+  Namen in `families`).
 - Genest, C., Favre, A.-C. (2007). Everything you always wanted to know
   about copula modeling but were afraid to ask. *Journal of Hydrologic
   Engineering* 12(4), 347–368. – Unabhängigkeitstest über Kendalls τ im
-  Kern `core/slc_cop.cpp` (seit 1.6.6, für die Vine-Copula);
+  Kern `core/slc_abh_cop.cpp` (seit 1.6.6, für die Vine-Copula);
   Option `independence` von `copula_vine_fit()`.
 - Aas, K., Czado, C., Frigessi, A., Bakken, H. (2009). Pair-copula
   constructions of multiple dependence. *Insurance: Mathematics and
@@ -201,7 +219,7 @@ Hyperparameter.
   [doi:10.1016/j.insmatheco.2007.02.001](https://doi.org/10.1016/j.insmatheco.2007.02.001)
   – Paar-Copula-Konstruktion, sequentielle Schätzung und Simulation in
   `copula_vine_fit()` und `scenario_copula()` (seit 1.6.6,
-  `core/slc_vine.cpp`).
+  `core/slc_abh_vine.cpp`).
 - Dißmann, J., Brechmann, E. C., Czado, C., Kurowicka, D. (2013).
   Selecting and estimating regular vine copulae and application to
   financial returns. *Computational Statistics & Data Analysis* 59, 52–69.
@@ -228,7 +246,7 @@ Hyperparameter.
   Schätzung und Auswahl (Kap. 5–8) in `copula_vine_fit()` (seit 1.6.6).
 - Mächler, M. (2012). Accurately Computing log(1 − exp(−|a|)). Vignette
   des R-Pakets Rmpfr. – `log1mexp` in den Log-Dichten von Galambos und
-  Tawn (`core/slc_cop.cpp`, seit 1.6.6).
+  Tawn (`core/slc_abh_cop.cpp`, seit 1.6.6).
 - Longin, F., Solnik, B. (2001). Extreme correlation of international
   equity markets. *The Journal of Finance* 56(2), 649–676.
   [doi:10.1111/0022-1082.00340](https://doi.org/10.1111/0022-1082.00340)
@@ -239,7 +257,7 @@ Hyperparameter.
   [doi:10.1080/01621459.1966.10480879](https://doi.org/10.1080/01621459.1966.10480879)
   – Kendalls τ in O(n log n) (`tail_dependence()`, `copula_fit()`,
   `dependence_analysis()`, `scenario_copula()`; seit 1.6.6 auch die Gewichte
-  der Baumwahl in `core/slc_vine.cpp`).
+  der Baumwahl in `core/slc_abh_vine.cpp`).
 - Koenker, R., Bassett, G. (1978). Regression quantiles. *Econometrica*
   46(1), 33–50. [doi:10.2307/1913643](https://doi.org/10.2307/1913643) –
   `quantile_regression()`, `tail_regression()`, `tail_covar()`.
@@ -366,7 +384,10 @@ Hyperparameter.
   Correcting for selection bias, backtest overfitting, and non-normality.
   *The Journal of Portfolio Management* 40(5), 94–107.
   [doi:10.3905/jpm.2014.40.5.094](https://doi.org/10.3905/jpm.2014.40.5.094)
-  – `sharpe_deflated()`.
+  – `sharpe_deflated()`; die effektive Versuchsanzahl (`effective = TRUE`)
+  ist Gl. 9 in Anhang A.3 (Interpolation über die mittlere Korrelation;
+  gelesen in der Vorabfassung vom 31. Juli 2014, SSRN 2460551, auf der
+  Seite des ersten Autors).
 - Harvey, C. R., Liu, Y. (2015). Backtesting. *The Journal of Portfolio
   Management* 42(1), 13–28.
   [doi:10.3905/jpm.2015.42.1.013](https://doi.org/10.3905/jpm.2015.42.1.013)
@@ -387,6 +408,18 @@ Hyperparameter.
   of Business & Economic Statistics* 23(4), 365–380.
   [doi:10.1198/073500105000000063](https://doi.org/10.1198/073500105000000063)
   – SPA-Test in `overfit_reality_check()`.
+- Hansen, L. P., Hodrick, R. J. (1980). Forward exchange rates as optimal
+  predictors of future spot rates: An econometric analysis. *Journal of
+  Political Economy* 88(5), 829–853. – Hansen-Hodrick-Gewichte für t und
+  Standardfehler je Bereich in `signal_analysis()` bei `step < horizon`
+  (Angaben über RePEc geprüft; Text nicht eingesehen).
+- Hodrick, R. J. (1992). Dividend yields and expected stock returns:
+  Alternative procedures for inference and measurement. *Review of
+  Financial Studies* 5(3), 357–386. – Standardfehler 1B, übertragen auf
+  die Differenz zweier Bereichsmittel im Spread-Test von
+  `signal_analysis()` bei `step < horizon` (seit 1.7.1; Angaben über
+  RePEc geprüft; Text nicht eingesehen, Bauweise nach Ang & Bekaert 2007,
+  Tabelle 10, sekundär).
 - Ledoit, O., Wolf, M. (2008). Robust performance hypothesis testing with
   the Sharpe ratio. *Journal of Empirical Finance* 15(5), 850–859.
   [doi:10.1016/j.jempfin.2008.03.002](https://doi.org/10.1016/j.jempfin.2008.03.002)
@@ -395,6 +428,23 @@ Hyperparameter.
   heteroskedasticity and autocorrelation consistent covariance matrix.
   *Econometrica* 55(3), 703–708. – Kovarianz in
   `sharpe_test(method = "hac")`.
+- Andrews, D. W. K. (1991). Heteroskedasticity and autocorrelation
+  consistent covariance matrix estimation. *Econometrica* 59(3), 817–858.
+  [doi:10.2307/2938229](https://doi.org/10.2307/2938229) – Kern `"qs"` mit
+  automatischer Bandbreite in `sharpe_test()` (Titel, Band, Heft und
+  Anfangsseite über Crossref geprüft; Text nicht eingesehen).
+- Andrews, D. W. K., Monahan, J. C. (1992). An improved heteroskedasticity
+  and autocorrelation consistent covariance matrix estimator.
+  *Econometrica* 60(4), 953–966.
+  [doi:10.2307/2951574](https://doi.org/10.2307/2951574) – `prewhiten` in
+  `sharpe_test()` (Titel, Band, Heft und Anfangsseite über Crossref
+  geprüft; Text nicht eingesehen).
+- Tinsley, M. (2026). Walk-Forward-Korrelation, vorgestellt in: The
+  Algorithmic Advantage, Folge 053 „Martyn Tinsley – Walk Forward
+  Correlation: A New Tool for Robust Strategy Design!“, 26. Mai 2026
+  (sekundär: Begleittext der Folge gelesen; das dort genannte Papier auf
+  SSRN nicht gefunden und nicht eingesehen). – `correlation` in
+  `overfit_walk_forward()`.
 - Welch, B. L. (1947). The generalization of "Student's" problem when
   several different population variances are involved. *Biometrika*
   34(1–2), 28–35.
@@ -548,6 +598,11 @@ Hyperparameter.
 - Connors Research (2012). *An Introduction to ConnorsRSI*, S. 7–8. –
   `indicator_quantile(stat = "percent_rank", ties = "below", current =
   "exclude")`.
+- Roscoe, J. T. (1975). *Fundamental Research Statistics for the Behavioral
+  Sciences*, 2. Aufl. Holt, Rinehart and Winston, New York. –
+  `indicator_quantile(stat = "percent_rank", ties = "half")` (sekundär:
+  Angaben und Definition nach Wikipedia, „Percentile rank“; Buch nicht
+  eingesehen).
 - Fenwick, P. M. (1994). A New Data Structure for Cumulative Frequency Tables.
   *Software – Practice and Experience* 24(3), 327–336. – Ordnungsstruktur von
   `indicator_quantile` (Fenwick-Baum über die Ränge, O(log m) je Schritt).
@@ -606,6 +661,11 @@ Hyperparameter.
     `indicator_roc(type = "sign")`; Jegadeesh, N., Titman, S. (1993).
     Returns to Buying Winners and Selling Losers. *Journal of Finance* 48(1).
     – `indicator_roc(skip = …)`.
+  - Ardila-Alvarez, D., Forró, Z., Sornette, D. (2015). The Acceleration
+    Effect and Gamma Factor in Asset Pricing. *Swiss Finance Institute
+    Research Paper* 15-30, SSRN 2645882 (gelesen; Gl. 1 S. 3, Gl. 3 S. 4). –
+    `indicator_roc(accel = …)` (seit 1.7.1, experimentell; nur Definition und
+    Anstoß).
   - Lempérière, Y., Deremble, C., Seager, P., Potters, M., Bouchaud, J.-P.
     (2014). Two Centuries of Trend Following. *Journal of Investment
     Strategies* 3(3). – `indicator_distance(unit = "vol")`.
@@ -686,11 +746,21 @@ Hyperparameter.
     A. C. (1997). *The Econometrics of Financial Markets*. Princeton
     University Press, Gl. 2.4.39 und 2.4.43 (über Python `arch`). –
     `indicator_variance_ratio()` (überlappend, bias-korrigiert, z robust).
+  - Lo, A. W., MacKinlay, A. C. (1989). The size and power of the variance
+    ratio test in finite samples: A Monte Carlo investigation. *Journal of
+    Econometrics* 40(2), 203–238 (gelesen als NBER Technical Working Paper
+    66, Juni 1988: Abschnitte 3.1 und 4.1). – Faustregel q ≤ n/2 und untere
+    Schranke des Testwerts in der Hilfe von `indicator_variance_ratio()`.
   - Kritzman, M., Li, Y. (2010). Skulls, financial turbulence, and risk
     management. *Financial Analysts Journal* 66(5), 30–41 (gelesen);
     Kinlaw, W., Turkington, D. (2014). Correlation surprise. *Journal of
     Asset Management* 14(6), 385–399 (gelesen). – `indicator_turbulence()`
     (Fenster 2520 vor dem Tag, `per_asset`).
+  - Chow, G., Jacquier, E., Kritzman, M., Lowry, K. (1999). Optimal
+    portfolios in good times and bad. *Financial Analysts Journal* 55(3),
+    65–73. [doi:10.2469/faj.v55.n3.2273](https://doi.org/10.2469/faj.v55.n3.2273)
+    – in der Hilfe von `indicator_turbulence()` genannt (Angaben über
+    Crossref geprüft; Text nicht eingesehen).
 
 ## Numerische Grundlagen der eigenen Kerne
 
@@ -859,20 +929,20 @@ MS-GARCH-Schätzungen):
   Webseite, gemeinfrei („Consider these donated to the public domain.“).
   [howardhinnant.github.io](https://howardhinnant.github.io/date_algorithms.html)
   – Umrechnung Tage ↔ Kalenderdatum (`days_from_civil`, `civil_from_days`)
-  in den Engine-Kernen, `slc_rbase_date.cpp` und den Ports; siehe COPYRIGHTS.
+  in den Engine-Kernen, `slc_gka_rbase_date.cpp` und den Ports; siehe COPYRIGHTS.
 - Brent, R. P. (1973). *Algorithms for Minimization without Derivatives*.
   Prentice-Hall. – Verfahren von `optimize` (Netlib `fmin`), das Python und Julia
   aus R nachbilden, und von `zeroin` (XIRR im Kern, `sl_r_zeroin2`); siehe COPYRIGHTS.
 - Singleton, R. C. (1969). Algorithm 347: An efficient algorithm for sorting
   with minimal storage. *Communications of the ACM* 12(3), 185–187.
   [doi:10.1145/362875.362901](https://doi.org/10.1145/362875.362901) –
-  Quicksort in `qsort-body.c` von R, übersetzt in `slc_rbase_sort.cpp`;
+  Quicksort in `qsort-body.c` von R, übersetzt in `slc_gnu_rbase_sort.cpp`;
   siehe COPYRIGHTS.
 - Hoare, C. A. R. (1961). Algorithm 63: Partition; Algorithm 64:
   Quicksort; Algorithm 65: Find. *Communications of the ACM* 4(7),
-  321–322. – Auswahl für die partielle Sortierung in `slc_rbase_sort.cpp`.
+  321–322. – Auswahl für die partielle Sortierung in `slc_gnu_rbase_sort.cpp`.
 
-**Graphen der Vine-Copula** (`copula_vine_fit()`, seit 1.6.6, `core/slc_vine.cpp`):
+**Graphen der Vine-Copula** (`copula_vine_fit()`, seit 1.6.6, `core/slc_abh_vine.cpp`):
 
 - Kruskal, J. B. (1956). On the shortest spanning subtree of a graph and
   the traveling salesman problem. *Proceedings of the American Mathematical
@@ -908,8 +978,8 @@ Abhängigkeit. Angaben aus den DESCRIPTION-Dateien der genannten Fassungen:
 | TTR | 0.24.4.1 | Joshua Ulrich, Ethan B. Smith | GPL (≥ 2) | Prüforakel der Indikatorbibliothek (`tests/werkzeuge/indikatoren/`, seit 1.6.6) |
 | TA-Lib (ta-lib-python) | 0.8.3 (TA-Lib C 0.8.3) | John Benediktsson (Python-Hülle) | BSD-2-Clause | Prüforakel der Indikatorbibliothek (`tests/werkzeuge/indikatoren/`, seit 1.6.6) |
 | pyvinecopulib | 1.0.1 | Thibault Vatter, Thomas Nagler | MIT | Prüforakel der Copula-Familien (Dichte, h-Funktionen, Umkehrung, τ, Anpassung; seit 1.6.6, nur Entwicklung) |
-| VineCopula | 2.6.1 (2025-03-24) | Thomas Nagler, Ulf Schepsmeier, Jakob Stoeber, Eike Christian Brechmann, Benedikt Graeler, Tobias Erhardt (Autoren; dazu Beitragende) | GPL (≥ 2) | Prüforakel der Copula-Familien (`BiCopPDF`, `BiCopHfunc`, `BiCopHinv`; Zuordnung der Tawn-Typen), der Vine-Baumwahl (`RVineStructureSelect`), der Log-Likelihood (`RVineLogLik`) und der Simulation (`RVineSim`; seit 1.6.6, nur Entwicklung) |
-| rvinecopulib | 1.0.0.1.0 (2026-09-20) | Thomas Nagler, Thibault Vatter | GPL-3 | Prüforakel der Vine-Baumwahl und Log-Likelihood (`vinecop`) und Laufzeitvergleich (seit 1.6.6, nur Entwicklung) |
+| VineCopula | 2.6.1 (2025-03-24) | Thomas Nagler, Ulf Schepsmeier, Jakob Stoeber, Eike Christian Brechmann, Benedikt Graeler, Tobias Erhardt (Autoren; dazu Beitragende) | GPL (≥ 2) | Prüforakel der Copula-Familien (`BiCopPDF`, `BiCopHfunc`, `BiCopHinv`; Zuordnung der Tawn-Typen), der Vine-Baumwahl (`RVineStructureSelect`), der Log-Likelihood (`RVineLogLik`) und der Simulation (`RVineSim`; seit 1.6.6, nur Entwicklung); seit 1.7.1 gespeicherte Sollwerte der Familienwahl je Paar und je Vine-Kante (`BiCopSelect`, `RVineStructureSelect`, `RVineCopSelect`) in `tests/methodik/copula_pakete_soll.tsv` |
+| rvinecopulib | 1.0.0.1.0 (2026-09-20) | Thomas Nagler, Thibault Vatter | GPL-3 | Prüforakel der Vine-Baumwahl und Log-Likelihood (`vinecop`) und Laufzeitvergleich (seit 1.6.6, nur Entwicklung); seit 1.7.1 Erzeuger der Testdaten (`rbicop`) und gespeicherte Sollwerte der Familienwahl je Paar und je Vine-Kante (`bicop`, `vinecop`) in `tests/methodik/copula_pakete_*` |
 | copula | 1.1-7 (2026-02-19) | Marius Hofert, Ivan Kojadinovic, Martin Maechler, Jun Yan (Autoren; dazu Beitragende) | GPL (≥ 3) | Prüforakel der Galambos-Copula (`galambosCopula`: Dichte, Verteilung; seit 1.6.6, nur Entwicklung) |
 
 R selbst: R Core Team (2024). *R: A Language and Environment for

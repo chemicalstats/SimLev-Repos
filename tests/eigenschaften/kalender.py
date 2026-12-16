@@ -84,7 +84,7 @@ _ALIGN = (
                    "letzten vorhandenen Datum bleibt sie NA (range = \"all\"), bei jeder Füllung (locf, linear, none) "
                    "und jedem Kalender (day, union).",
     quelle="Hilfe series_align (fill: gefüllt wird nur innerhalb der Laufzeit)",
-    felder={"na_lage": gleich()}, bausteine=["series_align", "slc_prep.cpp:sl_cal_fill_real"])
+    felder={"na_lage": gleich()}, bausteine=["series_align", "slc_gka_prep.cpp:sl_cal_fill_real"])
 def _(k):
     for s in k.startwerte(3, 10):
         q = _quellen(k.rng(s))
@@ -106,7 +106,7 @@ def _(k):
                    "echten Wert der Quelle wahr, an denen ein Wert steht (gefüllter Wert); außerhalb der Laufzeit und "
                    "bei nicht gefüllten Lücken ist filled falsch und der Wert NA.",
     quelle="Hilfe series_align (Returns: filled, True = gefüllter Wert)",
-    felder={"werte": gleich(), "filled": gleich()}, bausteine=["series_align", "slc_prep.cpp"])
+    felder={"werte": gleich(), "filled": gleich()}, bausteine=["series_align", "slc_gka_prep.cpp"])
 def _(k):
     for s in k.startwerte(3, 10):
         q = _quellen(k.rng(s))
@@ -141,7 +141,7 @@ def _(k):
     quelle="Bündelplan B1, Abnahme (nie rückwärts füllen); Hilfe series_deflate (vor dem ersten bekannten Wert nicht "
            "zurückgefüllt)",
     felder={"wert": gleich(), "abschneiden": gleich(), "real": gleich(), "real_abschneiden": gleich()},
-    bausteine=["series_align", "series_deflate", "slc_prep.cpp"])
+    bausteine=["series_align", "series_deflate", "slc_gka_prep.cpp"])
 def _(k):
     for s in k.startwerte(3, 10):
         rng = k.rng(s)
@@ -270,7 +270,7 @@ _MAKRO = (("level", 0, "day"), ("level", 45, "day"), ("level", 1, "month"), ("mo
     "K-05", gesetz="Abschneidetest series_align_macro: Werte bis Tag t ändern sich nicht, wenn Makrowerte entfernt "
                    "oder verändert werden, deren Referenzdatum plus Verzug nach t liegt.",
     quelle="Hilfe series_align_macro (so, wie sie zum jeweiligen Tag bekannt waren); Strategie 5.2 (Abschneidetest)",
-    felder={"macro": gleich()}, bausteine=["series_align_macro", "slc_kal.cpp:sl_kal_macro"])
+    felder={"macro": gleich()}, bausteine=["series_align_macro", "slc_kon_kal.cpp:sl_kal_macro"])
 def _(k):
     for s in k.startwerte(3, 10):
         rng = k.rng(s)
@@ -298,7 +298,7 @@ def _(k):
     "K-16", gesetz="series_align_macro ohne Angabe von lag gilt erst nach dem Standardverzug von einem Monat: das "
                    "Ergebnis ist gleich dem mit lag = 1 und lag_unit = \"month\".",
     quelle="Bündelplan B1 (Antwort zu KAL-6: Standard 1 Monat Verzug)",
-    felder={"macro": gleich()}, bausteine=["series_align_macro", "slc_kal.cpp:sl_kal_macro"])
+    felder={"macro": gleich()}, bausteine=["series_align_macro", "slc_kon_kal.cpp:sl_kal_macro"])
 def _(k):
     for s in k.startwerte(2, 6):
         rng = k.rng(s)
@@ -333,7 +333,7 @@ def _tabellenformen(rng, n=420):
                    "nach t entfernt werden (Handelstagsreihe, Kalendertabelle mit filled, Kalendertabelle ohne "
                    "filled, auto und all).",
     quelle="Strategie 5.2 (Abschneidetest)",
-    felder={"maske": gleich()}, bausteine=["series_trading_days", "indicator_core_impl.h:trading_mask"])
+    felder={"maske": gleich()}, bausteine=["series_trading_days", "slk_gka_handel.h:trading_mask"])
 def _(k):
     for s in k.startwerte(3, 10):
         rng = k.rng(s)
@@ -376,7 +376,7 @@ def _verfahren():
                    "Handelstagen dieselben Indikator- und Signalwerte.",
     quelle="Bündelplan B1, Abnahme (gleiches Ergebnis für jede Tabellenform)",
     felder={"werte": gleich()},
-    bausteine=["series_align", "indicator_*", "signal_*", "indicator_core_impl.h:trading_mask"])
+    bausteine=["series_align", "indicator_*", "signal_*", "slk_gka_handel.h:trading_mask"])
 def _(k):
     for s in k.startwerte(2, 8):
         rng = k.rng(s)
@@ -395,7 +395,7 @@ def _(k):
     "K-15", gesetz="Rohtabelle mit NA am eigenen Feiertag einer Kursspalte gibt dieselben Werte wie die "
                    "Handelstagsreihe dieser Spalte.",
     quelle="Bündelplan B1, Abnahme (gleiches Ergebnis für jede Tabellenform)",
-    felder={"werte": gleich()}, bausteine=["indicator_*", "signal_*", "indicator_core_impl.h:trading_mask"])
+    felder={"werte": gleich()}, bausteine=["indicator_*", "signal_*", "slk_gka_handel.h:trading_mask"])
 def _(k):
     for s in k.startwerte(2, 8):
         rng = k.rng(s)
@@ -419,7 +419,7 @@ def _(k):
                    "Handelstagstabelle (an Zeilen ohne neuen Wert) halten den Vorwert.",
     quelle="Bündelplan B1, Abnahme (gleiches Ergebnis für jede Tabellenform); Antwort zu KAL-7 (Kalendertage)",
     felder={"werte": gleich()},
-    bausteine=["indicator_ma", "signal_threshold", "slc_kal.cpp:sl_kal_raster", "slc_kal.cpp:sl_kal_spalte"])
+    bausteine=["indicator_ma", "signal_threshold", "slc_gka_kal.cpp:sl_kal_raster", "slc_gka_kal.cpp:sl_kal_spalte"])
 def _(k):
     for s in k.startwerte(3, 10):
         rng = k.rng(s)
@@ -455,7 +455,7 @@ def _(k):
                    "Zeile steht: bei trading_days = \"auto\" ohne filled ist dann jede Zeile, deren Kurs den Kurs der "
                    "Vorzeile wiederholt, kein Handelstag, jede andere Zeile mit Kurs ein Handelstag.",
     quelle="Hilfe indicator_ma (Handelstage: Kalendertagsdaten = mindestens eine Zeile auf einem Sonntag)",
-    felder={"maske": gleich()}, bausteine=["series_trading_days", "indicator_core_impl.h:trading_mask"])
+    felder={"maske": gleich()}, bausteine=["series_trading_days", "slk_gka_handel.h:trading_mask"])
 def _(k):
     for s in k.startwerte(4, 20):
         rng = k.rng(s)
@@ -479,7 +479,7 @@ def _(k):
                    "bleiben die übrigen Zeilen, wie sie mit Kurs wären (ohne filled vergleicht die Erkennung "
                    "unveränderter Kurse mit der Vorzeile, siehe KAL-4).",
     quelle="Bündelplan B1 (Antwort zu KAL-2: Lücken in Kursspalten übersprungen)",
-    felder={"maske": gleich()}, bausteine=["series_trading_days", "indicator_core_impl.h:trading_mask"])
+    felder={"maske": gleich()}, bausteine=["series_trading_days", "slk_gka_handel.h:trading_mask"])
 def _(k):
     for s in k.startwerte(2, 8):
         rng = k.rng(s)
@@ -593,7 +593,7 @@ def _tage(rng, n, start="2015-01-02", art="handelstage"):
     "K-09", gesetz="index_money_market mit Zins 0 und Abschlag 0 bleibt auf dem Startwert; mit festem Zins gilt "
                    "I_t = I_{t-1}(1 + i/100 · Δt/B).",
     quelle="Hilfe index_money_market (Formel)",
-    felder={"start": gleich(), "kette": toleranz(c=C_KETTE)}, bausteine=["index_money_market", "slc_idx.cpp"])
+    felder={"start": gleich(), "kette": toleranz(c=C_KETTE)}, bausteine=["index_money_market", "slc_idx_idx.cpp"])
 def _(k):
     for s in k.startwerte(3, 10):
         rng = k.rng(s)
@@ -624,7 +624,7 @@ def _(k):
                    "P_t/P_{t-1} − 1).",
     quelle="Hilfe index_total_return (Formel)",
     felder={"index": toleranz(c=C_KETTE, bezug="feld"), "rendite": toleranz(c=C_KETTE, bezug="feld")},
-    bausteine=["index_total_return", "slc_idx.cpp"])
+    bausteine=["index_total_return", "slc_idx_idx.cpp"])
 def _(k):
     for s in k.startwerte(3, 10):
         rng = k.rng(s)
@@ -646,7 +646,7 @@ def _(k):
 @eigenschaft(
     "K-11", gesetz="series_leverage mit Hebel 1, Zins 0, TER 0 und Spread 0 ist proportional zum Index.",
     quelle="Hilfe series_leverage (MSCI-Formel)",
-    felder={"hebel": toleranz(c=C_KETTE, bezug="feld")}, bausteine=["series_leverage", "slc_idx.cpp:sl_idx_leverage"])
+    felder={"hebel": toleranz(c=C_KETTE, bezug="feld")}, bausteine=["series_leverage", "slc_kon_idx.cpp:sl_idx_leverage"])
 def _(k):
     for s in k.startwerte(3, 10):
         rng = k.rng(s)
@@ -773,7 +773,7 @@ def _(k):
 @eigenschaft(
     "K-17", gesetz="index_bond mit konstanter Rendite y wächst geometrisch mit y p. a.: I_t = I_0 (1 + y)^(Tage/365,25).",
     quelle="Bündelplan B1, Abnahme (geschlossene Lösung E-BOND)",
-    felder={"index": toleranz(1e-12)}, bausteine=["index_bond", "slc_idx.cpp:sl_idx_bond"])
+    felder={"index": toleranz(1e-12)}, bausteine=["index_bond", "slc_idx_idx.cpp:sl_idx_bond"])
 def _(k):
     for s in k.startwerte(2, 8):
         rng = k.rng(s)

@@ -444,13 +444,13 @@ Anlagestrategie (4 Assets)
 ================================
 
 AKTIEN:
-  Klasse: etf | Anteil: 40% | Steuer: investment_fund
+  Klasse: etf | Anteil: 40.0% | Steuer: investment_fund
 ANLEIHEN:
-  Klasse: etf | Anteil: 30% | Steuer: investment_fund
+  Klasse: etf | Anteil: 30.0% | Steuer: investment_fund
 ROHSTOFFE:
-  Klasse: etc | Anteil: 15% | Steuer: capital_gains
+  Klasse: etc | Anteil: 15.0% | Steuer: capital_gains
 MFUTURES:
-  Klasse: etf | Anteil: 15% | Steuer: investment_fund
+  Klasse: etf | Anteil: 15.0% | Steuer: investment_fund
 ```
 
 </details>
@@ -477,13 +477,13 @@ Anlagestrategie (4 Assets)
 ================================
 
 AKTIEN:
-  Klasse: etf | Anteil: 40% | Steuer: investment_fund
+  Klasse: etf | Anteil: 40.0% | Steuer: investment_fund
 ANLEIHEN:
-  Klasse: etf | Anteil: 30% | Steuer: investment_fund
+  Klasse: etf | Anteil: 30.0% | Steuer: investment_fund
 ROHSTOFFE:
-  Klasse: etc | Anteil: 15% | Steuer: capital_gains
+  Klasse: etc | Anteil: 15.0% | Steuer: capital_gains
 MFUTURES:
-  Klasse: etf | Anteil: 15% | Steuer: investment_fund
+  Klasse: etf | Anteil: 15.0% | Steuer: investment_fund
 ```
 
 </details>
@@ -510,13 +510,13 @@ Anlagestrategie (4 Assets)
 ================================
 
 AKTIEN:
-  Klasse: etf | Anteil: 40% | Steuer: investment_fund
+  Klasse: etf | Anteil: 40.0% | Steuer: investment_fund
 ANLEIHEN:
-  Klasse: etf | Anteil: 30% | Steuer: investment_fund
+  Klasse: etf | Anteil: 30.0% | Steuer: investment_fund
 ROHSTOFFE:
-  Klasse: etc | Anteil: 15% | Steuer: capital_gains
+  Klasse: etc | Anteil: 15.0% | Steuer: capital_gains
 MFUTURES:
-  Klasse: etf | Anteil: 15% | Steuer: investment_fund
+  Klasse: etf | Anteil: 15.0% | Steuer: investment_fund
 ```
 
 </details>
@@ -561,42 +561,42 @@ res_mix
 
   Wertentwicklung
   ─────────────────────
-  CAGR:             +7.43% (geldgewichtet, XIRR)
-  TTWROR:           +7.58% (zeitgewichtet)
-  Endwert:          201501.11 EUR
+  CAGR:             +7.46% (geldgewichtet, XIRR)
+  TTWROR:           +7.60% (zeitgewichtet)
+  Endwert:          202395.47 EUR
   Eingezahlt:       81700.00 EUR (Start + Sparraten)
 
   Risiko (zeitgewichtet, ohne Einzahlungseffekte)
   ─────────────────────
-  Max. Drawdown:    12.59%
-  Mittl. Drawdown:  3.48%
-  Ulcer Index:      0.0427
-  Längster DD:      712 Tage
+  Max. Drawdown:    12.54%
+  Mittl. DD je Tag: 3.49%
+  Ulcer Index:      0.0429
+  Längster DD:      712 Tage unter dem Hoch
   Mittl. Erholung:  30 Tage
 
   Kennzahlen
   ─────────────────────
-  Sharpe:           +1.016
-  Sortino:          +1.518
-  Calmar:           +0.601
-  Omega:            +1.171
-  Gain/Pain:        +0.171
-  Serenity:         +1.284
-  Martin Ratio:     +1.775
+  Sharpe:           +1.018
+  Sortino:          +1.523
+  Calmar:           +0.606
+  Omega:            +1.172
+  Gain/Pain:        +0.172
+  Serenity:         +1.274
+  Martin Ratio:     +1.772
   (Calmar, Serenity, Martin mit TTWROR)
 
   Verteilung
   ─────────────────────
   Mittel je Tag:    +0.0291%
-  Std.-Abw. je Tag: 0.4621%
-  Schiefe:          0.023
-  Wölbung:          -0.012
+  Std.-Abw. je Tag: 0.4626%
+  Schiefe:          0.027
+  Wölbung:          -0.023
 
   Steuern
   ─────────────────────
-  Gezahlte Steuern: 6637.06 EUR
+  Gezahlte Steuern: 6091.55 EUR
   Verlustvortrag:   0.00 EUR (§ 20) / 0.00 EUR (§ 23)
-  SPB genutzt:      13769.25 EUR (Ersparnis: 3631.64 EUR)
+  SPB genutzt:      13750.74 EUR (Ersparnis: 3626.76 EUR)
 
 ══════════════════════════════════════════════════════════════
 ```
@@ -626,42 +626,42 @@ print(res_mix)
 
   Wertentwicklung
   ─────────────────────
-  CAGR:             +7.43% (geldgewichtet, XIRR)
-  TTWROR:           +7.58% (zeitgewichtet)
-  Endwert:          201501.11 EUR
+  CAGR:             +7.46% (geldgewichtet, XIRR)
+  TTWROR:           +7.60% (zeitgewichtet)
+  Endwert:          202395.47 EUR
   Eingezahlt:       81700.00 EUR (Start + Sparraten)
 
   Risiko (zeitgewichtet, ohne Einzahlungseffekte)
   ─────────────────────
-  Max. Drawdown:    12.59%
-  Mittl. Drawdown:  3.48%
-  Ulcer Index:      0.0427
-  Längster DD:      712 Tage
+  Max. Drawdown:    12.54%
+  Mittl. DD je Tag: 3.49%
+  Ulcer Index:      0.0429
+  Längster DD:      712 Tage unter dem Hoch
   Mittl. Erholung:  30 Tage
 
   Kennzahlen
   ─────────────────────
-  Sharpe:           +1.016
-  Sortino:          +1.518
-  Calmar:           +0.601
-  Omega:            +1.171
-  Gain/Pain:        +0.171
-  Serenity:         +1.284
-  Martin Ratio:     +1.775
+  Sharpe:           +1.018
+  Sortino:          +1.523
+  Calmar:           +0.606
+  Omega:            +1.172
+  Gain/Pain:        +0.172
+  Serenity:         +1.274
+  Martin Ratio:     +1.772
   (Calmar, Serenity, Martin mit TTWROR)
 
   Verteilung
   ─────────────────────
   Mittel je Tag:    +0.0291%
-  Std.-Abw. je Tag: 0.4621%
-  Schiefe:          0.023
-  Wölbung:          -0.012
+  Std.-Abw. je Tag: 0.4626%
+  Schiefe:          0.027
+  Wölbung:          -0.023
 
   Steuern
   ─────────────────────
-  Gezahlte Steuern: 6637.06 EUR
+  Gezahlte Steuern: 6091.55 EUR
   Verlustvortrag:   0.00 EUR (§ 20) / 0.00 EUR (§ 23)
-  SPB genutzt:      13769.25 EUR (Ersparnis: 3631.64 EUR)
+  SPB genutzt:      13750.74 EUR (Ersparnis: 3626.76 EUR)
 
 ══════════════════════════════════════════════════════════════
 ```
@@ -691,55 +691,54 @@ display(res_mix)
 
   Wertentwicklung
   ─────────────────────
-  CAGR:             +7.43% (geldgewichtet, XIRR)
-  TTWROR:           +7.58% (zeitgewichtet)
-  Endwert:          201501.11 EUR
+  CAGR:             +7.46% (geldgewichtet, XIRR)
+  TTWROR:           +7.60% (zeitgewichtet)
+  Endwert:          202395.47 EUR
   Eingezahlt:       81700.00 EUR (Start + Sparraten)
 
   Risiko (zeitgewichtet, ohne Einzahlungseffekte)
   ─────────────────────
-  Max. Drawdown:    12.59%
-  Mittl. Drawdown:  3.48%
-  Ulcer Index:      0.0427
-  Längster DD:      712 Tage
+  Max. Drawdown:    12.54%
+  Mittl. DD je Tag: 3.49%
+  Ulcer Index:      0.0429
+  Längster DD:      712 Tage unter dem Hoch
   Mittl. Erholung:  30 Tage
 
   Kennzahlen
   ─────────────────────
-  Sharpe:           +1.016
-  Sortino:          +1.518
-  Calmar:           +0.601
-  Omega:            +1.171
-  Gain/Pain:        +0.171
-  Serenity:         +1.284
-  Martin Ratio:     +1.775
+  Sharpe:           +1.018
+  Sortino:          +1.523
+  Calmar:           +0.606
+  Omega:            +1.172
+  Gain/Pain:        +0.172
+  Serenity:         +1.274
+  Martin Ratio:     +1.772
   (Calmar, Serenity, Martin mit TTWROR)
 
   Verteilung
   ─────────────────────
   Mittel je Tag:    +0.0291%
-  Std.-Abw. je Tag: 0.4621%
-  Schiefe:          0.023
-  Wölbung:          -0.012
+  Std.-Abw. je Tag: 0.4626%
+  Schiefe:          0.027
+  Wölbung:          -0.023
 
   Steuern
   ─────────────────────
-  Gezahlte Steuern: 6637.06 EUR
+  Gezahlte Steuern: 6091.55 EUR
   Verlustvortrag:   0.00 EUR (§ 20) / 0.00 EUR (§ 23)
-  SPB genutzt:      13769.25 EUR (Ersparnis: 3631.64 EUR)
+  SPB genutzt:      13750.74 EUR (Ersparnis: 3626.76 EUR)
 
 ══════════════════════════════════════════════════════════════
 ```
 
 </details>
 
-**Einordnung:** Aus 81.700 EUR Einzahlungen werden 201.501 EUR,
-eine geldgewichtete Rendite (XIRR) von 7,43 % p. a. Der größte Rückgang
-des zeitgewichteten Wertindex beträgt 12,59 %. Bis zum Ende der
-Ansparphase hat die Mischung 6.637 EUR Steuern gezahlt; der
-Sparer-Pauschbetrag hat 13.769 EUR Erträge freigestellt und 3.632 EUR
-Steuer gespart. Die Gewinne, die noch im Depot stecken, sind dabei noch
-nicht versteuert.
+**Einordnung:** Aus 81.700 EUR Einzahlungen werden 202.395 EUR, eine
+geldgewichtete Rendite (XIRR) von 7,46 % p. a. Der größte Rückgang des
+zeitgewichteten Wertindex beträgt 12,54 %. Bis zum Ende der Ansparphase hat
+die Mischung 6.092 EUR Steuern gezahlt; der Sparer-Pauschbetrag hat 13.751
+EUR Erträge freigestellt und 3.627 EUR Steuer gespart. Die Gewinne, die noch
+im Depot stecken, sind dabei noch nicht versteuert.
 
 ### Was die Steuer kostet
 
@@ -764,9 +763,9 @@ show_values(final_value_no_tax         = tail(no_tax$worth, 1),
 
 ```text
 final_value_no_tax                210344.72
-final_value_with_tax              201501.11
-taxes_mix                           6637.06
-taxes_60_40                         3110.90
+final_value_with_tax              202395.47
+taxes_mix                           6091.55
+taxes_60_40                         2000.49
 taxes_mix_no_rebalancing             840.50
 taxes_60_40_no_rebalancing          1069.04
 ```
@@ -788,9 +787,9 @@ show_values(final_value_no_tax=no_tax.worth[-1],
 
 ```text
 final_value_no_tax                210344.72
-final_value_with_tax              201501.11
-taxes_mix                           6637.06
-taxes_60_40                         3110.90
+final_value_with_tax              202395.47
+taxes_mix                           6091.55
+taxes_60_40                         2000.49
 taxes_mix_no_rebalancing             840.50
 taxes_60_40_no_rebalancing          1069.04
 ```
@@ -812,26 +811,28 @@ show_values(final_value_no_tax         = no_tax.worth[end],
 
 ```text
 final_value_no_tax                210344.72
-final_value_with_tax              201501.11
-taxes_mix                           6637.06
-taxes_60_40                         3110.90
+final_value_with_tax              202395.47
+taxes_mix                           6091.55
+taxes_60_40                         2000.49
 taxes_mix_no_rebalancing             840.50
 taxes_60_40_no_rebalancing          1069.04
 ```
 
 </details>
 
-**Einordnung:** Ohne Steuer stünden am Ende 210.345 EUR im
-Depot, 8.844 EUR mehr. Die Mischung zahlt mehr als doppelt so viel Steuer
-wie 60/40 (6.637 gegen 3.111 EUR). Das liegt am Rebalancing: Ohne
-Umschichten zahlt die Mischung sogar weniger als 60/40 (841 gegen
-1.069 EUR). Rebalancing verkauft, was gestiegen ist, und realisiert damit
-Gewinne; die des Rohstoff-ETC sind ohne Teilfreistellung voll
-steuerpflichtig. Mit
+**Einordnung:** Ohne Steuer stünden am Ende 210.345 EUR im Depot, 7.949 EUR
+mehr. Die Mischung zahlt rund dreimal so viel Steuer wie 60/40 (6.092 gegen
+2.000 EUR). Das liegt am Rebalancing: Ohne Umschichten zahlt die Mischung
+sogar weniger als 60/40 (841 gegen 1.069 EUR). Rebalancing verkauft, was
+gestiegen ist, und realisiert damit Gewinne; die des Rohstoff-ETC sind ohne
+Teilfreistellung voll steuerpflichtig. Wie knapp solche Schwellen sein
+können, zeigt 60/40: An einem Termin liegt die Abweichung zwischen 4,92 und
+4,93 Prozentpunkten, also knapp unter dem Band von 5. Mit einem Band von 4,9
+würde dort umgeschichtet, und 60/40 zahlte 3.137 statt 2.000 EUR Steuer. Mit
 `income = income_tariff()` und `guenstigerpruefung = TRUE` rechnet
 `simulation()` die Veranlagung mit dem Einkommensteuertarif je Jahr
-(`tax_report$tariff_years`); Abschnitt „Entnahmephase mit Steuer“ nutzt das für die
-Entnahmephase.
+(`tax_report$tariff_years`); Abschnitt „Entnahmephase mit Steuer“ nutzt das
+für die Entnahmephase.
 
 ### Auswertung und Dashboard
 
@@ -855,30 +856,30 @@ plot(res_mix)
   Zeitraum: 2005-01-03 bis 2024-12-31 (20.0 Jahre)
 
                                  classic         mix
-  Gesamtrendite                 323.36 %    330.51 %
-  CAGR (TWR)                      7.49 %      7.58 %
-  MWRR (geldgewichtet)            6.73 %      7.43 %
-  Volatilität p. a.              10.25 %      7.46 %
-  Sharpe                           0.756       1.016
-  Sortino                          1.113       1.520
-  Calmar                           0.372       0.601
-  Max. Drawdown                  20.10 %     12.59 %
+  Gesamtrendite                 320.54 %    332.49 %
+  CAGR (TWR)                      7.45 %      7.60 %
+  MWRR (geldgewichtet)            6.67 %      7.46 %
+  Volatilität p. a.              10.12 %      7.47 %
+  Sharpe                           0.761       1.019
+  Sortino                          1.121       1.524
+  Calmar                           0.385       0.606
+  Max. Drawdown                  19.35 %     12.54 %
 ...
-  Steuern                          3 111       6 637
+  Steuern                          2 000       6 092
 
   Gegen Benchmark 'classic'
                                      mix
-  Alpha p. a.                     2.44 %
-  Beta                             0.664
+  Alpha p. a.                     2.43 %
+  Beta                             0.673
   Korrelation                      0.912
   R²                               0.832
-  Up-Capture                       0.748
-  Down-Capture                     0.569
+  Up-Capture                       0.759
+  Down-Capture                     0.581
   Capture Spread                   0.179
-  Aktive Rendite p. a.            0.09 %
-  Tracking Error                  4.60 %
-  Information Ratio               -0.035
-  M² (Modigliani)                10.42 %
+  CAGR-Differenz p. a.            0.15 %
+  Tracking Error                  4.51 %
+  Information Ratio               -0.020
+  M² (Modigliani)                10.31 %
 ══════════════════════════════════════════════════════════════
 ```
 
@@ -900,30 +901,30 @@ res_mix.plot()
   Zeitraum: 2005-01-03 bis 2024-12-31 (20.0 Jahre)
 
                                  classic         mix
-  Gesamtrendite                 323.36 %    330.51 %
-  CAGR (TWR)                      7.49 %      7.58 %
-  MWRR (geldgewichtet)            6.73 %      7.43 %
-  Volatilität p. a.              10.25 %      7.46 %
-  Sharpe                           0.756       1.016
-  Sortino                          1.113       1.520
-  Calmar                           0.372       0.601
-  Max. Drawdown                  20.10 %     12.59 %
+  Gesamtrendite                 320.54 %    332.49 %
+  CAGR (TWR)                      7.45 %      7.60 %
+  MWRR (geldgewichtet)            6.67 %      7.46 %
+  Volatilität p. a.              10.12 %      7.47 %
+  Sharpe                           0.761       1.019
+  Sortino                          1.121       1.524
+  Calmar                           0.385       0.606
+  Max. Drawdown                  19.35 %     12.54 %
 ...
-  Steuern                          3 111       6 637
+  Steuern                          2 000       6 092
 
   Gegen Benchmark 'classic'
                                      mix
-  Alpha p. a.                     2.44 %
-  Beta                             0.664
+  Alpha p. a.                     2.43 %
+  Beta                             0.673
   Korrelation                      0.912
   R²                               0.832
-  Up-Capture                       0.748
-  Down-Capture                     0.569
+  Up-Capture                       0.759
+  Down-Capture                     0.581
   Capture Spread                   0.179
-  Aktive Rendite p. a.            0.09 %
-  Tracking Error                  4.60 %
-  Information Ratio               -0.035
-  M² (Modigliani)                10.42 %
+  CAGR-Differenz p. a.            0.15 %
+  Tracking Error                  4.51 %
+  Information Ratio               -0.020
+  M² (Modigliani)                10.31 %
 ══════════════════════════════════════════════════════════════
 ```
 
@@ -945,30 +946,30 @@ plot_dashboard(res_mix)
   Zeitraum: 2005-01-03 bis 2024-12-31 (20.0 Jahre)
 
                                  classic         mix
-  Gesamtrendite                 323.36 %    330.51 %
-  CAGR (TWR)                      7.49 %      7.58 %
-  MWRR (geldgewichtet)            6.73 %      7.43 %
-  Volatilität p. a.              10.25 %      7.46 %
-  Sharpe                           0.756       1.016
-  Sortino                          1.113       1.520
-  Calmar                           0.372       0.601
-  Max. Drawdown                  20.10 %     12.59 %
+  Gesamtrendite                 320.54 %    332.49 %
+  CAGR (TWR)                      7.45 %      7.60 %
+  MWRR (geldgewichtet)            6.67 %      7.46 %
+  Volatilität p. a.              10.12 %      7.47 %
+  Sharpe                           0.761       1.019
+  Sortino                          1.121       1.524
+  Calmar                           0.385       0.606
+  Max. Drawdown                  19.35 %     12.54 %
 ...
-  Steuern                          3 111       6 637
+  Steuern                          2 000       6 092
 
   Gegen Benchmark 'classic'
                                      mix
-  Alpha p. a.                     2.44 %
-  Beta                             0.664
+  Alpha p. a.                     2.43 %
+  Beta                             0.673
   Korrelation                      0.912
   R²                               0.832
-  Up-Capture                       0.748
-  Down-Capture                     0.569
+  Up-Capture                       0.759
+  Down-Capture                     0.581
   Capture Spread                   0.179
-  Aktive Rendite p. a.            0.09 %
-  Tracking Error                  4.60 %
-  Information Ratio               -0.035
-  M² (Modigliani)                10.42 %
+  CAGR-Differenz p. a.            0.15 %
+  Tracking Error                  4.51 %
+  Information Ratio               -0.020
+  M² (Modigliani)                10.31 %
 ══════════════════════════════════════════════════════════════
 ```
 
@@ -978,15 +979,14 @@ plot_dashboard(res_mix)
   <img src="assets/README-ansparphase.png" alt="Dashboard der Ansparphase mit vier Anlageklassen" width="100%" />
 </p>
 
-**Einordnung:** Die Mischung schwankt weniger als 60/40
-(Volatilität 7,46 % gegen 10,25 %, größter Rückgang 12,59 % gegen 20,10 %)
-und hat die höhere Sharpe Ratio (1,016 gegen 0,756). Die zeitgewichtete
-Rendite ist etwas höher (7,58 % gegen 7,49 % p. a.), die geldgewichtete
-ebenfalls (7,43 % gegen 6,73 %). Gegenüber 60/40 fängt sie
-57 % der Verluste, aber 75 % der Gewinne ein (Down- und Up-Capture); das
-Beta liegt bei 0,66. Das Dashboard zeigt Depotwert und Einzahlungen,
-Drawdowns, die Verteilung der Tagesrenditen, rollierende Renditen,
-Monatsrenditen und die wichtigsten Kennzahlen.
+**Einordnung:** Die Mischung schwankt weniger als 60/40 (Volatilität 7,47 %
+gegen 10,12 %, größter Rückgang 12,54 % gegen 19,35 %) und hat die höhere
+Sharpe Ratio (1,019 gegen 0,761). Die zeitgewichtete Rendite ist etwas höher
+(7,60 % gegen 7,45 % p. a.), die geldgewichtete ebenfalls (7,46 % gegen 6,67
+%). Gegenüber 60/40 fängt sie 58 % der Verluste, aber 76 % der Gewinne ein
+(Down- und Up-Capture); das Beta liegt bei 0,67. Das Dashboard zeigt
+Depotwert und Einzahlungen, Drawdowns, die Verteilung der Tagesrenditen,
+rollierende Renditen, Monatsrenditen und die wichtigsten Kennzahlen.
 
 ### Robustheit: Bootstrap-Studie und Regime
 
@@ -1019,36 +1019,36 @@ show_values(p_drawdown_over_20_classic = p$probability[1], p_drawdown_over_20_mi
 ══════════════════════════════════════════════════════════════
                  SimLev Bootstrap-Studie
 ══════════════════════════════════════════════════════════════
-  Verfahren: stationary | Pfade: 100 | Pfadlänge: 5216 Tage
+  Verfahren: stationary | Pfade: 100 | Pfadlänge: 5216 Zeilen
 
   cagr (mit Sparplan geldgewichtet, XIRR)
   Strategie          Mittel        q05       q25       q50       q75       q95
-  classic             7.29%      3.98%     6.09%     7.03%     8.57%    10.90%
-  mix                 7.50%      5.38%     6.63%     7.37%     8.29%    10.13%
+  classic             7.30%      3.99%     6.09%     7.02%     8.57%    10.92%
+  mix                 7.52%      5.40%     6.63%     7.38%     8.36%    10.11%
 
   ttwror
   Strategie          Mittel        q05       q25       q50       q75       q95
-  classic             7.30%      4.31%     6.03%     7.28%     8.22%    10.86%
-  mix                 7.54%      5.17%     6.67%     7.45%     8.38%    10.57%
+  classic             7.30%      4.31%     6.03%     7.28%     8.24%    10.89%
+  mix                 7.56%      5.18%     6.68%     7.48%     8.40%    10.55%
 
   max_drawdown
   Strategie          Mittel        q05       q25       q50       q75       q95
-  classic            22.28%     15.40%    19.39%    20.66%    25.15%    31.53%
-  mix                13.96%     10.47%    11.98%    13.25%    15.83%    18.72%
+  classic            22.29%     15.40%    19.37%    20.67%    25.16%    31.53%
+  mix                13.97%     10.60%    12.01%    13.26%    15.79%    18.72%
 
   sharpe
   Strategie          Mittel        q05       q25       q50       q75       q95
-  classic             0.737      0.458     0.619     0.737     0.823     1.051
-  mix                 1.002      0.722     0.898     1.007     1.103     1.371
+  classic             0.737      0.457     0.620     0.738     0.823     1.050
+  mix                 1.003      0.722     0.895     1.008     1.102     1.368
 
 ...
   final_value
   Strategie          Mittel        q05       q25       q50       q75       q95
-  classic            206920     130492    169694    191302    233713    318455
-  mix                207645     155203    181858    199937    225451    287417
+  classic            207097     130528    169697    191230    233877    319374
+  mix                208264     155472    181765    200103    227372    286511
 ══════════════════════════════════════════════════════════════
-p_drawdown_over_20_classic             0.62
-p_drawdown_over_20_mix                 0.03
+p_drawdown_over_20_classic             0.63
+p_drawdown_over_20_mix                 0.04
 ```
 
 </details>
@@ -1073,36 +1073,36 @@ show_values(p_drawdown_over_20_classic=p["probability"][0], p_drawdown_over_20_m
 ══════════════════════════════════════════════════════════════
                  SimLev Bootstrap-Studie
 ══════════════════════════════════════════════════════════════
-  Verfahren: stationary | Pfade: 100 | Pfadlänge: 5216 Tage
+  Verfahren: stationary | Pfade: 100 | Pfadlänge: 5216 Zeilen
 
   cagr (mit Sparplan geldgewichtet, XIRR)
   Strategie          Mittel        q05       q25       q50       q75       q95
-  classic             7.29%      3.98%     6.09%     7.03%     8.57%    10.90%
-  mix                 7.50%      5.38%     6.63%     7.37%     8.29%    10.13%
+  classic             7.30%      3.99%     6.09%     7.02%     8.57%    10.92%
+  mix                 7.52%      5.40%     6.63%     7.38%     8.36%    10.11%
 
   ttwror
   Strategie          Mittel        q05       q25       q50       q75       q95
-  classic             7.30%      4.31%     6.03%     7.28%     8.22%    10.86%
-  mix                 7.54%      5.17%     6.67%     7.45%     8.38%    10.57%
+  classic             7.30%      4.31%     6.03%     7.28%     8.24%    10.89%
+  mix                 7.56%      5.18%     6.68%     7.48%     8.40%    10.55%
 
   max_drawdown
   Strategie          Mittel        q05       q25       q50       q75       q95
-  classic            22.28%     15.40%    19.39%    20.66%    25.15%    31.53%
-  mix                13.96%     10.47%    11.98%    13.25%    15.83%    18.72%
+  classic            22.29%     15.40%    19.37%    20.67%    25.16%    31.53%
+  mix                13.97%     10.60%    12.01%    13.26%    15.79%    18.72%
 
   sharpe
   Strategie          Mittel        q05       q25       q50       q75       q95
-  classic             0.737      0.458     0.619     0.737     0.823     1.051
-  mix                 1.002      0.722     0.898     1.007     1.103     1.371
+  classic             0.737      0.457     0.620     0.738     0.823     1.050
+  mix                 1.003      0.722     0.895     1.008     1.102     1.368
 
 ...
   final_value
   Strategie          Mittel        q05       q25       q50       q75       q95
-  classic            206920     130492    169694    191302    233713    318455
-  mix                207645     155203    181858    199937    225451    287417
+  classic            207097     130528    169697    191230    233877    319374
+  mix                208264     155472    181765    200103    227372    286511
 ══════════════════════════════════════════════════════════════
-p_drawdown_over_20_classic             0.62
-p_drawdown_over_20_mix                 0.03
+p_drawdown_over_20_classic             0.63
+p_drawdown_over_20_mix                 0.04
 ```
 
 </details>
@@ -1127,48 +1127,48 @@ show_values(p_drawdown_over_20_classic = p["probability"][1], p_drawdown_over_20
 ══════════════════════════════════════════════════════════════
                  SimLev Bootstrap-Studie
 ══════════════════════════════════════════════════════════════
-  Verfahren: stationary | Pfade: 100 | Pfadlänge: 5216 Tage
+  Verfahren: stationary | Pfade: 100 | Pfadlänge: 5216 Zeilen
 
   cagr (mit Sparplan geldgewichtet, XIRR)
   Strategie          Mittel        q05       q25       q50       q75       q95
-  classic             7.29%      3.98%     6.09%     7.03%     8.57%    10.90%
-  mix                 7.50%      5.38%     6.63%     7.37%     8.29%    10.13%
+  classic             7.30%      3.99%     6.09%     7.02%     8.57%    10.92%
+  mix                 7.52%      5.40%     6.63%     7.38%     8.36%    10.11%
 
   ttwror
   Strategie          Mittel        q05       q25       q50       q75       q95
-  classic             7.30%      4.31%     6.03%     7.28%     8.22%    10.86%
-  mix                 7.54%      5.17%     6.67%     7.45%     8.38%    10.57%
+  classic             7.30%      4.31%     6.03%     7.28%     8.24%    10.89%
+  mix                 7.56%      5.18%     6.68%     7.48%     8.40%    10.55%
 
   max_drawdown
   Strategie          Mittel        q05       q25       q50       q75       q95
-  classic            22.28%     15.40%    19.39%    20.66%    25.15%    31.53%
-  mix                13.96%     10.47%    11.98%    13.25%    15.83%    18.72%
+  classic            22.29%     15.40%    19.37%    20.67%    25.16%    31.53%
+  mix                13.97%     10.60%    12.01%    13.26%    15.79%    18.72%
 
   sharpe
   Strategie          Mittel        q05       q25       q50       q75       q95
-  classic             0.737      0.458     0.619     0.737     0.823     1.051
-  mix                 1.002      0.722     0.898     1.007     1.103     1.371
+  classic             0.737      0.457     0.620     0.738     0.823     1.050
+  mix                 1.003      0.722     0.895     1.008     1.102     1.368
 
 ...
   final_value
   Strategie          Mittel        q05       q25       q50       q75       q95
-  classic            206920     130492    169694    191302    233713    318455
-  mix                207645     155203    181858    199937    225451    287417
+  classic            207097     130528    169697    191230    233877    319374
+  mix                208264     155472    181765    200103    227372    286511
 ══════════════════════════════════════════════════════════════
-p_drawdown_over_20_classic             0.62
-p_drawdown_over_20_mix                 0.03
+p_drawdown_over_20_classic             0.63
+p_drawdown_over_20_mix                 0.04
 ```
 
 </details>
 
-Über 100 Pfade bleibt das Bild aus Abschnitt „Ansparphase mit `simulation()`“
-bestehen: Die Mischung hat in allen gezeigten Quantilen die höhere Sharpe
-Ratio und den kleineren größten Rückgang (im 95-%-Quantil 18,72 % gegen
-31,53 %). Einen Rückgang von mehr als 20 % erleben 62 % der Pfade von
-60/40, aber nur 3 % der Pfade der Mischung. Auch bei der Rendite liegt die
-Mischung im Median leicht vorn (XIRR 7,37 % gegen 7,03 %); 60/40 streut
-breiter (5-%-Quantil 3,98 % gegen 5,38 %, 95-%-Quantil 10,90 % gegen
-10,13 %). Der echte Lauf der Mischung (7,43 %) liegt zwischen Median und
+Über 100 Pfade bleibt das Bild aus Abschnitt „Ansparphase mit
+`simulation()`“ bestehen: Die Mischung hat in allen gezeigten Quantilen die
+höhere Sharpe Ratio und den kleineren größten Rückgang (im 95-%-Quantil
+18,72 % gegen 31,53 %). Einen Rückgang von mehr als 20 % erleben 63 % der
+Pfade von 60/40, aber nur 4 % der Pfade der Mischung. Auch bei der Rendite
+liegt die Mischung im Median leicht vorn (XIRR 7,38 % gegen 7,02 %); 60/40
+streut breiter (5-%-Quantil 3,99 % gegen 5,40 %, 95-%-Quantil 10,92 % gegen
+10,11 %). Der echte Lauf der Mischung (7,46 %) liegt zwischen Median und
 75-%-Quantil.
 
 Der Bootstrap setzt Blöcke der einen Geschichte neu zusammen; Zustände, die
@@ -1189,6 +1189,7 @@ Hidden-Markov-Modell: 2 Zustände auf AKTIEN (week), 1043 Perioden, logL 2485.6,
   Z1: Anteil 3 %, erwartete Dauer 7.3 Perioden, Rendite -76.8 % p. a., Vola 9.6 %
   Z2: Anteil 97 %, erwartete Dauer 277.4 Perioden, Rendite 11.3 % p. a., Vola 16.2 %
   Schritte: 225
+  Ohne Regime (ein Zustand): logL 2481.7, BIC -4949.5 - nach BIC besser
 
 Übergangsmatrix
       Z1    Z2
@@ -1213,6 +1214,7 @@ Hidden-Markov-Modell: 2 Zustände auf AKTIEN (week), 1043 Perioden, logL 2485.6,
   Z1: Anteil 3 %, erwartete Dauer 7.3 Perioden, Rendite -76.8 % p. a., Vola 9.6 %
   Z2: Anteil 97 %, erwartete Dauer 277.4 Perioden, Rendite 11.3 % p. a., Vola 16.2 %
   Schritte: 225
+  Ohne Regime (ein Zustand): logL 2481.7, BIC -4949.5 - nach BIC besser
 
 Übergangsmatrix
       Z1    Z2
@@ -1237,6 +1239,7 @@ Hidden-Markov-Modell: 2 Zustände auf AKTIEN (week), 1043 Perioden, logL 2485.6,
   Z1: Anteil 3 %, erwartete Dauer 7.3 Perioden, Rendite -76.8 % p. a., Vola 9.6 %
   Z2: Anteil 97 %, erwartete Dauer 277.4 Perioden, Rendite 11.3 % p. a., Vola 16.2 %
   Schritte: 225
+  Ohne Regime (ein Zustand): logL 2481.7, BIC -4949.5 - nach BIC besser
 
 Übergangsmatrix
       Z1    Z2
@@ -1290,13 +1293,14 @@ Tail-Abhängigkeit je Paar
        Copula Cop. lamL Cop. lamU     t: rho/nu
         frank      0.00      0.00  0.09 / 189.0
       clayton      0.01      0.00  0.10 / 175.7
- galambos_270      0.00      0.00  -0.03 / 58.2
- galambos_270      0.00      0.00  -0.13 / 57.4
+ independence      0.00      0.00  -0.03 / 58.2
+     gaussian      0.00      0.00  -0.13 / 57.4
    clayton_90      0.00      0.00 -0.07 / 500.0
-   gumbel_180      0.06      0.00  0.08 / 500.0
+ independence      0.00      0.00  0.08 / 500.0
   (Unabhängigkeit: lam(q) ~ q; Gauß-Abhängigkeit: lam -> 0 für kleine q)
 
-DCC(1,1): a = 0.0018, b = 0.9756 (Persistenz 0.9774); Korrelation zuletzt: AKTIEN ~ ANLEIHEN 0.10, AKTIEN ~ ROHSTOFFE 0.11, AKTIEN ~ MFUTURES -0.02, ANLEIHEN ~ ROHSTOFFE -0.15, ANLEIHEN ~ MFUTURES -0.05, ROHSTOFFE ~ MFUTURES 0.07
+DCC(1,1): a = 0.0160, b = 0.3470 (Persistenz 0.3631); Korrelation zuletzt: AKTIEN ~ ANLEIHEN 0.10, AKTIEN ~ ROHSTOFFE 0.12, AKTIEN ~ MFUTURES -0.04, ANLEIHEN ~ ROHSTOFFE -0.12, ANLEIHEN ~ MFUTURES -0.06, ROHSTOFFE ~ MFUTURES 0.07
+  gegen konstante Korrelation: LR = 1.76, p = 0.4154 (Näherung)
 ```
 
 </details>
@@ -1329,13 +1333,14 @@ Tail-Abhängigkeit je Paar
        Copula Cop. lamL Cop. lamU     t: rho/nu
         frank      0.00      0.00  0.09 / 189.0
       clayton      0.01      0.00  0.10 / 175.7
- galambos_270      0.00      0.00  -0.03 / 58.2
- galambos_270      0.00      0.00  -0.13 / 57.4
+ independence      0.00      0.00  -0.03 / 58.2
+     gaussian      0.00      0.00  -0.13 / 57.4
    clayton_90      0.00      0.00 -0.07 / 500.0
-   gumbel_180      0.06      0.00  0.08 / 500.0
+ independence      0.00      0.00  0.08 / 500.0
   (Unabhängigkeit: lam(q) ~ q; Gauß-Abhängigkeit: lam -> 0 für kleine q)
 
-DCC(1,1): a = 0.0018, b = 0.9756 (Persistenz 0.9774); Korrelation zuletzt: AKTIEN ~ ANLEIHEN 0.10, AKTIEN ~ ROHSTOFFE 0.11, AKTIEN ~ MFUTURES -0.02, ANLEIHEN ~ ROHSTOFFE -0.15, ANLEIHEN ~ MFUTURES -0.05, ROHSTOFFE ~ MFUTURES 0.07
+DCC(1,1): a = 0.0160, b = 0.3470 (Persistenz 0.3631); Korrelation zuletzt: AKTIEN ~ ANLEIHEN 0.10, AKTIEN ~ ROHSTOFFE 0.12, AKTIEN ~ MFUTURES -0.04, ANLEIHEN ~ ROHSTOFFE -0.12, ANLEIHEN ~ MFUTURES -0.06, ROHSTOFFE ~ MFUTURES 0.07
+  gegen konstante Korrelation: LR = 1.76, p = 0.4154 (Näherung)
 ```
 
 </details>
@@ -1368,31 +1373,33 @@ Tail-Abhängigkeit je Paar
        Copula Cop. lamL Cop. lamU     t: rho/nu
         frank      0.00      0.00  0.09 / 189.0
       clayton      0.01      0.00  0.10 / 175.7
- galambos_270      0.00      0.00  -0.03 / 58.2
- galambos_270      0.00      0.00  -0.13 / 57.4
+ independence      0.00      0.00  -0.03 / 58.2
+     gaussian      0.00      0.00  -0.13 / 57.4
    clayton_90      0.00      0.00 -0.07 / 500.0
-   gumbel_180      0.06      0.00  0.08 / 500.0
+ independence      0.00      0.00  0.08 / 500.0
   (Unabhängigkeit: lam(q) ~ q; Gauß-Abhängigkeit: lam -> 0 für kleine q)
 
-DCC(1,1): a = 0.0018, b = 0.9756 (Persistenz 0.9774); Korrelation zuletzt: AKTIEN ~ ANLEIHEN 0.10, AKTIEN ~ ROHSTOFFE 0.11, AKTIEN ~ MFUTURES -0.02, ANLEIHEN ~ ROHSTOFFE -0.15, ANLEIHEN ~ MFUTURES -0.05, ROHSTOFFE ~ MFUTURES 0.07
+DCC(1,1): a = 0.0160, b = 0.3470 (Persistenz 0.3631); Korrelation zuletzt: AKTIEN ~ ANLEIHEN 0.10, AKTIEN ~ ROHSTOFFE 0.12, AKTIEN ~ MFUTURES -0.04, ANLEIHEN ~ ROHSTOFFE -0.12, ANLEIHEN ~ MFUTURES -0.06, ROHSTOFFE ~ MFUTURES 0.07
+  gegen konstante Korrelation: LR = 1.76, p = 0.4154 (Näherung)
 ```
 
 </details>
 
-**Einordnung:** Die Korrelationen der Wochenrenditen liegen nahe
-an den Vorgaben. Für die Krise zählen die Ränder: Die
-geschätzte Tail-Abhängigkeit der Copulas ist fast überall 0, die
-t-Copula landet bei ν zwischen 57 und 500 und ist damit nahe an der
-Gauß-Copula, und die DCC-Korrelation ist mit a = 0,0018 nahezu konstant.
-Je Paar gewinnt die Copula mit dem kleinsten AIC; zur Auswahl stehen auch
-Joe, Galambos und Tawn, hier wählen zwei Paare eine gedrehte
-Galambos-Copula.
-Das entspricht der Konstruktion der Daten: Eine gemeinsame
-Normalverteilung hat keine Randabhängigkeit, und die Korrelation ist fest.
-Die Diversifikation hält hier also auch in schlechten Wochen; das ist eine
-Eigenschaft der synthetischen Daten, keine Aussage über Märkte. Mit echten
-Kursen ist genau diese Analyse der Prüfstein, ob eine Beimischung in der
-Krise hilft.
+**Einordnung:** Die Korrelationen der Wochenrenditen liegen nahe an den
+Vorgaben. Für die Krise zählen die Ränder: Die geschätzte Tail-Abhängigkeit
+der Copulas ist fast überall 0, die t-Copula landet bei ν zwischen 57 und
+500 und ist damit nahe an der Gauß-Copula, und die DCC-Korrelation ist
+praktisch konstant: a = 0,016 mit b = 0,35 (Schocks wirken nur wenige Wochen
+nach), und der Test gegen konstante Korrelation findet keine Dynamik (p =
+0,42). Je Paar gilt Unabhängigkeit, wenn keine der sechs Standardfamilien
+(Gauß, t, Clayton, Gumbel, Frank, Joe) ein BIC unter 0 hat, sonst die
+Familie mit dem kleinsten AIC; hier sind zwei Paare unabhängig, und ein
+drittes erhält die Gauß-Copula. Das entspricht der Konstruktion der Daten:
+Eine gemeinsame Normalverteilung hat keine Randabhängigkeit, und die
+Korrelation ist fest. Die Diversifikation hält hier also auch in schlechten
+Wochen; das ist eine Eigenschaft der synthetischen Daten, keine Aussage über
+Märkte. Mit echten Kursen ist genau diese Analyse der Prüfstein, ob eine
+Beimischung in der Krise hilft.
 
 ### Optimierung
 
@@ -1612,10 +1619,10 @@ Bestes Plateau: #1 (n = 20), sharpe = 0.289, Nachbarschaft = 0.456
 Deflated Sharpe Ratio
   Punkt #2, 1044 Beobachtungen (week)
   Sharpe Ratio (p. a.):                 0.619
-  Versuche: 7 nominal, 2.1 effektiv (mittlere Korrelation 0.82), verwendet 2.1
-  Erwartetes Maximum ohne Können (p. a.):  0.069
+  Versuche: 7 nominal, 2.1 effektiv (mittlere Korrelation 0.82), verwendet 7.0
+  Erwartetes Maximum ohne Können (p. a.):  0.157
   PSR (SR > 0):                         99.7 %
-  DSR (SR > erwartetes Maximum):        99.4 %
+  DSR (SR > erwartetes Maximum):        98.2 %
   Lesart: DSR über 95 % = Ergebnis hält der Mehrfachtest-Korrektur stand.
 Probability of Backtest Overfitting (PBO, CSCV)
   7 Punkte, 1040 Beobachtungen (week), S = 16 Blöcke, 12870 Aufteilungen, Kennzahl sharpe
@@ -1668,10 +1675,10 @@ Bestes Plateau: #1 (n = 20), sharpe = 0.289, Nachbarschaft = 0.456
 Deflated Sharpe Ratio
   Punkt #2, 1044 Beobachtungen (week)
   Sharpe Ratio (p. a.):                 0.619
-  Versuche: 7 nominal, 2.1 effektiv (mittlere Korrelation 0.82), verwendet 2.1
-  Erwartetes Maximum ohne Können (p. a.):  0.069
+  Versuche: 7 nominal, 2.1 effektiv (mittlere Korrelation 0.82), verwendet 7.0
+  Erwartetes Maximum ohne Können (p. a.):  0.157
   PSR (SR > 0):                         99.7 %
-  DSR (SR > erwartetes Maximum):        99.4 %
+  DSR (SR > erwartetes Maximum):        98.2 %
   Lesart: DSR über 95 % = Ergebnis hält der Mehrfachtest-Korrektur stand.
 Probability of Backtest Overfitting (PBO, CSCV)
   7 Punkte, 1040 Beobachtungen (week), S = 16 Blöcke, 12870 Aufteilungen, Kennzahl sharpe
@@ -1724,10 +1731,10 @@ Bestes Plateau: #1 (n = 20), sharpe = 0.289, Nachbarschaft = 0.456
 Deflated Sharpe Ratio
   Punkt #2, 1044 Beobachtungen (week)
   Sharpe Ratio (p. a.):                 0.619
-  Versuche: 7 nominal, 2.1 effektiv (mittlere Korrelation 0.82), verwendet 2.1
-  Erwartetes Maximum ohne Können (p. a.):  0.069
+  Versuche: 7 nominal, 2.1 effektiv (mittlere Korrelation 0.82), verwendet 7.0
+  Erwartetes Maximum ohne Können (p. a.):  0.157
   PSR (SR > 0):                         99.7 %
-  DSR (SR > erwartetes Maximum):        99.4 %
+  DSR (SR > erwartetes Maximum):        98.2 %
   Lesart: DSR über 95 % = Ergebnis hält der Mehrfachtest-Korrektur stand.
 Probability of Backtest Overfitting (PBO, CSCV)
   7 Punkte, 1040 Beobachtungen (week), S = 16 Blöcke, 12870 Aufteilungen, Kennzahl sharpe
@@ -1743,18 +1750,17 @@ cagr_hold_percent                      9.00
 
 </details>
 
-Der beste Filter (n = 50) erreicht eine Sharpe
-Ratio von 0,623, das reine Halten des Aktien-ETF unter denselben
-Bedingungen 0,62, bei einer CAGR von 9,00 % statt 7,22 %. Bei der Sharpe
-Ratio liegt der Filter also gleichauf, bei der Rendite klar hinter dem
-Halten. Das passt zu den Daten: Sie enthalten keinen
-Trend, den ein Filter ausnutzen könnte. Die beiden Prüfungen auf
-Überanpassung schlagen trotzdem nicht an, und das ist kein Widerspruch.
-Die Deflated Sharpe Ratio prüft, ob die beste Sharpe Ratio über dem
-Wert liegt, den sieben Versuche ohne jedes Können erwarten ließen (0,069
-p. a.); mit 0,619 tut sie das klar (DSR 99,4 %). Die PBO von 5,0 % sagt,
-dass die im Ausschnitt beste Variante meist auch außerhalb davon vorn
-liegt. Beide Prüfungen vergleichen gegen null bzw. die geprüften Varianten
+Der beste Filter (n = 50) erreicht eine Sharpe Ratio von 0,623, das reine
+Halten des Aktien-ETF unter denselben Bedingungen 0,62, bei einer CAGR von
+9,00 % statt 7,22 %. Bei der Sharpe Ratio liegt der Filter also gleichauf,
+bei der Rendite klar hinter dem Halten. Das passt zu den Daten: Sie
+enthalten keinen Trend, den ein Filter ausnutzen könnte. Die beiden
+Prüfungen auf Überanpassung schlagen trotzdem nicht an, und das ist kein
+Widerspruch. Die Deflated Sharpe Ratio prüft, ob die beste Sharpe Ratio über
+dem Wert liegt, den sieben Versuche ohne jedes Können erwarten ließen (0,157
+p. a.); mit 0,619 tut sie das klar (DSR 98,2 %). Die PBO von 5,0 % sagt,
+dass die im Ausschnitt beste Variante meist auch außerhalb davon vorn liegt.
+Beide Prüfungen vergleichen gegen null bzw. die geprüften Varianten
 untereinander; den Vergleich mit dem Halten muss man selbst anstellen.
 
 Die zweite Stellschraube ist das Rebalancing. `sensitivity_rebalancing()`
@@ -1773,12 +1779,12 @@ sensitivity_rebalancing(data, mix,
 ```text
 Toleranzbänder: absolut (Prozentpunkte)
  frequency offset band   cagr max_drawdown sharpe ulcer_index  taxes trades
-   monthly     NA    - 7.52 %      13.47 %  1.011       0.045 2261.8   48.0
-   monthly     NA    5 7.66 %      12.92 %  1.018       0.044  669.2    1.8
- quarterly     NA    - 7.71 %      13.01 %  1.034       0.044 1912.3   16.0
- quarterly     NA    5 7.71 %      12.78 %  1.019       0.045  778.5    1.8
-    yearly     NA    - 7.79 %      12.58 %  1.042       0.043  480.9    4.0
-    yearly     NA    5 7.72 %      12.34 %  1.035       0.042  689.6    1.2
+   monthly     NA    - 7.53 %      13.48 %  1.012       0.045 2225.4   48.0
+   monthly     NA    5 7.67 %      12.86 %  1.020       0.044  599.6    1.8
+ quarterly     NA    - 7.72 %      12.97 %  1.035       0.043 1803.4   16.0
+ quarterly     NA    5 7.73 %      12.73 %  1.022       0.044  727.8    1.8
+    yearly     NA    - 7.79 %      12.58 %  1.044       0.043  453.9    4.0
+    yearly     NA    5 7.74 %      12.34 %  1.038       0.042  628.3    1.2
       none     NA    - 7.59 %      17.97 %  0.865       0.061    0.0    0.2
 cagr: mit Sparplan geldgewichtet (XIRR), sonst CAGR des Depotwerts
 ```
@@ -1797,12 +1803,12 @@ print(simlev.sensitivity_rebalancing(data, mix,
 ```text
 Toleranzbänder: absolut (Prozentpunkte)
  frequency offset band   cagr max_drawdown sharpe ulcer_index  taxes trades
-   monthly     NA    - 7.52 %      13.47 %  1.011       0.045 2261.8   48.0
-   monthly     NA    5 7.66 %      12.92 %  1.018       0.044  669.2    1.8
- quarterly     NA    - 7.71 %      13.01 %  1.034       0.044 1912.3   16.0
- quarterly     NA    5 7.71 %      12.78 %  1.019       0.045  778.5    1.8
-    yearly     NA    - 7.79 %      12.58 %  1.042       0.043  480.9    4.0
-    yearly     NA    5 7.72 %      12.34 %  1.035       0.042  689.6    1.2
+   monthly     NA    - 7.53 %      13.48 %  1.012       0.045 2225.4   48.0
+   monthly     NA    5 7.67 %      12.86 %  1.020       0.044  599.6    1.8
+ quarterly     NA    - 7.72 %      12.97 %  1.035       0.043 1803.4   16.0
+ quarterly     NA    5 7.73 %      12.73 %  1.022       0.044  727.8    1.8
+    yearly     NA    - 7.79 %      12.58 %  1.044       0.043  453.9    4.0
+    yearly     NA    5 7.74 %      12.34 %  1.038       0.042  628.3    1.2
       none     NA    - 7.59 %      17.97 %  0.865       0.061    0.0    0.2
 cagr: mit Sparplan geldgewichtet (XIRR), sonst CAGR des Depotwerts
 ```
@@ -1821,30 +1827,29 @@ display(sensitivity_rebalancing(data, mix;
 ```text
 Toleranzbänder: absolut (Prozentpunkte)
  frequency offset band   cagr max_drawdown sharpe ulcer_index  taxes trades
-   monthly     NA    - 7.52 %      13.47 %  1.011       0.045 2261.8   48.0
-   monthly     NA    5 7.66 %      12.92 %  1.018       0.044  669.2    1.8
- quarterly     NA    - 7.71 %      13.01 %  1.034       0.044 1912.3   16.0
- quarterly     NA    5 7.71 %      12.78 %  1.019       0.045  778.5    1.8
-    yearly     NA    - 7.79 %      12.58 %  1.042       0.043  480.9    4.0
-    yearly     NA    5 7.72 %      12.34 %  1.035       0.042  689.6    1.2
+   monthly     NA    - 7.53 %      13.48 %  1.012       0.045 2225.4   48.0
+   monthly     NA    5 7.67 %      12.86 %  1.020       0.044  599.6    1.8
+ quarterly     NA    - 7.72 %      12.97 %  1.035       0.043 1803.4   16.0
+ quarterly     NA    5 7.73 %      12.73 %  1.022       0.044  727.8    1.8
+    yearly     NA    - 7.79 %      12.58 %  1.044       0.043  453.9    4.0
+    yearly     NA    5 7.74 %      12.34 %  1.038       0.042  628.3    1.2
       none     NA    - 7.59 %      17.97 %  0.865       0.061    0.0    0.2
 cagr: mit Sparplan geldgewichtet (XIRR), sonst CAGR des Depotwerts
 ```
 
 </details>
 
-**Einordnung:** Ohne Rebalancing (`none`) fällt die Sharpe Ratio auf
-0,865, und der größte Rückgang steigt auf 17,97 %. Häufiges Umschichten
-hält das Risiko klein, kostet aber Steuern: monatlich ohne Band
-2.262 EUR. Die Sharpe Ratio liegt bei allen Rhythmen mit Rebalancing
-zwischen 1,011 und 1,042. Monatlich und vierteljährlich senkt das
-Toleranzband die Zahl der Umschichtungen und die Steuer deutlich (auf
-669 bzw. 779 EUR), bei kaum veränderten Kennzahlen; jährlich senkt es die
-Zahl der Umschichtungen (1,2 gegen 4,0), die Steuer aber steigt (690 gegen
-481 EUR). Das jährliche Rebalancing mit Band aus Abschnitt „Ansparphase
-mit `simulation()`“ hat den kleinsten größten Rückgang (12,34 %) und die
-wenigsten Umschichtungen, aber weder die höchste Sharpe Ratio noch die
-niedrigste Steuer.
+**Einordnung:** Ohne Rebalancing (`none`) fällt die Sharpe Ratio auf 0,865,
+und der größte Rückgang steigt auf 17,97 %. Häufiges Umschichten hält das
+Risiko klein, kostet aber Steuern: monatlich ohne Band 2.225 EUR. Die Sharpe
+Ratio liegt bei allen Rhythmen mit Rebalancing zwischen 1,012 und 1,044.
+Monatlich und vierteljährlich senkt das Toleranzband die Zahl der
+Umschichtungen und die Steuer deutlich (auf 600 bzw. 728 EUR), bei kaum
+veränderten Kennzahlen; jährlich senkt es die Zahl der Umschichtungen (1,2
+gegen 4,0), die Steuer aber steigt (628 gegen 454 EUR). Das jährliche
+Rebalancing mit Band aus Abschnitt „Ansparphase mit `simulation()`“ hat den
+kleinsten größten Rückgang (12,34 %) und die wenigsten Umschichtungen, aber
+weder die höchste Sharpe Ratio noch die niedrigste Steuer.
 
 ### Planung: Wird das Ziel erreicht?
 
@@ -1866,7 +1871,7 @@ planning_goal(portfolio_returns(data, candidates), start_value = 10000, goal = 2
 
 ```text
 Zielplanung: Ziel 250 000 in 20 Perioden, Start 10 000, Zahlungen 3 600 je Periode
-Zielwahrscheinlichkeit dynamisch: 60.9 % (Vorwärtssimulation, SE 0.7 Prozentpunkte; DP-Wert 62.1 %)
+Zielwahrscheinlichkeit dynamisch: 60.9 % (Vorwärtssimulation, Simulationsfehler 0.7 Prozentpunkte; DP-Wert 62.1 %)
 Bester fester Kandidat: equities mit 55.8 %
 
  classic      mix equities
@@ -1890,7 +1895,7 @@ print(simlev.planning_goal(simlev.portfolio_returns(data, candidates), start_val
 
 ```text
 Zielplanung: Ziel 250 000 in 20 Perioden, Start 10 000, Zahlungen 3 600 je Periode
-Zielwahrscheinlichkeit dynamisch: 60.9 % (Vorwärtssimulation, SE 0.7 Prozentpunkte; DP-Wert 62.1 %)
+Zielwahrscheinlichkeit dynamisch: 60.9 % (Vorwärtssimulation, Simulationsfehler 0.7 Prozentpunkte; DP-Wert 62.1 %)
 Bester fester Kandidat: equities mit 55.8 %
 
  classic      mix equities
@@ -1914,7 +1919,7 @@ display(planning_goal(portfolio_returns(data, candidates), 10000, 250000, 20;
 
 ```text
 Zielplanung: Ziel 250 000 in 20 Perioden, Start 10 000, Zahlungen 3 600 je Periode
-Zielwahrscheinlichkeit dynamisch: 60.9 % (Vorwärtssimulation, SE 0.7 Prozentpunkte; DP-Wert 62.1 %)
+Zielwahrscheinlichkeit dynamisch: 60.9 % (Vorwärtssimulation, Simulationsfehler 0.7 Prozentpunkte; DP-Wert 62.1 %)
 Bester fester Kandidat: equities mit 55.8 %
 
  classic      mix equities
@@ -1925,13 +1930,13 @@ Wahl im ersten Schritt: equities
 
 </details>
 
-**Einordnung:** Mit fester Mischung erreichen 60/40 und die
-Mischung das Ziel in 33,9 % bzw. 36,9 % der Fälle, reine Aktien in
-55,8 %. Für ein hohes Ziel zählt die Rendite mehr als die Schwankung. Wer
-die Mischung jedes Jahr nach dem erreichten Vermögen neu wählt, kommt auf
-60,9 % und beginnt mit Aktien. Die Rechnung kennt nur die Jahresrenditen
-der Daten, keine Steuern und keine Kosten; der echte Lauf der Mischung
-endete in Abschnitt „Ansparphase mit `simulation()`“ nach Steuern bei 201.501 EUR.
+**Einordnung:** Mit fester Mischung erreichen 60/40 und die Mischung das
+Ziel in 33,9 % bzw. 36,9 % der Fälle, reine Aktien in 55,8 %. Für ein hohes
+Ziel zählt die Rendite mehr als die Schwankung. Wer die Mischung jedes Jahr
+nach dem erreichten Vermögen neu wählt, kommt auf 60,9 % und beginnt mit
+Aktien. Die Rechnung kennt nur die Jahresrenditen der Daten, keine Steuern
+und keine Kosten; der echte Lauf der Mischung endete in Abschnitt
+„Ansparphase mit `simulation()`“ nach Steuern bei 202.395 EUR.
 
 ### Entnahmephase mit Steuer
 
@@ -1968,7 +1973,7 @@ wd_gp
 ══════════════════════════════════════════════════════════════
 
   Regel:            Konstante reale Entnahme (Bengen/Trinity)
-  Pfade:            100 Pfade über 15 Jahre, Startvermögen 201501
+  Pfade:            100 Pfade über 15 Jahre, Startvermögen 202395
   Steuern:          deutsche Privatperson (vereinfacht)
 
   Erfolgsquote:     100.0 % (Depot reicht für alle geplanten Entnahmen)
@@ -1976,24 +1981,24 @@ wd_gp
   SWR (5-%-Quantil PWR): 6.92 % der Startsumme
 
   real, in Startkaufkraft            q05       q25       q50       q75       q95
-  Endvermögen                      78189    112641    136517    162466    225354
-  Entnahme Jahr 1                   8060      8060      8060      8060      8060
-  Konsum Jahr 1                     8060      8060      8060      8060      8060
-  Konsum Jahr 10                    8060      8060      8060      8060      8060
-  Konsum Jahr 20                       –         –         –         –         –
-  Konsum Jahr 30                       –         –         –         –         –
-  Konsum Durchschnitt               8060      8060      8060      8060      8060
-  Konsum Minimum                    8060      8060      8060      8060      8060
-  Sicherheitsäquiv. (g=2)           8060      8060      8060      8060      8060
+  Endvermögen                      78085    112768    136780    163231    226528
+  Konsum Jahr 1                     8096      8096      8096      8096      8096
+  Konsum Jahr 10                    8096      8096      8096      8096      8096
+  Konsum Jahr 15                    8096      8096      8096      8096      8096
+  Konsum Durchschnitt               8096      8096      8096      8096      8096
+  Konsum Minimum                    8096      8096      8096      8096      8096
+  Sicherheitsäquiv. (g=2)           8096      8096      8096      8096      8096
   Max. Konsumrückgang              0.00%     0.00%     0.00%     0.00%     0.00%
-  PWR                              6.92%     7.72%     8.36%     8.99%    10.09%
-  Steuern gesamt                   19041     22692     24527     27100     31906
+  PWR                              6.92%     7.72%     8.36%     8.99%    10.10%
+  Steuern gesamt                   19510     23120     24901     27442     32258
+
+══════════════════════════════════════════════════════════════
 
 ══════════════════════════════════════════════════════════════
 ...
   Kapitalerhalt:    12.0 % (reales Endvermögen >= Start)
 ...
-  Steuern gesamt                   16469     19878     21583     24043     28712
+  Steuern gesamt                   16908     20283     21940     24366     29053
 ...
 ```
 
@@ -2019,7 +2024,7 @@ print(wd_gp)
 ══════════════════════════════════════════════════════════════
 
   Regel:            Konstante reale Entnahme (Bengen/Trinity)
-  Pfade:            100 Pfade über 15 Jahre, Startvermögen 201501
+  Pfade:            100 Pfade über 15 Jahre, Startvermögen 202395
   Steuern:          deutsche Privatperson (vereinfacht)
 
   Erfolgsquote:     100.0 % (Depot reicht für alle geplanten Entnahmen)
@@ -2027,24 +2032,24 @@ print(wd_gp)
   SWR (5-%-Quantil PWR): 6.92 % der Startsumme
 
   real, in Startkaufkraft            q05       q25       q50       q75       q95
-  Endvermögen                      78189    112641    136517    162466    225354
-  Entnahme Jahr 1                   8060      8060      8060      8060      8060
-  Konsum Jahr 1                     8060      8060      8060      8060      8060
-  Konsum Jahr 10                    8060      8060      8060      8060      8060
-  Konsum Jahr 20                       –         –         –         –         –
-  Konsum Jahr 30                       –         –         –         –         –
-  Konsum Durchschnitt               8060      8060      8060      8060      8060
-  Konsum Minimum                    8060      8060      8060      8060      8060
-  Sicherheitsäquiv. (g=2)           8060      8060      8060      8060      8060
+  Endvermögen                      78085    112768    136780    163231    226528
+  Konsum Jahr 1                     8096      8096      8096      8096      8096
+  Konsum Jahr 10                    8096      8096      8096      8096      8096
+  Konsum Jahr 15                    8096      8096      8096      8096      8096
+  Konsum Durchschnitt               8096      8096      8096      8096      8096
+  Konsum Minimum                    8096      8096      8096      8096      8096
+  Sicherheitsäquiv. (g=2)           8096      8096      8096      8096      8096
   Max. Konsumrückgang              0.00%     0.00%     0.00%     0.00%     0.00%
-  PWR                              6.92%     7.72%     8.36%     8.99%    10.09%
-  Steuern gesamt                   19041     22692     24527     27100     31906
+  PWR                              6.92%     7.72%     8.36%     8.99%    10.10%
+  Steuern gesamt                   19510     23120     24901     27442     32258
+
+══════════════════════════════════════════════════════════════
 
 ══════════════════════════════════════════════════════════════
 ...
   Kapitalerhalt:    12.0 % (reales Endvermögen >= Start)
 ...
-  Steuern gesamt                   16469     19878     21583     24043     28712
+  Steuern gesamt                   16908     20283     21940     24366     29053
 ...
 ```
 
@@ -2069,7 +2074,7 @@ display(wd_gp)
 ══════════════════════════════════════════════════════════════
 
   Regel:            Konstante reale Entnahme (Bengen/Trinity)
-  Pfade:            100 Pfade über 15 Jahre, Startvermögen 201501
+  Pfade:            100 Pfade über 15 Jahre, Startvermögen 202395
   Steuern:          deutsche Privatperson (vereinfacht)
 
   Erfolgsquote:     100.0 % (Depot reicht für alle geplanten Entnahmen)
@@ -2077,39 +2082,39 @@ display(wd_gp)
   SWR (5-%-Quantil PWR): 6.92 % der Startsumme
 
   real, in Startkaufkraft            q05       q25       q50       q75       q95
-  Endvermögen                      78189    112641    136517    162466    225354
-  Entnahme Jahr 1                   8060      8060      8060      8060      8060
-  Konsum Jahr 1                     8060      8060      8060      8060      8060
-  Konsum Jahr 10                    8060      8060      8060      8060      8060
-  Konsum Jahr 20                       –         –         –         –         –
-  Konsum Jahr 30                       –         –         –         –         –
-  Konsum Durchschnitt               8060      8060      8060      8060      8060
-  Konsum Minimum                    8060      8060      8060      8060      8060
-  Sicherheitsäquiv. (g=2)           8060      8060      8060      8060      8060
+  Endvermögen                      78085    112768    136780    163231    226528
+  Konsum Jahr 1                     8096      8096      8096      8096      8096
+  Konsum Jahr 10                    8096      8096      8096      8096      8096
+  Konsum Jahr 15                    8096      8096      8096      8096      8096
+  Konsum Durchschnitt               8096      8096      8096      8096      8096
+  Konsum Minimum                    8096      8096      8096      8096      8096
+  Sicherheitsäquiv. (g=2)           8096      8096      8096      8096      8096
   Max. Konsumrückgang              0.00%     0.00%     0.00%     0.00%     0.00%
-  PWR                              6.92%     7.72%     8.36%     8.99%    10.09%
-  Steuern gesamt                   19041     22692     24527     27100     31906
+  PWR                              6.92%     7.72%     8.36%     8.99%    10.10%
+  Steuern gesamt                   19510     23120     24901     27442     32258
+
+══════════════════════════════════════════════════════════════
 
 ══════════════════════════════════════════════════════════════
 ...
   Kapitalerhalt:    12.0 % (reales Endvermögen >= Start)
 ...
-  Steuern gesamt                   16469     19878     21583     24043     28712
+  Steuern gesamt                   16908     20283     21940     24366     29053
 ...
 ```
 
 </details>
 
-**Einordnung:** Die Entnahme von 8.060 EUR im Jahr (4 % von
-201.501 EUR) gelingt auf allen 100 Pfaden; nach 15 Jahren liegt das reale
-Vermögen im Median bei 136.517 EUR, und 11 % der Pfade haben ihr
-Startvermögen real erhalten. Die höchste Anfangsrate, die auf 95 % der
-Pfade bis zum vollständigen Verzehr getragen hätte (SWR), liegt bei
-6,92 %. An Steuern fallen im Median
-24.527 EUR an (real). Mit Günstigerprüfung und 15.000 EUR übrigem zu
-versteuernden Einkommen sind es 21.583 EUR, weil der persönliche Tarif
-dann unter der Abgeltungsteuer liegt. `withdrawal_rule()` kennt 14 Regeln, `withdrawal_max_rate()` sucht die
-höchste Anfangsrate für eine Ziel-Erfolgsquote.
+**Einordnung:** Die Entnahme von 8.096 EUR im Jahr (4 % von 202.395 EUR)
+gelingt auf allen 100 Pfaden; nach 15 Jahren liegt das reale Vermögen im
+Median bei 136.780 EUR, und 11 % der Pfade haben ihr Startvermögen real
+erhalten. Die höchste Anfangsrate, die auf 95 % der Pfade bis zum
+vollständigen Verzehr getragen hätte (SWR), liegt bei 6,92 %. An Steuern
+fallen im Median 24.901 EUR an (real). Mit Günstigerprüfung und 15.000 EUR
+übrigem zu versteuernden Einkommen sind es 21.940 EUR, weil der persönliche
+Tarif dann unter der Abgeltungsteuer liegt. `withdrawal_rule()` kennt 14
+Regeln, `withdrawal_max_rate()` sucht die höchste Anfangsrate für eine
+Ziel-Erfolgsquote.
 
 ### Ausblick
 
@@ -2146,7 +2151,9 @@ und stehen in den Tutorials
 - **Szenarien und Tail-Risiko**: `scenario_entropy_pooling()`,
   `scenario_crisis()`, `scenario_copula()`, `copula_fit()`, `tail_covar()`.
   Neben Gauß-, t-, Clayton-, Gumbel- und Frank-Copula gibt es Joe, Galambos
-  und Tawn mit ihren Drehungen; ab drei Reihen schätzt `copula_vine_fit()`
+  und Tawn mit ihren Drehungen (seit 1.7.1 Standard: die sechs Familien der
+  Vergleichspakete, Unabhängigkeit nach BIC, sonst Familie nach AIC; Galambos
+  und Tawn experimentell, nur mit Namen); ab drei Reihen schätzt `copula_vine_fit()`
   eine Vine-Copula (R-Vine nach Dißmann als Standard, C- und D-Vine
   wählbar), die `scenario_copula()` für Szenarien nutzt.
 - **Statistische Prüfungen**: `sharpe_test()`, `sharpe_haircut()`,
@@ -2176,9 +2183,9 @@ cat(hex_bits(tail(res_mix$worth, 1)), hex_bits(res_mix$tax_report$total_taxes_pa
 ```
 
 ```text
-410898e8dc40549e
-40b9ed104f955aec
-40d9972532ead857
+4108b4dbcca5326f
+40b7cb8dabc530c0
+40d9ed5fd261de36
 ```
 
 </details>
@@ -2193,9 +2200,9 @@ print(hex_bits(res_mix.worth[-1]), hex_bits(res_mix.tax_report["total_taxes_paid
 ```
 
 ```text
-410898e8dc40549e
-40b9ed104f955aec
-40d9972532ead857
+4108b4dbcca5326f
+40b7cb8dabc530c0
+40d9ed5fd261de36
 ```
 
 </details>
@@ -2210,9 +2217,9 @@ println(hex_bits(res_mix.worth[end]), "\n", hex_bits(res_mix.tax_report.total_ta
 ```
 
 ```text
-410898e8dc40549e
-40b9ed104f955aec
-40d9972532ead857
+4108b4dbcca5326f
+40b7cb8dabc530c0
+40d9ed5fd261de36
 ```
 
 </details>
@@ -2225,7 +2232,7 @@ Dafür sorgen:
   Gleitkomma-Einstellungen übersetzt.
 - **R-Grundfunktionen in Python und Julia** (Summen, Sortierung, Quantile,
   Datumsformate, Formatierung, Druck), nachgebildet bzw. gemeinsam in C
-  (`core/slc_rbase*`); Herkunft in den `COPYRIGHTS`-Dateien der Pakete.
+  (`core/slc_g*_rbase*`); Herkunft in den `COPYRIGHTS`-Dateien der Pakete.
 - **Ein eigener Zufallsgenerator** (xoshiro256**): `simlev_seed()` und
   `seed` steuern ihn in allen Sprachen, `set.seed()`, numpy oder Julias
   Zufall wirken nicht; Ergebnisse hängen nicht von `cores` ab.

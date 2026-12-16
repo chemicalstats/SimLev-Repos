@@ -99,7 +99,7 @@ def test_max_rate_gleiche_gewichte():
     pwr = 100 / np.array([np.sum(z ** -np.arange(n)) for z in g])
     w0, _, _ = _mit(sl.withdrawal_max_rate, R, success=0.95)
     x = {"returns": R, "inflation": np.ones((n, 20)), "frequency": "year", "weights": np.full(20, 0.1)}
-    from simlev.withdrawal import WithdrawalPaths
+    from simlev._ent_withdrawal import WithdrawalPaths
     w1, _, _ = _mit(sl.withdrawal_max_rate, WithdrawalPaths(list(x.items())), success=0.95)
     assert float(w0) == pytest.approx(np.sort(pwr)[1], abs=0.005)
     assert float(w1) == float(w0)
@@ -116,7 +116,7 @@ def test_lumpsum_liquidation_einmal():
 
 def test_lots_negativer_rest():
     def lots(nl, u, p, v, wv, sv):
-        from simlev import _withdrawal_core as wc
+        from simlev import _ent_withdrawal_core as wc
         return wc.wd_lots(nl, u, p, v, wv, sv, 1e-12)
     _, n, ba, vp, _ = lots([2], [10, 5], [1, 2], [0.5, 0], [20], 18)
     np.testing.assert_allclose(n, [34 / 3, 20 / 3], rtol=1e-14)

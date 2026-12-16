@@ -9,7 +9,7 @@ aufgaben: kommagetrennt (z. B. T1,T8), Voreinstellung alle außer P1 (= P1c1,
 P1c2: bootstrap mit cores=1 und 2, Fork; nur auf Anforderung). Je Aufgabe 1
 Aufwärmlauf (erster_lauf_s), dann 3 gemessene Läufe (Median, Min, Max). Ein
 Kern: cores=1, wo die Funktion es kennt; BLAS-Threads setzt run.py. Die Daten
-entstehen mit dem Zufall von SimLev (simlev_seed, simlev._lib; seit 1.0.0)
+entstehen mit dem Zufall von SimLev (simlev_seed, simlev._gzu_lib; seit 1.0.0)
 und sind dieselben Zahlen wie in bench.R (Prüfsumme in der Ausgabe).
 """
 import contextlib
@@ -32,9 +32,9 @@ T_LOAD = time.perf_counter() - t0
 
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
-from simlev import _lib as rng  # noqa: E402  (seit 1.0.0: Zufall von SimLev)
+from simlev import _pz_gzu as rng_pz_gzu, _gzu_lib as rng_gzu  # noqa: E402  (seit 1.0.0: Zufall von SimLev)
 from simlev._r.rnum import r_cumprod, r_sum  # noqa: E402
-from simlev.ms_garch import _ms_garch_fit  # noqa: E402
+from simlev._boo_ms_garch import _ms_garch_fit  # noqa: E402
 
 # Sprache in der CSV: "Python" (seit 1.0.0 ist die C-Erweiterung simlev._ext Pflicht; die
 # frühere Sprache "Python ohne C" mit reinen Python-Kernen und SIMLEV_NO_EXT=1 gibt es nicht mehr)
@@ -46,7 +46,7 @@ def dates(start, n):
 
 
 def path(level, n, m, s):
-    return level * r_cumprod(1 + rng.rnorm(n, m, s))
+    return level * r_cumprod(1 + rng_pz_gzu.rnorm(n, m, s))
 
 
 # ── Daten wie bench.R ──
@@ -58,7 +58,7 @@ cols = {}
 for nm, m, s in (("aktien", 3e-4, 0.011), ("bonds", 1e-4, 0.003), ("gold", 2e-4, 0.009), ("em", 3e-4, 0.014)):
     cols[nm] = path(100, n, m, s)
 d = pd.DataFrame({"date": dates("2000-01-01", n), **cols})
-W = (1 + rng.rnorm(30 * 2000, 0.05, 0.15)).reshape((30, 2000), order="F")
+W = (1 + rng_pz_gzu.rnorm(30 * 2000, 0.05, 0.15)).reshape((30, 2000), order="F")
 
 
 def sim_msgjr(n, om, al, ga, be, P, seed):
@@ -67,9 +67,9 @@ def sim_msgjr(n, om, al, ga, be, P, seed):
     hk = om / (1 - al - ga / 2 - be); s = 1; y = np.zeros(n)
     for t in range(1, n + 1):
         if t > 1:
-            s = int(rng.sample(K, 1, prob=P[s - 1, :])[0]); e = y[t - 2]
+            s = int(rng_gzu.sample(K, 1, prob=P[s - 1, :])[0]); e = y[t - 2]
             hk = om + (al + ga * float(e < 0)) * (e * e) + be * hk
-        y[t - 1] = np.sqrt(hk[s - 1]) * rng.rnorm(1)[0]
+        y[t - 1] = np.sqrt(hk[s - 1]) * rng_pz_gzu.rnorm(1)[0]
     return y
 
 
@@ -98,7 +98,7 @@ ds9 = {"x": pd.DataFrame({"date": d["date"], "A": d["aktien"]}), "y": pd.DataFra
 # seit 1.6.6 (Messung gegen 1.6.5): T11 quantile_regression, n = 5 000, zwei Regressoren (Seed 11); T14 gleitender
 # Median auf den ersten 200 000 Zeilen von x10. Aufgaben mit Funktionen, die es erst seit 1.6.6 gibt (T13, T14, T15),
 # entfallen in älteren Ständen.
-sl.simlev_seed(11); x11 = np.column_stack([rng.rnorm(5000), rng.rnorm(5000)]); y11 = 1 + 0.5 * x11[:, 0] - 0.3 * x11[:, 1] + rng.rnorm(5000)
+sl.simlev_seed(11); x11 = np.column_stack([rng_pz_gzu.rnorm(5000), rng_pz_gzu.rnorm(5000)]); y11 = 1 + 0.5 * x11[:, 0] - 0.3 * x11[:, 1] + rng_pz_gzu.rnorm(5000)
 x14 = x10[:200000]
 print("Daten3: T11 %s %s" % (fp(x11), fp(y11)))
 NEU166 = hasattr(sl, "indicator_ma")

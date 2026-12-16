@@ -8,15 +8,15 @@
 //
 // Aus der Repo-Wurzel (Schalter wie die Pakete; -fsanitize=address für die Speicherprobe):
 //   g++ -std=gnu++17 -O2 -ffp-contract=off -fno-fast-math -DSLC_THREADS=1 -Icore tests/werkzeuge/kern/t_threads.cpp \
-//       core/*.cpp -Wl,--wrap=sysconf -lpthread -o /tmp/t_threads
-//   for p in 1 2 64 65 69 130 256; do FAKE_NPROCS=$p /tmp/t_threads; done
+//       core/*.cpp -Wl,--wrap=sysconf -lpthread -o "$TMPDIR/t_threads"
+//   for p in 1 2 64 65 69 130 256; do FAKE_NPROCS=$p "$TMPDIR/t_threads"; done
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include "slc.h"
-#include "slc_prep.h"
+#include "slc_gpa_prep.h"
 
 extern "C" long __real_sysconf(int);
 extern "C" long __wrap_sysconf(int name)

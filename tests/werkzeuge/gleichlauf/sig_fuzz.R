@@ -1,4 +1,4 @@
-# tests/werkzeuge/gleichlauf/sig_fuzz.R – Fuzz der Signal-Bausteine (seit 1.6.7 im Kern, core/slc_sig.cpp: Vergleiche,
+# tests/werkzeuge/gleichlauf/sig_fuzz.R – Fuzz der Signal-Bausteine (seit 1.7.0 im Kern, core/slc_ind_sig.cpp: Vergleiche,
 # Verzögerung und Fortschreiben auf Handelstagen, signal_state, signal_combine; bis 1.6.6 je Sprache eine Fassung).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/sig_fuzz.R <n> <seed>
@@ -21,7 +21,7 @@ args <- commandArgs(TRUE)
 N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] else 20261127)
 ref_bereich("sig_fuzz", alle = TRUE); ref_init("sig_fuzz")
 
-PY <- paste0("from simlev import signals as SG, tactical as T\n",
+PY <- paste0("from simlev import _ind_tactical as T\nfrom namensraum import namensraum\nSG = namensraum('_ind_signals', '_pz_ind')\n",
              "vek = lambda x: x if isinstance(x, pd.DataFrame) else np.atleast_1d(x)\n")
 JL <- "SG = SL.Signals; T = SL.Tactical; vek(x) = x isa AbstractVector ? x : [x]\n"
 num <- function(x) format(x, digits = 17)

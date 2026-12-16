@@ -1,4 +1,4 @@
-# tests/werkzeuge/gleichlauf/chk_fuzz.R – Fuzz der Auslöser und der Datenprüfung (seit 1.6.7 im Kern: core/slc_chk.cpp;
+# tests/werkzeuge/gleichlauf/chk_fuzz.R – Fuzz der Auslöser und der Datenprüfung (seit 1.7.0 im Kern: core/slc_kon_chk.cpp, core/slc_sim_chk.cpp;
 # bis 1.6.6 rechneten die Sprachen rebalance_trigger und series_check je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/chk_fuzz.R <n> <seed>
@@ -23,7 +23,7 @@ N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] els
 ref_bereich("chk_fuzz", alle = TRUE); ref_init("chk_fuzz")
 
 num <- function(v) sprintf("%.17g", v)
-PY <- "import io, contextlib\nimport numpy as np, pandas as pd\nimport simlev\nfrom simlev import data_prep as DP\n"
+PY <- "import io, contextlib\nimport numpy as np, pandas as pd\nimport simlev\nfrom simlev import _kon_data_prep as DP\n"
 JL <- "const DP = SL.DataPrep\n"
 TYPEN <- c("abs_leverage", "rel_leverage", "vol_band")
 

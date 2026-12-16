@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/dep_fuzz.R – Fuzz der Kennzahlen von Abhängigkeit und Szenarien, deren Rechnungen seit
-# 1.6.7 im Kern liegen (core/slc_dep.cpp, core/slc_scen.cpp, research_vec; bis 1.6.6 rechneten die Sprachen sie je für
+# 1.7.0 im Kern liegen (core/slc_abh_dep.cpp, core/slc_por_scen.cpp, core/slc_sze_scen.cpp, research_vec; bis 1.6.6 rechneten die Sprachen sie je für
 # sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/dep_fuzz.R <n> <seed>
@@ -32,8 +32,8 @@ vj <- function(v) sprintf("[%s]", paste(num(v), collapse = ", "))
 sr <- function(v) sprintf("c(%s)", paste0("'", v, "'", collapse = ", "))
 sp <- function(v) sprintf("[%s]", paste0("'", v, "'", collapse = ", "))
 sj <- function(v) sprintf("[%s]", paste0("\"", v, "\"", collapse = ", "))
-PY <- paste0("import numpy as np\nimport pandas as pd\nimport simlev\nfrom simlev import dependence as D\n",
-             "from simlev import scenarios as SC\nfrom simlev import bootstrap as BS\n")
+PY <- paste0("import numpy as np\nimport pandas as pd\nimport simlev\nfrom namensraum import namensraum\nD = namensraum('_abh_dependence', '_pz_abh')\n",
+             "from namensraum import namensraum\nSC = namensraum('_por_scenarios', '_sze_scenarios')\nfrom simlev import _boo_bootstrap as BS\n")
 JL <- "D = SL.Dependence\nSC = SL.Scenarios\nBS = SL.Bootstrap\n"
 RG_R <- "rg <- function(...) { r <- SimLev:::.dep_regimes(...); list(regime = as.character(r$regime), levels = levels(r$regime), breaks = r$breaks) }\n"
 RG_P <- "def rg(*a):\n    code, lab, br = D._dep_regimes(*a)\n    return {'regime': [lab[c - 1] if c > 0 else None for c in code], 'levels': lab, 'breaks': br}\n"
@@ -150,7 +150,7 @@ for (kk in seq_len(N)) {
     jj <- sprintf("D.dependence_analysis(d, %s; %s)", sj(nm), paste(aj, collapse = ", "))
     if (!is.null(useed)) {
       rr <- sprintf("simlev_seed(%d); x <- %s; list(x, SimLev:::.sl_runif(1))", useed, rr)
-      pp <- sprintf("simlev.simlev_seed(%d); x = %s; result = [x, simlev._lib.runif(1)]", useed, pp)
+      pp <- sprintf("simlev.simlev_seed(%d); x = %s; result = [x, simlev._pz_gzu.runif(1)]", useed, pp)
       jj <- sprintf("SL.simlev_seed(%d); x = %s; result = Any[x, SL.SLib.runif(1)]", useed, jj)
     } else { pp <- paste0("result = ", pp); jj <- paste0("result = ", jj) }
     fuzz_case(id, r = rr, py = paste0(PY, pp), jl = paste0(JL, jj), inputs = list(d = d), conds = TRUE)

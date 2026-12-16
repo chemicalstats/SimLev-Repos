@@ -2,7 +2,7 @@
 # Simulationszustand und Rechenkerne
 #
 # Zustand der Simulation (Lots, Verkäufe, Status, Markt, Report, Töpfe); die Tagesengine rechnet
-# im gemeinsamen C++-Kern core/engine_core_impl.h (sim_engine.jl). Assets werden über ihren Index
+# im gemeinsamen C++-Kern core/slk_sim_engine.h (sim_engine.jl). Assets werden über ihren Index
 # (Reihenfolge der Strategie) angesprochen.
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -108,7 +108,7 @@ struct Sim
 end
 
 
-# Die Tagesengine rechnet im gemeinsamen Kern core/engine_core_impl.h (sim_engine.jl, flache
+# Die Tagesengine rechnet im gemeinsamen Kern core/slk_sim_engine.h (sim_engine.jl, flache
 # Eingabe); die früheren Engine-Kerne simulation_core_impl.h, fifo_core_impl.h und tax_core_impl.h, die über
 # die C-ABI-Hülle direkt auf diesen Strukturen rechneten (Feldlagen geprüft), sind seit 1.4.0 entfallen.
 

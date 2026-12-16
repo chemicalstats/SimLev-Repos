@@ -601,7 +601,7 @@ end
 const TOLERANZ_DATEI = joinpath(@__DIR__, "toleranz.tsv")
 const _TOLERANZ = _lies_toleranz(TOLERANZ_DATEI)
 
-# Zusatzregeln (Fall-Muster, Pfad-Muster, Toleranz) für erwartete Abweichungen im Gleichlauf (seit 1.6.7; nur
+# Zusatzregeln (Fall-Muster, Pfad-Muster, Toleranz) für erwartete Abweichungen im Gleichlauf (seit 1.7.0; nur
 # tests/werkzeuge/gleichlauf/vergleich.jl setzt sie, Liste tests/werkzeuge/gleichlauf/erwartet.tsv). Toleranz wie oben;
 # FEHLWERT: Texte gleich bis auf NaN/NA und Leerzeichen (ein fehlender Wert), Zahlen bitgleich; Inf: Knoten ohne Vergleich.
 const ZUSATZ = Tuple{Regex,Regex,Float64}[]
@@ -613,7 +613,7 @@ toleranz_regeln(kennung::AbstractString) =
                          [(p, tol) for (f, p, tol) in ZUSATZ if occursin(f, kennung)]]
 const _KEINE_REGELN = Tuple{Regex,Float64}[]
 
-"Toleranzstufe: endliche Zahlen gleich bei |p - r| <= tol * max(1, |r|) (Kernvertrag Regel 7; seit 1.6.7), fehlend = fehlend, +0 = -0, ±Inf nur gleich sich selbst."
+"Toleranzstufe: endliche Zahlen gleich bei |p - r| <= tol * max(1, |r|) (Kernvertrag Regel 7; seit 1.7.0), fehlend = fehlend, +0 = -0, ±Inf nur gleich sich selbst."
 function _numeq_tol(r::Float64, p, tol::Float64)
     p === nothing && return false
     isnan(r) && return isnan(p)

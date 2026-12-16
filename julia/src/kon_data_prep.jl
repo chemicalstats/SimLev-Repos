@@ -1,0 +1,1264 @@
+# DataPrep – Gegenstück zu r/R/kon_data_prep.R und python/simlev/_kon_data_prep.py
+#
+#   series_align        Quellen nach Datum zusammenführen, Kalender, Füllung
+#   series_check        Prüfbericht (Lücken, Ausreißer, Spikes, Splits, stehende Kurse)
+#   series_align_macro         Makroreihen mit Veröffentlichungsverzug auf den Tageskalender
+#   series_convert_currency    Währungsumrechnung
+#   index_total_return  Kurs- zu Total-Return-Index
+#   series_deflate             reale Werte über einen Preisindex
+#   series_splice       Ketten aus mehreren Reihen
+#   strategy_from_weights, portfolio_template
+#
+# Datumswerte: R-`Date`-Vektoren entsprechen `Vector{Date}` (mit NA:
+# `Vector{Union{Missing,Date}}`). Intern wird mit Tagen seit 1970-01-01 als
+# Float64 gerechnet (`_days`, NA = `SimLev.NA`); `_as_dates` wandelt zurück.
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Allgemeine Hilfen (R-Semantik)
+# ═══════════════════════════════════════════════════════════════════════════
+
+"R-`message()`: Text mit Zeilenumbruch auf `stderr`."
+message(text) = (io = SimLev.RParallel.r_stderr(); println(io, text); flush(io); nothing)
+
+using ..SimLev: _isna   # r/rnum.jl (seit 1.6.3; ein Datum ist nie NA)
+using ..SimLev: _isnum   # idx_util.jl (seit 1.6.4 eine Fassung)
+
+"R-`format(x)` für eine einzelne Zahl."
+function _fmt_num(x)
+    x === missing && return "NA"
+    s = SimLev.RFmt.format(x)
+    return s isa AbstractString ? String(s) : String(first(s))
+end
+
+"R-`sprintf()` für skalare Argumente."
+function _sprintf(fmt::AbstractString, args...)
+    s = SimLev.RFmt.sprintf(fmt, args...)
+    return s isa AbstractString ? String(s) : String(first(s))
+end
+
+"C-`%g` wie R-`sprintf(\"%g\", x)`."
+_sprintf_g(x) = _sprintf("%g", Float64(x))
+
+_date_of(z::Real) = Date(Dates.UTD(_UTD0 + Int64(floor(z))))
+
+"Datumswerte → Float64-Tage seit 1970-01-01 (NA = `SimLev.NA`)."
+_days(x::Nothing) = Float64[]
+_days(x::Date) = [_day_of(x)]
+_days(x::DateTime) = [_day_of(x)]
+_days(x::Missing) = [NA]
+_days(x::Real) = [Float64(x)]
+_days(x::RVector) = _days(x.values)
+function _days(x::AbstractVector)
+    all(v -> v === missing || v === nothing || v isa Union{Date,DateTime,Real}, x) || return _days(_to_date(x))
+    out = Vector{Float64}(undef, length(x))
+    for (i, v) in enumerate(x)
+        out[i] = v === missing || v === nothing ? NA : v isa Union{Date,DateTime} ? _day_of(v) :
+                 Float64(v)
+    end
+    out
+end
+_days(x) = _days(_to_date(x))
+
+"Float64-Tage → Datumsvektor (NA/NaN → `missing`; Bruchteile abgerundet)."
+function _as_dates(d)
+    dv = d isa AbstractVector ? d : [d]
+    if any(v -> v === missing || (v isa AbstractFloat && isnan(v)), dv)
+        return Union{Missing,Date}[v === missing || isnan(v) ? missing : _date_of(v) for v in dv]
+    end
+    return Date[_date_of(v) for v in dv]
+end
+
+"`format(<Date>)` für einen Tag (NA → \"NA\")."
+function _date_str(day)
+    day === missing && return "NA"
+    day isa Date && (day = _day_of(day))
+    (day === nothing || isnan(day)) && return "NA"
+    y, m, d = _days_to_civil(Int64(floor(day)))
+    y < 0 && return string("-", lpad(-y, 4, '0'), "-", lpad(m, 2, '0'), "-", lpad(d, 2, '0'))
+    y < 1000 && return string(y, "-", lpad(m, 2, '0'), "-", lpad(d, 2, '0'))
+    return string(lpad(y, 4, '0'), "-", lpad(m, 2, '0'), "-", lpad(d, 2, '0'))
+end
+
+"`as.Date(s, format = \"%Y-%m-%d\")` (bzw. `/`) für einen Text; NA = `SimLev.NA` (core/slc_gka_rbase_date.cpp)."
+function _strptime_ymd(s, sep::Char = '-')
+    (s === nothing || s === missing) && return NA
+    z = SimLev._rb_strptime_ymd(s, sep)
+    return z === nothing ? NA : Float64(z)
+end
+
+"`as.Date(<character>)` mit `tryFormats` (Format nach dem ersten Wert); `nothing`, wenn keines passt."
+function _as_date_chr(strs)
+    s = [v === missing || v === nothing ? nothing : String(v) for v in strs]
+    i1 = findfirst(!isnothing, s)
+    i1 === nothing && return fill(NA, length(s))
+    for sep in ('-', '/')
+        if !isnan(_strptime_ymd(s[i1], sep))
+            return Float64[_strptime_ymd(v, sep) for v in s]
+        end
+    end
+    return nothing
+end
+
+# seit 1.6.5: vierstellige Jahreszahl vorn, nach dem Tag nur das Ende oder eine Uhrzeit
+const _RX4 = r"^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}([ T][0-9]{1,2}:[0-9]{2}.*)?$"s
+_trimws(s) = s === nothing ? nothing : String(strip(s, [' ', '\t', '\r', '\n']))
+
+# seit 1.6.4 ohne Eingabewert
+function _todate_numeric_error(what, x1)
+    error(chk_msg("a.m_to_date", what))
+end
+
+"""
+    _to_date(x, what = "date"; strict = true)
+
+Datumsangaben in Date umwandeln (R: `.to_date`): `Date`/`DateTime`
+(Kalendertag), Text nur "JJJJ-MM-TT" und "JJJJ/MM/TT" mit vierstelliger
+Jahreszahl; numerische Werte und (seit 1.6.4) Faktoren werden abgelehnt. Mit `strict = true` Fehler für
+nicht lesbare Werte, sonst NA. Seit 1.7.0 Fehler für Tage vor dem 01.01.0001 (auch mit `strict = false`; Meldung wie
+bei Einzeldaten, `chk_tage_ab1`). Liefert immer einen Vektor (`Vector{Date}`,
+mit NA `Vector{Union{Missing,Date}}`).
+"""
+_to_date(x, what = "date"; strict::Bool = true) = chk_tage_ab1(_to_date_tage(x, what; strict = strict), what)
+
+"`_to_date` ohne die Grenze 01.01.0001."
+function _to_date_tage(x, what; strict::Bool)
+    x === nothing && return Date[]
+    x isa SimLev.RFmt.RFactor && chk_stop("e5.datum_faktor", what)   # seit 1.6.4 (bis 1.6.3 als Text)
+    x isa RVector && (x = x.values)
+    x isa Union{Date,DateTime,AbstractString,Real,Missing} && (x = [x])
+    x isa Tuple && (x = collect(x))
+    x isa AbstractVector || chk_stop("a.m_to_date_2", what, typeof(x))
+    T = nonmissingtype(eltype(x))
+    if T <: Date
+        return any(ismissing, x) ? Union{Missing,Date}[v for v in x] : Date[v for v in x]
+    elseif T <: DateTime || T <: Union{Date,DateTime}
+        return any(ismissing, x) ? Union{Missing,Date}[v === missing ? missing : Date(v) for v in x] :
+               Date[Date(v) for v in x]
+    end
+    vals = [v for v in x if !_isna(v)]
+    if !isempty(vals) && all(v -> v isa Union{Date,DateTime}, vals)
+        return _as_dates([v === missing || v === nothing ? NA : _day_of(v) for v in x])
+    end
+    if (T <: Real && !(T <: Bool) && T !== Union{}) || (!isempty(vals) && all(_isnum, vals))
+        # seit 1.6.5: nur NA ergibt NA wie in R und Python
+        (!isempty(x) && isempty(vals)) && return _as_dates(fill(NA, length(x)))
+        _todate_numeric_error(what, isempty(x) ? missing : (x[1] === nothing ? missing : x[1]))
+    end
+    s = Union{Nothing,String}[_isna(v) || v isa Bool ? (v isa Bool ? (v ? "TRUE" : "FALSE") : nothing) : string(v) for v in x]
+    s = [v === nothing ? nothing : _trimws(v) for v in s]
+    s = [v !== nothing && v == "" ? nothing : v for v in s]
+    d = Float64[_strptime_ymd(v, '-') for v in s]
+    for i in eachindex(s)
+        if s[i] !== nothing && isnan(d[i])
+            d[i] = _strptime_ymd(s[i], '/')
+        end
+    end
+    bad = [i for i in eachindex(s) if s[i] !== nothing && (isnan(d[i]) || !occursin(_RX4, s[i]))]
+    if !isempty(bad) && strict
+        chk_stop("e.datum_format", what, length(bad), bad[1])   # seit 1.6.5 sprachneutral
+    end
+    d[bad] .= NA
+    return _as_dates(d)
+end
+
+# --- Eingabeprüfung Forschung, Taktik, Datenaufbereitung, Dashboard (seit 1.6.4; Hilfen in ipr_pruefen.jl) ---
+using ..SimLev: chk_cols, chk_col_nofactor, chk_date1, chk_df, chk_dots, chk_fmt, chk_int1, chk_intvec, chk_max,
+                chk_msg, chk_name1, chk_nofactor, chk_num1, chk_scalar, chk_stop, chk_text1
+
+"Vektor nicht leerer Namen (mindestens einer, kein Faktor); Ergebnis `Vector{String}` (R `.e5_names`)."
+function _e5_names(@nospecialize(x), fn, arg; null_ok::Bool = false)
+    x === nothing && null_ok && return nothing
+    chk_nofactor(x, fn, arg)
+    v = x isa AbstractString ? Any[x] : x isa Union{AbstractVector,Tuple} ? Any[e for e in x] : nothing
+    (v === nothing || isempty(v) || !all(c -> c isa AbstractString && !isempty(c), v)) && chk_stop("e3.namen", fn, arg)
+    return String[String(c) for c in v]
+end
+
+"`as.Date(x)` (Date, Zeitstempel oder Text mit `tryFormats`) → Float64-Tage."
+function _as_date_any(x)
+    xv = x isa RVector ? x.values : x
+    if xv isa AbstractString || (xv isa AbstractVector && !isempty(xv) &&
+                                 all(v -> v isa AbstractString || _isna(v), xv) && any(v -> v isa AbstractString, xv))
+        arr = xv isa AbstractString ? [xv] : [_isna(v) ? nothing : v for v in xv]
+        r = _as_date_chr(arr)
+        r === nothing && error("character string is not in a standard unambiguous format")
+        return r
+    end
+    return _days(_to_date(x; strict = false))
+end
+
+# ── Spaltentypen (R-Semantik) ───────────────────────────────────────────────
+
+_colvec(v::RVector) = v.values
+_colvec(v::AbstractVector) = v
+_colvec(v) = [v]
+
+"`is.numeric()` für eine Spalte (ganze/reelle Zahlen, nicht logisch/Datum/Text)."
+function _is_numeric_col(v)
+    v = _colvec(v)
+    T = nonmissingtype(eltype(v))
+    T === Union{} && return false
+    T <: Bool && return false
+    T <: Real && return true
+    T <: Union{AbstractString,Date,DateTime} && return false
+    vals = [e for e in v if !_isna(e)]
+    return !isempty(vals) && all(_isnum, vals)
+end
+
+"`is.character(v) || is.factor(v)`."
+function _is_chr_col(v)
+    v = _colvec(v)
+    T = nonmissingtype(eltype(v))
+    T === Union{} && return false
+    T <: AbstractString && return true
+    T <: Union{Real,Date,DateTime} && return false
+    vals = [e for e in v if !_isna(e)]
+    return !isempty(vals) && all(e -> e isa AbstractString, vals)
+end
+
+"`inherits(v, c(\"Date\", \"POSIXt\"))`."
+function _is_date_col(v)
+    v = _colvec(v)
+    T = nonmissingtype(eltype(v))
+    T === Union{} && return false
+    T <: Union{Date,DateTime} && return true
+    vals = [e for e in v if !_isna(e)]
+    return !isempty(vals) && all(e -> e isa Union{Date,DateTime}, vals)
+end
+
+# seit 1.6.5 wie R's as.numeric über r_as_numeric (R_strtod: Hex, "1e", Überlauf, Rundung wie R; "NA"
+# als Text NA mit Warnung, leerer Text ohne; bis 1.6.4 tryparse, das manche Texte anders las)
+function _parse_num(s::AbstractString)
+    t = _trimws(String(s))
+    t == "" && return (NA, false)
+    r = SimLev.r_as_numeric(String(s))
+    return SimLev.isna_strict(r) ? (NA, true) : (r, false)
+end
+
+"`as.numeric(v)` (Text → Zahl mit Warnung bei NA durch Umwandlung)."
+function _as_numeric(v)
+    v = _colvec(v)
+    eltype(v) === Float64 && return copy(v)
+    out = Vector{Float64}(undef, length(v))
+    coerced = false
+    for (i, e) in enumerate(v)
+        if e === missing || e === nothing
+            out[i] = NA
+        elseif e isa Real
+            out[i] = Float64(e)
+        elseif e isa Union{Date,DateTime}
+            out[i] = _day_of(e)
+        elseif e isa AbstractString
+            r, c = _parse_num(e)
+            out[i] = r; coerced |= c
+        else
+            out[i] = NA; coerced = true
+        end
+    end
+    coerced && @warn "NAs introduced by coercion"
+    return out
+end
+
+"Spalten-Paare einer Tabelle (RFrame, NamedTuple, Dict) oder `nothing`."
+function _as_frame(x)
+    x isa RFrame && return x
+    x isa AbstractVector{<:Pair} && return SimLev.as_rframe(x)
+    if x isa NamedTuple
+        isempty(x) && return RFrame()
+        all(v -> v isa AbstractVector, values(x)) || return x
+        return RFrame((String(k) => v for (k, v) in pairs(x))...)
+    end
+    if x isa AbstractDict && !(x isa RList) && !isempty(x) && all(v -> v isa AbstractVector, values(x))
+        return RFrame((String(string(k)) => v for (k, v) in x)...)
+    end
+    return x
+end
+
+_names(x::RFrame) = names(x)
+_names(x::NamedTuple) = String[String(k) for k in keys(x)]
+_names(x::AbstractDict) = String[String(string(k)) for k in keys(x)]
+_names(x) = String[]
+
+const _RX_NUMTXT = r"^[-+]?[0-9][0-9.,' ]*([eE][-+]?[0-9]+)?$"
+const _RX_DOTDATE = r"^[0-9]{1,2}[.][0-9]{1,2}[.][0-9]{2,4}$"
+
+_chr_vals(v) = [e === missing || e === nothing ? nothing : _trimws(string(e)) for e in _colvec(v)]
+
+"""
+    _num_text_cols(x, exclude = String[])
+
+Text- oder Faktorspalten, die wie Zahlen aussehen (z. B. Kurse mit
+Dezimalkomma). R: `.num_text_cols`; liefert die Spaltennamen.
+"""
+function _num_text_cols(x, exclude = String[])
+    exclude isa AbstractString && (exclude = [exclude])
+    x = _as_frame(x)
+    cand = [k for k in _names(x) if _is_chr_col(_col(x, k)) && !(k in exclude)]
+    out = String[]
+    for k in cand
+        s = [e for e in _chr_vals(_col(x, k)) if e !== nothing && e != ""]
+        isempty(s) && continue
+        hit = Float64[(occursin(_RX_NUMTXT, e) && !occursin(_RX_DOTDATE, e)) ? 1.0 : 0.0 for e in s]
+        _da_rv(10, hit, [0.9], 1)[1] == 1 && push!(out, k)   # Anteil >= 90 % seit 1.7.0 im Kern (op 59 Art 10)
+    end
+    return out
+end
+
+"Fehlermeldung für Zahlen als Text (R: `.num_text_stop`)."
+function _num_text_stop(x, cols, name)
+    cols isa AbstractString && (cols = [cols])
+    # seit 1.6.4 ohne Beispielwert aus den Daten
+    chk_stop("e.zahl_text", name, join(("'" * c * "'" for c in cols), ", "))   # seit 1.6.5 sprachneutral
+end
+
+"""
+    _dp_frame(x, name)
+
+Eine Quelle in `RFrame(date, ...)` mit numerischen Spalten wandeln (R:
+`.dp_frame`): Datumsspalte suchen, Zeilen ohne Datum entfernen, nach Datum
+sortieren, bei doppeltem Datum den letzten Wert behalten. Bei genau einer
+numerischen Spalte heißt sie `name`.
+"""
+function _dp_frame(x, name, fn = nothing; extra = nothing)
+    if _is_named_numeric(x)
+        nm, vals = _named_parts(x)
+        x = RFrame("date" => _to_date(nm, "'$(name)' (Namen)"), "value" => vals)
+    end
+    x = _as_frame(x)
+    x isa RFrame || chk_stop("a.m_dp_frame", name)
+    # seit 1.7.0 extra: Datumsspalte, die mit den Zeilen mitgeht (series_align_macro(release =)); Ergebnis Spalte .extra
+    ex = nothing
+    if extra !== nothing
+        ex = _days(_to_date(_col(x, extra), "'$(name)': Spalte '$(extra)'"))
+        rest = [k for k in _names(x) if k != extra]
+        x = RFrame(rest, AbstractVector[x[k] for k in rest]; nrow = nrow(x))
+    end
+    nms = _names(x)
+    dcol = if "date" in nms
+        "date"
+    else
+        dc = [k for k in nms if _is_date_col(_col(x, k))]
+        isempty(dc) ? (isempty(nms) ? nothing : nms[1]) : dc[1]
+    end
+    dcol === nothing && chk_stop("a.m_dp_frame_3", name)
+    fn !== nothing && x[dcol] isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", fn, dcol)   # seit 1.6.4
+    _is_numeric_col(_col(x, dcol)) &&
+        chk_stop("a.m_dp_frame_2", name, dcol)
+    num = [k for k in nms if _is_numeric_col(_col(x, k)) && k != dcol]
+    nr = nrow(x)
+    rn = [k for k in num if k == "X" && nr > 0 && (v = _as_numeric(_col(x, k)); all(i -> v[i] == i, 1:nr))]
+    if !isempty(rn) && length(num) > 1
+        message("Hinweis: '$(name)': Spalte 'X' (Zeilennummern, z. B. aus write.csv) wird ignoriert.")
+        num = [k for k in num if !(k in rn)]
+    end
+    txt = _num_text_cols(x, [dcol])
+    isempty(txt) || _num_text_stop(x, txt, name)
+    isempty(num) && chk_stop("a.m_dp_frame_3", name)
+    days = _days(_to_date(_col(x, dcol), "'$(name)': Spalte '$(dcol)'"))
+    cols = [_as_numeric(_col(x, k)) for k in num]
+    cn = length(num) == 1 ? [String(name)] : num
+    if ex !== nothing
+        cols = AbstractVector[cols..., Vector{Float64}(ex)]; cn = vcat(cn, [".extra"])
+    end
+    keep = findall(!isnan, days)
+    days = days[keep]; cols = [c[keep] for c in cols]
+    # seit 1.6.5: Quelle ohne Zeilen mit Meldung
+    (isempty(days) && fn !== nothing) && chk_stop("zeilen_keine", fn, "'$(name)'")
+    o = _stable_order(days)
+    days = days[o]; cols = [c[o] for c in cols]
+    dup = _duplicated(days; from_last = true)
+    if any(dup)
+        message("Hinweis: '$(name)' hat $(count(dup)) doppelte Daten; der letzte Wert je Datum wird verwendet.")
+        days = days[.!dup]; cols = [c[.!dup] for c in cols]
+    end
+    return RFrame(vcat(["date"], cn), AbstractVector[_as_dates(days), cols...]; nrow = length(days))
+end
+
+# ═══════════════════════════════════════════════════════════════════════════
+# series_align
+# ═══════════════════════════════════════════════════════════════════════════
+
+# Benannte Quellen: Schlüsselwörter oder Paare "Name" => Quelle (für Namen,
+# die keine Julia-Bezeichner sind); `nothing`, wenn eine Quelle unbenannt ist.
+function _named_sources(args, kw)
+    out = Tuple{String,Any}[]
+    for a in args
+        a isa Pair || return nothing
+        push!(out, (String(string(a.first)), a.second))
+    end
+    for (k, v) in kw
+        push!(out, (String(k), v))
+    end
+    return out
+end
+
+"""
+    series_align(; calendar = "day", range = "common", fill = "locf",
+                 max_gap = Inf, start = nothing, end_ = nothing, roles = nothing, sources...)
+    series_align("name" => quelle, ...; kwargs...)
+
+Datenquellen nach Datum zusammenführen.
+
+Einstieg für eigene Daten: Führt Kursreihen aus verschiedenen Quellen (z. B. mit `utils::read.csv()`
+eingelesene Dateien) auf einen gemeinsamen Kalender zusammen und liefert einen Tabelle (RFrame) mit Spalte
+`date` (Klasse Date) und je einer numerischen Spalte pro Reihe. Erwartet werden Niveaus (Kurse, Indexstände),
+keine Renditen: Lücken werden mit dem letzten Kurs (LOCF) oder linear gefüllt, was nur für Niveaus sinnvoll
+ist. Renditereihen vorher in einen Index umrechnen, z. B. `100 * cumprod(1 + r)`.
+
+# Argumente
+- `calendar`: Zeilen des Ergebnisses: `"day"` (Standard; alle Kalendertage), `"union"` (alle Daten, an denen
+  mindestens eine Quelle notiert) oder `"intersect"` (nur Daten, an denen alle Quellen notieren).
+- `range`: Zeitraum: `"common"` (Standard; vom spätesten Start bis zum frühesten Ende aller Quellen) oder
+  `"all"` (gesamter Zeitraum; außerhalb der Laufzeit einer Reihe NA).
+- `fill`: Füllung fehlender Werte: `"locf"` (Standard; letzter Wert), `"linear"` (lineare Interpolation) oder
+  `"none"`. Gefüllt wird nur innerhalb der Laufzeit einer Reihe (erstes bis letztes vorhandenes Datum).
+- `max_gap`: Höchste Lücke in Kalendertagen zwischen zwei vorhandenen Werten, die noch gefüllt wird; längere
+  Lücken bleiben NA (mit Hinweis). Standard `Inf` = alle Lücken füllen.
+  Seit 1.6.4 Zahl >= 0 oder Inf.
+- `start`, `end_`: Optional Beginn und Ende des Zeitraums (Date oder `"JJJJ-MM-TT"`; `end_`, weil `end` in Julia ein
+  Schlüsselwort ist); `nothing` = durch `range` bestimmt. Seit 1.6.4 keine Zahl.
+- `roles`: Seit 1.7.0: Rolle je Spalte des Ergebnisses wie bei `series_roles()` (nach Spalten benannt, z. B.
+  `Dict("zins" => "stufe")`); `nothing` (Standard) = keine Angabe.
+- `sources`: Benannte Quellen als Schlüsselwörter oder Paare `"name" => quelle`.
+- `kwargs...`: Benannte Quellen (Name = Spaltenname im Ergebnis): `data.frame(date, value)` mit genau einer
+  numerischen Spalte (sie wird nach dem Argument benannt), `data.frame(date, A, B, ...)` mit mehreren
+  numerischen Spalten (Spaltennamen bleiben erhalten und müssen über alle Quellen eindeutig sein) oder
+  benannte numerische Vektoren mit Datumsnamen (`["2024-01-02" = 100, ...]`).
+
+# Rückgabe
+Tabelle (RFrame) mit Spalte `date` (Klasse Date) und je einer numerischen Spalte pro Reihe, mit Attribut
+`filled` (logische Matrix Zeilen x Reihen, true = gefüllter Wert) und mit `roles` dem Attribut `roles` (siehe
+`series_roles()`).
+
+# Details
+Mit `calendar = "day"` (Standard) entsteht ein lückenloser Kalendertags-Kalender: Wochenenden und Feiertage
+werden gefüllt, und unterschiedliche Börsenkalender (z. B. US- und EU-Feiertage) werden ohne Zeilenverlust
+vereinheitlicht. Das Ergebnis passt direkt in `simulation()`, `series_check()`, `result_analysis()` (je Reihe
+als `data.frame(date, value)`) und die Gewichts-Erzeuger wie `tactical_rules()`. `simulation()`,
+`tactical_simulation()` und `result_analysis()` werten das Attribut `filled` aus: Ein Tag, an dem keine Anlage
+der Strategie einen echten Kurs hat, gilt als aufgefüllt (kein Handel, nicht in den Risikokennzahlen) - genau
+wie Kalendertage, die `simulation()` bei Handelstagsdaten selbst per LOCF auffüllt.
+
+Je Quelle gilt: Fehlt eine Spalte `date`, wird die erste Spalte der Klasse Date bzw. POSIXct als Datum
+verwendet, sonst die erste Spalte (eine numerische erste Spalte, etwa Zeilennummern `X` aus
+`utils::write.csv()`, wird als Datum abgelehnt; eine Spalte `X` mit den Zeilennummern 1, 2, ... wird neben
+weiteren Wertspalten mit Hinweis ignoriert). Zeichenketten müssen das Format `"JJJJ-MM-TT"` haben; andere
+Formate wie `"31.12.2024"` vorher mit dem Argument `format` von `as.Date()` umwandeln, siehe Beispiel (nicht
+lesbare Daten und Texte ohne vierstellige Jahreszahl am Anfang sind ein Fehler). POSIXct-Zeitstempel zählen
+mit dem Kalendertag in ihrer eigenen Zeitzone. Übernommen werden nur numerische Spalten; andere Text-Spalten
+fallen weg, Text- oder Faktorspalten, die wie Zahlen aussehen (etwa Kurse mit Dezimalkomma, als Text
+eingelesen), sind ein Fehler. Zeilen ohne Datum werden entfernt, die Zeilen nach Datum sortiert, bei doppeltem
+Datum gilt der letzte Wert (mit Hinweis).
+
+Kurse mit vielen Stellen: Gleiche Ergebnisse in R, Python und Julia setzen Bit für Bit gleich gelesene Daten voraus. R
+(`read.csv()`, `as.numeric()`) rundet Dezimaltext mit 15 signifikanten Stellen, wie ihn `write.csv()` schreibt, nicht
+immer korrekt: In einer Probe mit 100 000 Kursen lagen bei 15 Stellen 33 Werte eine Einheit der letzten Stelle neben dem
+korrekt gerundeten Wert, bei 17 Stellen keiner. `pandas.read_csv()` mit Voreinstellung traf bei 15 Stellen alle, bei 17
+Stellen 30 445 nicht (korrekt mit `float_precision = "round_trip"`); Python `float()` und Julia `parse()` runden
+korrekt. Die Abweichung ist winzig, kann aber eine Schätzung mit flachem Optimum verschieben (in einer Probe eine
+MS-GARCH-Schätzung um relativ 1e-8). Für gleiche Ergebnisse Kurse mit 17 Stellen schreiben und in pandas mit
+`float_precision = "round_trip"` lesen.
+
+# Beispiel
+```julia
+using SimLev, Dates
+a = RFrame("date" => Date(2024, 1, 1) .+ Day.([0, 1, 2, 5]), "value" => [100.0, 101, 102, 103])
+b = RFrame("date" => Date(2024, 1, 2) .+ Day.(0:5), "value" => 50.0 .+ (0:5))
+println(series_align(us = a, eu = b))
+```
+"""
+function series_align(args...; calendar = ("day", "union", "intersect"), range = ("common", "all"),
+                      fill = ("locf", "linear", "none"), max_gap = Inf, start = nothing, end_ = nothing,
+                      roles = nothing, sources...)
+    fn = "series_align"
+    calendar = _e5_match_arg(calendar, ("day", "union", "intersect"), fn, "calendar")
+    rng = _e5_match_arg(range, ("common", "all"), fn, "range")
+    fill = _e5_match_arg(fill, ("locf", "linear", "none"), fn, "fill")
+    # seit 1.6.4: max_gap Zahl >= 0 oder Inf, start/end Datum (keine Zahl)
+    max_gap = chk_scalar(max_gap)
+    (max_gap isa Real && !(max_gap isa Bool) && !isnan(Float64(max_gap)) && Float64(max_gap) >= 0) ||
+        chk_stop("e5.max_gap", fn)
+    start = chk_date1(start, fn, "start"; null_ok = true)
+    end_ = chk_date1(end_, fn, "end"; null_ok = true)
+    src = _named_sources(args, sources)
+    (src === nothing || isempty(src) || any(p -> p[1] == "", src)) &&
+        error(chk_msg("m.series_align"))
+    fr = [(k, _dp_frame(v, k, fn)) for (k, v) in src]
+    fdays = [_days(f["date"]) for (_, f) in fr]
+    first_ = [isempty(d) ? NA : d[1] for d in fdays]
+    last_ = [isempty(d) ? NA : d[end] for d in fdays]
+    any(isnan, first_) && error("missing value where TRUE/FALSE needed")
+    s0 = start === nothing ? Float64[] : _days(_to_date(start, "series_align: start"))
+    e0 = end_ === nothing ? Float64[] : _days(_to_date(end_, "series_align: end"))
+    # Zeitraum seit 1.7.0 im Kern (research_vec op 59 Art 5; max()/min() wie R)
+    lo, hi = _da_rv(5, vcat(Float64.(first_), Float64.(last_), s0, e0),
+                    [length(first_), length(s0), length(e0), rng == "common", start !== nothing, end_ !== nothing], 2)
+    (isnan(lo) || isnan(hi)) && error("missing value where TRUE/FALSE needed")
+    lo > hi && chk_stop("a.m_series_align")
+    # seit 1.7.0 Rollen je Spalte (Prüfung gegen die Spalten aller Quellen vor dem Rechnen)
+    rp = roles === nothing ? nothing :
+        Dict(_rollen_pruefen(roles, String[k for (_, f) in fr for k in names(f) if k != "date"], "series_align"))
+    # seit 1.7.0 Kalender und Spaltenschritt im Kern (sl_kal_kalender, sl_kal_align_col; core/slc_gka_kal.cpp, core/slc_kon_kal.cpp)
+    dates = SimLev.SLib.kal_kalender(calendar, Vector{Float64}[Vector{Float64}(d) for d in fdays], lo, hi)
+    onames = String["date"]
+    ocols = AbstractVector[_as_dates(dates)]
+    fnames = String[]
+    fcols = AbstractVector[]
+    for (j, (nm, f)) in enumerate(fr)
+        fd = Vector{Float64}(fdays[j])
+        for k in names(f)
+            k == "date" && continue
+            k in onames && chk_stop("a.m_series_align_2", k)
+            # Rolle (seit 1.7.0 aus roles, ohne Angabe kurs; wirkt im Kern noch nicht); gefüllt nur in der Laufzeit
+            # der Quelle, lange Lücken (max_gap) bleiben NA
+            rl = (rp !== nothing && get(rp, k, nothing) !== nothing) ? _ROLLEN[rp[k]] : 0
+            v, fl, nl = SimLev.SLib.kal_align_col(dates, fd, Float64[Float64(x) for x in f[k]], fill, fd[1], fd[end],
+                                                  Float64(max_gap); rolle = rl)
+            nl > 0 && message("Hinweis: '$(k)': $(nl) Lücken > $(_sprintf_g(max_gap)) Tage bleiben NA.")
+            push!(onames, k); push!(ocols, v)
+            push!(fnames, k); push!(fcols, fl)
+        end
+    end
+    df = RFrame(onames, ocols; nrow = length(dates))
+    attrs(df)["filled"] = RFrame(fnames, fcols; nrow = length(dates))
+    if rp !== nothing
+        rn = String[k for k in onames if get(rp, k, nothing) !== nothing]
+        isempty(rn) || (attrs(df)["roles"] = RVector(String[rp[k] for k in rn]; names = rn))
+    end
+    return df
+end
+
+# Rollen einer Spalte (seit 1.7.0): Codes wie SL_ROLLE_* in core/slc_gka_kal.h
+const _ROLLEN = Dict("kurs" => 0, "stufe" => 1, "ereignis" => 2)
+
+"Paare (Name => Wert) eines nach Spalten benannten Werts oder `nothing` (Dict, NamedTuple, RVector mit Namen, Paare)."
+function _rollen_kv(x)
+    x isa AbstractDict && return Pair{String,Any}[String(string(k)) => v for (k, v) in x]
+    x isa NamedTuple && return Pair{String,Any}[String(k) => v for (k, v) in pairs(x)]
+    x isa RVector && return x.names === nothing ? nothing : Pair{String,Any}[k => v for (k, v) in zip(x.names, x.values)]
+    x isa Pair && return Pair{String,Any}[String(string(x.first)) => x.second]
+    (x isa Union{AbstractVector,Tuple} && !isempty(x) && all(p -> p isa Pair, x)) &&
+        return Pair{String,Any}[String(string(p.first)) => p.second for p in x]
+    return nothing
+end
+
+"""
+Rollen der Tabelle (Attribut `roles`; seit 1.7.0, R `.sl_rollen`): `RVector{String}` der Spalten von `data` (ohne
+`date`) mit Rolle, Namen = Spalten in deren Reihenfolge; Einträge für fehlende Spalten oder mit unbekannter Rolle
+zählen nicht.
+"""
+function _rollen(data)
+    r = data isa RFrame ? get(attrs(data), "roles", nothing) : nothing
+    kv = r === nothing ? nothing : _rollen_kv(r)
+    nm = String[]
+    vs = String[]
+    kv === nothing && return RVector(vs; names = nm)
+    d = Dict{String,String}()
+    for (k, v) in kv
+        (v isa AbstractString && haskey(_ROLLEN, v) && !haskey(d, k)) && (d[k] = String(v))
+    end
+    for c in names(data)
+        (c == "date" || !haskey(d, c) || c in nm) && continue
+        push!(nm, c)
+        push!(vs, d[c])
+    end
+    return RVector(vs; names = nm)
+end
+
+"""
+Prüfung von `roles` (`series_roles`, `series_align`; R `.sl_rollen_pruefen`): nach Spalten benannt, Werte aus
+kurs/stufe/ereignis oder `nothing`/`missing`/NA (entfernt die Rolle), Spalten aus `spalten`. Rückgabe Paare.
+"""
+function _rollen_pruefen(roles, spalten, fn)
+    SimLev.chk_nofactor(roles, fn, "roles")
+    kv = _rollen_kv(roles)
+    (kv === nothing || isempty(kv) || any(p -> isempty(p.first), kv)) && chk_stop("kal.roles", fn)
+    length(unique(first.(kv))) < length(kv) && chk_stop("e2.doppelt", fn, "roles")
+    out = Pair{String,Union{Nothing,String}}[]
+    for (k, v) in kv
+        if v === nothing || v === missing || (v isa AbstractFloat && isnan(v))
+            push!(out, k => nothing)
+        elseif v isa AbstractString && haskey(_ROLLEN, v)
+            push!(out, k => String(v))
+        else
+            chk_stop("kal.roles", fn)
+        end
+    end
+    miss = String[p.first for p in out if !(p.first in spalten)]
+    isempty(miss) || chk_stop("kal.roles_spalte", fn, join(("'$k'" for k in miss), ", "))
+    return out
+end
+
+"""
+    series_roles(data; roles = nothing)
+
+Rolle je Spalte einer Tabelle.
+
+Seit 1.7.0. Liest oder setzt die Rolle der Spalten einer Tabelle (Attribut `roles`): `"kurs"` (handelbarer Kurs; es
+zählen die Tage mit Kurs), `"stufe"` (Wert, der an jedem Kalendertag gilt, bis ein neuer kommt, z. B. Leitzins,
+Preisindex, Wechselkurs) oder `"ereignis"` (Ereignis an einem Tag, z. B. Kauf- oder Verkaufssignal). Eine Spalte ohne
+Angabe wird wie bisher behandelt.
+
+# Argumente
+- `data`: Tabelle (RFrame) mit Spalte `date` und Wertspalten.
+- `roles`: `nothing` (Standard): Rollen lesen. Sonst nach Spalten benannt (Dict, NamedTuple, Paare oder RVector mit
+  Namen), z. B. `Dict("zins" => "stufe", "spx" => "kurs")`; `nothing` oder `missing` entfernt die Rolle einer Spalte,
+  nicht genannte Spalten behalten ihre Rolle.
+
+# Rückgabe
+Ohne `roles` ein `RVector{String}` der Spalten mit Rolle (Namen = Spalten in deren Reihenfolge, leer ohne Rolle); mit
+`roles` eine Kopie von `data` mit dem neuen Attribut `roles`.
+
+# Details
+Die Rolle wird an der Tabelle getragen (`attrs(data)["roles"]`). Seit 1.7.0 wirkt die Rolle `"stufe"`: Indikatoren,
+Signale und `series_trading_days()` zählen bei einer solchen Spalte Kalendertage (Fenster und `lag`; der Wert gilt bis
+zum nächsten, auch zwischen den Zeilen einer Handelstagstabelle und in Zeilen ohne Wert), ohne die Hinweise zu
+Handelstagen. Seit 1.7.0 wirkt die Rolle `"ereignis"` bei einer Kauf- oder Verkaufsspalte von `simulation()`
+(`signal_buy`, `signal_sell`): ein Signal an einem Tag ohne Handel gilt am nächsten Handelstag (Einzeltag-Signal; ohne
+Rolle bleibt eine Signalspalte ein Pegel, und der Wert eines Tags ohne Handel wirkt nicht). Die Rolle `"kurs"` ändert
+noch kein Ergebnis; für eine Spalte mit Rolle entfällt der
+Hinweis auf eine ruhige Reihe. Ohne Angabe nennt dieser Hinweis `series_roles()`, wenn eine Spalte wie eine
+Stufenreihe aussieht (mehr als 5 % der Werktage ohne Wertänderung). `rows()` (Zeilenauswahl) und `copy()` behalten das
+Attribut, eine neu gebaute Tabelle (`RFrame(...)`) trägt keine Rollen; dann die Rollen erneut setzen
+(`series_roles()` zeigt, welche Rollen eine Tabelle trägt). R (seit 1.7.0 Klasse `SimLevRoles`) und pandas behalten
+die Rollen bei Zeilen- und Spaltenauswahl; `merge()` verliert sie in R und pandas.
+
+# Beispiel
+```julia
+using SimLev, Dates
+d = RFrame("date" => Date(2024, 1, 1) .+ Day.(0:9), "spx" => 100.0 .+ (0:9), "zins" => repeat([3.5, 3.75], inner = 5))
+d = series_roles(d; roles = Dict("zins" => "stufe"))
+series_roles(d)
+```
+"""
+function series_roles(data, roles_pos = nothing; roles = roles_pos)
+    fn = "series_roles"
+    SimLev.chk_df(data, fn, "data")
+    alt = _rollen(data)
+    roles === nothing && return alt
+    sp = String[c for c in names(data) if c != "date"]
+    neu = Dict{String,Union{Nothing,String}}(k => v for (k, v) in zip(alt.names, alt.values))
+    for (k, v) in _rollen_pruefen(roles, sp, fn)
+        neu[k] = v
+    end
+    out = copy(data)
+    rn = String[c for c in sp if get(neu, c, nothing) !== nothing]
+    if isempty(rn)
+        delete!(attrs(out), "roles")
+    else
+        attrs(out)["roles"] = RVector(String[neu[c] for c in rn]; names = rn)
+    end
+    return out
+end
+
+# ═══════════════════════════════════════════════════════════════════════════
+# series_check
+# ═══════════════════════════════════════════════════════════════════════════
+
+# Texte der Fundarten von series_check (Codes aus core/slc_kon_chk.h: Datum 1-4, je Spalte 1-5; seit 1.7.0)
+const _CHK_DATUM = ("Datum fehlt oder nicht lesbar (Zeile %d)", "doppeltes Datum", "Datum nicht sortiert", "Kalenderlücke (Tage)",
+                    "keine Daten (0 Zeilen)")
+const _CHK_SPALTE = ("Wert <= 0", "Spike (Rücklauf am Folgetag)", "möglicher Split (Verhältnis %s)", "Sprung",
+                     "stehender Kurs (Zeilen)", "Wert nicht endlich")
+
+"""
+    series_check(data; columns = nothing, jump = 20, stale = 10, revert = 0.8)
+
+Kursreihen prüfen.
+
+Erstellt einen Prüfbericht für eigene Kursreihen, bevor sie in `simulation()` oder die Analysefunktionen
+gehen. Erwartet wird ein Tabelle (RFrame) mit Spalte `date` und Kursspalten (Niveaus, keine Renditen), z. B.
+aus `series_align()`. Gemeldet werden: fehlende oder nicht lesbare Daten (z. B. Leerzeile am Dateiende),
+doppelte oder unsortierte Daten, Kalenderlücken (seit 1.6.5 über max(5, 1,5 × Median der Datumsabstände) Tage,
+also bei Tagesdaten über 5, bei Wochendaten über 10,5, bei Monatsdaten über rund 46 Tage), fehlende Werte innerhalb der Laufzeit, Sprünge,
+wahrscheinliche Splits (Sprung nahe einem ganzzahligen Verhältnis 2:1 bis 10:1 bzw. 1:2 bis 1:10, ohne
+Rücklauf), Spikes (Sprung mit sofortigem Rücklauf, typischer Datenfehler), Werte <= 0, seit 1.7.0 nicht
+endliche Werte (Inf, -Inf; Fundart "Wert nicht endlich") und stehende Kurse. Die Funktion ändert die Daten nicht.
+
+# Argumente
+- `data`: Tabelle (RFrame) mit Spalte `date` (Date oder `"JJJJ-MM-TT"`) und Kursspalten.
+- `columns`: Zeichenvektor der zu prüfenden Spalten (Standard `nothing` = alle numerischen Spalten außer
+  `date`).
+  Seit 1.6.4 müssen die Spalten vorhanden und numerisch sein und dürfen nicht doppelt vorkommen.
+- `jump`: Sprungschwelle in Prozent (20 = 20 %): Veränderung zum vorigen vorhandenen Wert, ab der ein Sprung
+  gemeldet wird.
+- `stale`: Mindestlänge in Zeilen einer Folge unveränderter Werte, die als stehender Kurs gemeldet wird (bei
+  Kalendertagsdaten sind 2-4 Zeilen über Wochenenden und Feiertage normal).
+  Seit 1.6.6: aufgefüllte Tage (Attribut `filled` aus `series_align()`) zählen nicht mit; ohne
+  `filled` alle Zeilen.
+- `revert`: Rücklauf am Folgetag als Anteil des Sprungs (0.8 = 80 %, gemessen in Log-Renditen), ab dem ein
+  Sprung als Spike gilt.
+
+# Rückgabe
+Objekt der Klasse `SimLevDataCheck`, eine Liste mit
+
+- summary: Tabelle (RFrame) je Spalte: `column`, `start`, `end` (erstes/letztes Datum mit Wert; seit
+  1.7.0 immer Datum, ohne Werte NA), `n` (Werte),
+  `missing` (NA innerhalb der Laufzeit), `jumps` (alle Sprünge über `jump`, einschließlich Spikes und Splits),
+  `spikes`, `splits`, `stale_max` (längste Folge gleicher Werte in Zeilen), `nonpositive` (Anzahl Werte <= 0).
+- issues: Tabelle (RFrame) je Fund: `column`, `date`, `type` (Art des Funds), `value` (Kurs; bei Datumsfunden NA)
+  und `info` (bei Sprüngen die Veränderung in Prozent, bei Kalenderlücken die Tage, bei stehenden Kursen die Zeilen).
+  Seit 1.7.0 stehen die Tage einer Kalenderlücke wie beschrieben in `info` (bis 1.6.6 in `value`).
+- settings: benannter Vektor `jump`, `stale`, `revert` und (seit 1.6.5) `gap` (verwendete Schwelle der Kalenderlücke
+  in Tagen).
+
+`print()` zeigt die Zusammenfassung und die ersten `max_issues` (Standard 25) Funde.
+
+# Details
+Sprünge werden zwischen aufeinanderfolgenden vorhandenen endlichen Werten (NA und seit 1.7.0 ±Inf
+übersprungen) gemessen, also je Zeile,
+nicht je Kalendertag, und nur zwischen zwei positiven Werten; Werte <= 0 (z. B. eine Zinsreihe mit negativen
+Sätzen) erscheinen nur als "Wert <= 0".
+
+# Beispiel
+```julia
+using SimLev, Dates, Random
+rng = MersenneTwister(1)
+n = 400
+d = RFrame("date" => Date(2020, 1, 1) .+ Day.(0:n-1))
+d["A"] = 100 .* cumprod(1 .+ 3e-4 .+ 0.01 .* randn(rng, n))
+d["A"][300:end] ./= 2               # Split 2:1
+println(series_check(d)["summary"])
+```
+"""
+function series_check(data; columns = nothing, jump = 20, stale = 10, revert = 0.8)
+    fn = "series_check"
+    # seit 1.6.4: Tabelle mit Spalte date (kein Faktor), Spalten vorhanden, numerisch, ohne Doppel,
+    # Schwellen als Zahlen
+    chk_df(data, fn, "data")
+    chk_cols(data, ["date"], fn)
+    chk_col_nofactor(data, "date", fn)
+    if columns !== nothing && (columns isa AbstractString || !isempty(columns))   # leer: keine Spalten (wie bisher)
+        columns = _e5_names(columns, fn, "columns")
+        allunique(columns) || chk_stop("e1.doppelt", fn, "columns")
+        chk_cols(data, columns, fn)
+        _e5_numcols(data, columns, fn)
+    end
+    jump = chk_num1(jump, fn, "jump"; lo = 0)
+    stale = chk_int1(stale, fn, "stale"; lo = 1)
+    revert = chk_num1(revert, fn, "revert"; lo = 0)
+    data = SimLev.as_rframe(data)
+    data = _as_frame(data)
+    d = _days(_to_date(_col(data, "date"), "series_check: date"; strict = false))
+    if columns === nothing
+        columns = [k for k in _names(data) if _is_numeric_col(_col(data, k)) && k != "date"]
+    end
+    # seit 1.7.0: Funde und Zusammenfassung im gemeinsamen Kern (core/slc_kon_chk.cpp: sl_series_dates, sl_series_scan;
+    # bis 1.6.6 je Sprache hier), die Texte je Fundart in _CHK_DATUM/_CHK_SPALTE
+    IN = SimLev.Indicators
+    d = Vector{Float64}(d)
+    # seit 1.7.0 Regel 1 (Kalenderlücke: Tage in info, value NA; bis 1.6.6 in value) und Regel 8 (0 Zeilen: Fund
+    # "keine Daten" mit Datum NA)
+    row, typ, val, inf, gap = SimLev.SLib.series_dates(d, 9)
+    iss_col = fill("date", length(row)); iss_date = Float64[r > 0 ? d[r] : NaN for r in row]; iss_val = val; iss_info = inf
+    iss_type = String[t == 1 ? _sprintf(_CHK_DATUM[1], Int(r)) : _CHK_DATUM[t] for (t, r) in zip(typ, row)]
+    srows = NamedTuple[]
+    for k in columns
+        v = Vector{Float64}(_as_numeric(_col(data, k)))
+        # seit 1.6.6: aufgefüllte Tage (Attribut filled aus series_align) zählen bei stehenden Kursen nicht mit; seit
+        # 1.7.0 als Maske der Handelstage aus dem Kern (Zeilen mit Wert, ohne aufgefüllte Tage)
+        fk = IN._filled(data, k)
+        hm, _, _ = IN._mask(v, fk, nothing, IN._MASK[fk === nothing ? "all" : "filled"], IN._HANDEL["wert"])
+        # seit 1.7.0 Regel 2: ±Inf als eigene Fundart, Sprünge zwischen endlichen Werten
+        row, typ, val, inf, inf2, summ, first, last, code, wo = SimLev.SLib.series_scan(v, Vector{Int32}(hm), Float64(jump),
+                                                                                       Float64(revert), Int(stale), 2)
+        code == 1 && error("missing value where TRUE/FALSE needed")   # Rücklauf nicht entscheidbar (0 * Inf): wie R
+        if first == 0
+            push!(srows, (column = k, start = NA, end_ = NA, n = 0, miss = length(v), jumps = 0, spikes = 0,
+                          splits = 0, stale_max = 0, nonpositive = 0))
+            continue
+        end
+        for q in eachindex(row)
+            t = _CHK_SPALTE[typ[q]]
+            if typ[q] == 3
+                near = inf2[q]
+                t = replace(t, "%s" => near >= 1 ? _sprintf("%g:1", near) : _sprintf("1:%g", 1 / near))
+            end
+            push!(iss_col, k); push!(iss_date, d[row[q]]); push!(iss_type, t); push!(iss_val, val[q]); push!(iss_info, inf[q])
+        end
+        push!(srows, (column = k, start = d[first], end_ = d[last], n = Int(summ[1]), miss = Int(summ[2]),
+                      jumps = Int(summ[3]), spikes = Int(summ[4]), splits = Int(summ[5]), stale_max = Int(summ[6]),
+                      nonpositive = Int(summ[7])))
+    end
+    S = if isempty(srows)
+        nothing
+    else
+        st = Float64[r.start for r in srows]; en = Float64[r.end_ for r in srows]
+        # seit 1.7.0 start/end immer als Datum (ohne Werte NA; bis 1.6.6 wie rbind() in R Tageszahlen bzw. missing,
+        # wenn die erste Spalte ohne Werte war)
+        stc, enc = _as_dates(st), _as_dates(en)
+        RFrame("column" => String[r.column for r in srows], "start" => stc, "end" => enc,
+               (c => Int[getfield(r, f) for r in srows] for (c, f) in (("n", :n), ("missing", :miss), ("jumps", :jumps), ("spikes", :spikes),
+                                                                  ("splits", :splits), ("stale_max", :stale_max), ("nonpositive", :nonpositive)))...)
+    end
+    I = RFrame("column" => iss_col, "date" => _as_dates(iss_date), "type" => iss_type, "value" => iss_val,
+               "info" => iss_info; nrow = length(iss_col))
+    res = RList(; class = ["SimLevDataCheck"])
+    res["summary"] = S
+    res["issues"] = I
+    res["settings"] = RVector(Float64[jump, stale, revert, gap]; names = ["jump", "stale", "revert", "gap"])
+    return res
+end
+
+"Druckausgabe von `SimLevDataCheck` (wie `print.SimLevDataCheck(x, max_issues = 25)`)."
+function format_SimLevDataCheck(x; max_issues = 25)
+    max_issues = Int(chk_int1(max_issues, "print", "max_issues"; lo = 0))   # seit 1.6.5
+    F = SimLev.RFmt
+    io = IOBuffer()
+    print(io, "SimLev-Datenprüfung\n\n")
+    S = x["summary"]
+    if S === nothing
+        print(io, "NULL\n")
+    else
+        print(io, _chomp(F.print_data_frame(S; row_names = false)), "\n")
+    end
+    I = x["issues"]
+    n = nrow(I)
+    if n == 0
+        print(io, "\nKeine Auffälligkeiten.\n")
+    else
+        print(io, "\n$(n) Auffälligkeiten", n > max_issues ? " (erste $(max_issues))" : "", ":\n")
+        y = rows(I, 1:min(n, max_issues))
+        info = y["info"]
+        fi = F.formatC(info; digits = 2, format = "f")
+        fi isa AbstractString && (fi = [fi])
+        y["info"] = String[isnan(info[i]) ? "" : String(fi[i]) for i in eachindex(info)]
+        print(io, _chomp(F.print_data_frame(y; row_names = false)), "\n")
+    end
+    return _chomp(String(take!(io)))
+end
+_chomp(s) = (s = String(s); endswith(s, "\n") ? s[1:prevind(s, end)] : s)
+
+"Registrierte Druckmethode (R `print.SimLevDataCheck(x, max_issues = 25L, ...)`; weitere Schlüsselwörter ignoriert wie R)."
+function _print_datacheck(io::IO, x; max_issues = 25, kw...)
+    print(io, format_SimLevDataCheck(x; max_issues = max_issues))
+    return nothing
+end
+
+# ═══════════════════════════════════════════════════════════════════════════
+# series_align_macro
+# ═══════════════════════════════════════════════════════════════════════════
+
+"""
+    series_align_macro(data, macro_; name = "macro", lag = nothing, lag_unit = "day",
+                transform = "level", periods = nothing, release = nothing)
+
+Makroreihen mit Veröffentlichungsverzug auf den Tageskalender legen.
+
+Ordnet niederfrequente Reihen (Inflation, Leitzins, Zinsstruktur, Arbeitslosigkeit, ...) einem Tageskalender
+zu, und zwar so, wie sie zum jeweiligen Tag bekannt waren: Ein Wert für den Referenzmonat Januar, der Mitte
+Februar veröffentlicht wird, gilt erst ab Mitte Februar. Ohne diesen Verzug enthalten bedingte Analysen und
+Signale Informationen aus der Zukunft.
+
+# Argumente
+- `data`: Datumsvektor oder Tabelle (RFrame) mit Spalte `date` (z. B. aus `series_align()`).
+- `macro_`: `data.frame(date, value)` (es zählt die erste numerische Spalte; fehlt `date`, gilt die erste
+  Spalte als Datum) oder benannter numerischer Vektor mit Datumsnamen. `date` ist der Referenzzeitpunkt (z. B.
+  Monatsanfang des Referenzmonats).
+- `name`: Name der neuen Spalte, wenn `data` ein Tabelle (RFrame) ist (Standard `"macro"`); seit 1.6.4 darf es
+  keine Spalte von `data` sein.
+- `lag`: Veröffentlichungsverzug als Zahl in Einheiten von `lag_unit` (0 = ab dem Referenzdatum bekannt).
+  Standard `nothing`: seit 1.7.0 ein Kalendermonat mit Hinweis (bis 1.6.6 0); nicht zusammen mit `release`.
+  Seit 1.6.4 ganze Zahl >= 0 (kein Blick in die Zukunft), höchstens 36600 Tage bzw. 1200 Monate.
+- `lag_unit`: Einheit von `lag`: `"day"` (Standard; Kalendertage) oder `"month"` (Kalendermonate; der Tag wird
+  auf das Monatsende begrenzt, z. B. 31.01. + 1 Monat = 29.02. bzw. 28.02.).
+- `transform`: `"level"` (Standard; Wert unverändert), `"yoy"` (Veränderung gegen Vorjahr in Prozent, 2 = 2
+  %), `"mom"` (gegen Vorperiode in Prozent), `"diff"` (absolute Differenz zur Vorperiode, z. B. Zinsänderung
+  in Prozentpunkten) oder `"yoy_diff"` (absolute Differenz zum Vorjahr).
+- `periods`: Perioden je Jahr der Makroreihe, bestimmt den Abstand für `"yoy"` und `"yoy_diff"`. Standard
+  `nothing` = aus dem mittleren Datumsabstand geschätzt (1, 4, 12, 52 oder 252, z. B. 12 für Monatsdaten). Bei
+  1, 4 und 12 wird der Bezugswert per Datum gesucht (Vorjahr bzw. Vormonat/-quartal desselben Kalenders; fehlt
+  er, etwa bei einem fehlenden Monat, ist das Ergebnis NA), sonst per Zeile (`periods` bzw. eine Zeile
+  zurück).
+  Seit 1.6.4 ganze Zahl >= 1; ohne Angabe braucht macro mindestens zwei Werte.
+- `release`: Seit 1.7.0: Name einer Spalte von `macro_` mit dem Veröffentlichungsdatum je Wert (Datum oder
+  `"JJJJ-MM-TT"`, ohne NA). Dann gilt an jedem Tag der zuletzt veröffentlichte Wert (as-of auf dieses Datum),
+  genau statt mit festem Verzug. Standard `nothing`.
+
+# Rückgabe
+Bei Datumsvektor ein numerischer Vektor gleicher Länge, sonst `data` mit neuer Spalte `name` (NA vor dem
+ersten bekannten Wert).
+
+# Details
+Ein Wert gilt ab `Referenzdatum + lag` (bzw. ab seinem Veröffentlichungsdatum `release`) bis zum nächsten
+verfügbaren Wert (Stufenfunktion); davor ist das Ergebnis NA. Seit 1.7.0 gilt ohne `lag` und `release` ein
+Kalendermonat Verzug (mit Hinweis; bis 1.6.6 `lag = 0`, also ab dem Referenzdatum, ein Blick in die Zukunft). Die Umrechnung (`transform`) erfolgt auf der Makroreihe selbst, vor der Zuordnung. Das Ergebnis
+eignet sich z. B. für Bedingungen in `tactical_rules()` (`"inflation > 3"`) oder als Preisindex für
+`series_deflate()`.
+
+# Beispiel
+```julia
+using SimLev, Dates
+cpi = RFrame("date" => [Date(2020, 1, 1) + Month(k) for k in 0:35], "value" => 100 .* 1.002 .^ (0:35))
+d = RFrame("date" => Date(2021, 1, 1) .+ Day.(0:399))
+d = series_align_macro(d, cpi; name = "inflation", lag = 45, transform = "yoy")
+println(d["inflation"][end])
+# Veröffentlichungsdatum je Wert (hier jeweils der 14. des Folgemonats)
+cpi["release"] = [Date(2020, 2, 14) + Month(k) for k in 0:35]
+d = series_align_macro(d, cpi; name = "cpi", release = "release")
+```
+"""
+function series_align_macro(data, macro_; name = "macro", lag = nothing, lag_unit = ("day", "month"),
+                     transform = ("level", "yoy", "mom", "diff", "yoy_diff"), periods = nothing,
+                     release = nothing)
+    fn = "series_align_macro"
+    lag_unit = _e5_match_arg(lag_unit, ("day", "month"), fn, "lag_unit")
+    transform = _e5_match_arg(transform, ("level", "yoy", "mom", "diff", "yoy_diff"), fn, "transform")
+    # seit 1.6.4: data Tabelle mit Datum oder Datumsvektor, name, lag ganze Zahl >= 0 (kein Vorausblick;
+    # höchstens 36600 Tage bzw. 1200 Monate), periods ganze Zahl >= 1
+    if data isa RFrame
+        chk_cols(data, ["date"], fn)
+        chk_col_nofactor(data, "date", fn)
+        name = chk_name1(name, fn, "name")
+        name in _names(data) && chk_stop("spalte_vorhanden", fn, name, "data", "name")
+    else
+        chk_nofactor(data, fn, "data")
+    end
+    lag = chk_int1(lag, fn, "lag"; lo = 0, null_ok = true)
+    lag === nothing || chk_max(lag, lag_unit == "day" ? 36600 : 1200, fn, "lag")
+    periods = chk_int1(periods, fn, "periods"; lo = 1, null_ok = true)
+    # seit 1.7.0 release: Spalte von macro mit dem Veröffentlichungsdatum je Wert (as-of auf dieses Datum), nicht mit
+    # lag (R series_align_macro)
+    release = chk_text1(release, fn, "release"; null_ok = true)
+    data = SimLev.as_rframe(data)
+    macro_ = SimLev.as_rframe(macro_)
+    if release !== nothing
+        lag === nothing || chk_stop("kal.release_lag", fn)
+        mf = _as_frame(macro_)
+        (mf isa RFrame && release in _names(mf) && release != "date" && !(mf[release] isa SimLev.RFmt.RFactor) &&
+         !_is_numeric_col(_col(mf, release))) || chk_stop("kal.release", fn, release)
+    end
+    m = _dp_frame(macro_, "macro", fn; extra = release)
+    avail = release === nothing ? nothing : Vector{Float64}(m[".extra"])
+    avail !== nothing && any(isnan, avail) && chk_stop("kal.release", fn, release)
+    periods === nothing && nrow(m) < 2 && chk_stop("e5.makro_kurz", fn)
+    # seit 1.7.0 ohne lag und release ein Kalendermonat Verzug mit Hinweis (bis 1.6.6 lag = 0)
+    if lag === nothing && release === nothing
+        lag, lag_unit = 1, "month"
+        message(chk_msg("kal.macro_lag", fn))
+    end
+    lag === nothing && (lag = 0)
+    v = m[names(m)[2]]
+    md = _days(m["date"])
+    p = periods === nothing ? 0 : Int(trunc(Float64(periods)))
+    df = _as_frame(data)
+    is_df = df isa RFrame
+    dates = _days(_to_date(is_df ? _col(df, "date") : data, "series_align_macro: data"))
+    # seit 1.7.0 im Kern (sl_kal_macro, core/slc_kon_kal.cpp): periods 0 = aus den Datumsabständen; Vorperiode und Vorjahr
+    # per Datum bei 1, 4, 12 Perioden, sonst per Zeile; verfügbar ab md + lag Tage bzw. Kalendermonate (auf das
+    # Monatsende begrenzt); vor dem ersten bekannten Wert NA
+    lagf = Float64(lag isa AbstractVector ? lag[1] : lag)
+    out = SimLev.SLib.kal_macro(Vector{Float64}(md), Float64[Float64(x) for x in v], p, transform, lagf, lag_unit,
+                                Vector{Float64}(dates); avail = avail)
+    if is_df
+        df = copy(df)
+        df[String(name)] = out
+        return df
+    end
+    return out
+end
+
+# ═══════════════════════════════════════════════════════════════════════════
+# series_convert_currency, index_total_return, series_deflate
+# ═══════════════════════════════════════════════════════════════════════════
+
+"""
+    series_convert_currency(data, columns, fx; method = "divide", suffix = nothing)
+
+Währung umrechnen.
+
+Rechnet Kursspalten eines Tabelle (RFrame) tageweise mit einem Wechselkurs in eine andere Währung um, z. B.
+einen US-Index in USD nach EUR, bevor er in `simulation()` geht. Erwartet wird ein Tabelle (RFrame) mit Spalte
+`date` und Kursniveaus (z. B. aus `series_align()`). Je Zeile wird der Kurs durch den Wechselkurs geteilt
+(`"divide"`) oder mit ihm multipliziert (`"multiply"`); eine Kurssicherung wird nicht abgebildet.
+
+Seit 1.6.5 ergibt eine Stufentabelle als `fx`, die erst nach dem ersten Datentag beginnt, eine Warnung (davor
+gilt ihr erster Wert).
+
+# Argumente
+- `data`: Tabelle (RFrame) mit Spalte `date` und den Kursspalten.
+- `columns`: Zeichenvektor der umzurechnenden Spalten.
+- `fx`: Wechselkurs als Niveau: Spaltenname in `data` (NA per LOCF gefüllt), `data.frame(date, value)`
+  (Stufenfunktion: Wert gilt ab seinem Datum bis zum nächsten; vor dem ersten Datum gilt der erste Wert),
+  benannter Vektor mit Datumsnamen, Vektor der Länge `nrow(data)` oder Skalar (fester Kurs). Alle Werte müssen
+  positiv sein.
+- `method`: `"divide"` (Standard; Wechselkurs als Fremdwährung je Zielwährung, z. B. USD-Index mit EURUSD =
+  USD je EUR in EUR umrechnen) oder `"multiply"` (Wechselkurs als Zielwährung je Fremdwährung).
+- `suffix`: Endung für neue Spalten (z. B. `"_eur"`); Standard `nothing` = die Spalten in `columns` werden
+  überschrieben.
+
+# Rückgabe
+`data` mit umgerechneten (bzw. zusätzlichen) Spalten.
+
+# Beispiel
+```julia
+using SimLev, Dates
+d = RFrame("date" => Date(2024, 1, 1) .+ Day.(0:4), "sp500_usd" => [4700.0, 4710, 4690, 4720, 4730],
+           "eurusd" => [1.10, 1.11, 1.10, 1.09, 1.10])
+println(series_convert_currency(d, "sp500_usd", "eurusd"; suffix = "_eur"))
+```
+"""
+function series_convert_currency(data, columns, fx; method = ("divide", "multiply"), suffix = nothing)
+    fn = "series_convert_currency"
+    method = _e5_match_arg(method, ("divide", "multiply"), fn, "method")
+    # seit 1.6.4: Tabelle, Spaltennamen, Zahlenspalten, fx kein Faktor, suffix Text
+    chk_df(data, fn, "data")
+    columns = _e5_names(columns, fn, "columns")
+    suffix = chk_text1(suffix, fn, "suffix"; null_ok = true)
+    data = SimLev.as_rframe(data)
+    fx = SimLev.as_rframe(fx)
+    data = _as_frame(data)
+    nms = _names(data)
+    miss = unique([c for c in columns if !(c in nms)])
+    isempty(miss) || chk_stop("a.m_series_convert_currency", join(("'" * m * "'" for m in miss), ", "), join(nms, ", "))
+    _e5_numcols(data, columns, fn)
+    chk_nofactor(fx, fn, "fx")
+    (fx isa Union{AbstractVector,Tuple} && length(fx) == 1 && first(fx) isa AbstractString) && (fx = first(fx))
+    fx isa AbstractString && fx in nms && _e5_numcols(data, [String(fx)], fn)
+    # seit 1.7.0 Lückenregel: Kurs vor seinem ersten Datum bzw. Wert NA (Ergebnis dort NA; bis 1.6.6 der erste Wert, mit
+    # Warnung, als Spalte still rückwärts gefüllt)
+    SimLev.Bonds._step_start_warn(fx, data, fn, "fx"; vorher = false)   # seit 1.6.5
+    f = SimLev.Backcast._resolve_series(fx, data, "fx"; vorher = false)
+    bad = [i for i in eachindex(f) if !isnan(f[i]) && (!isfinite(f[i]) || f[i] <= 0)]
+    isempty(bad) || chk_stop("m.series_convert_currency", length(bad), bad[1])
+    data = copy(data)
+    for k in columns
+        nm = suffix === nothing ? k : k * suffix
+        x = _as_numeric(_col(data, k))
+        data[nm] = SimLev.SLib.kal_umrechnen(Vector{Float64}(x), Vector{Float64}(f), method == "divide" ? 0 : 1)   # seit 1.7.0 im Kern
+    end
+    return data
+end
+
+"""
+    _cpi_level(cpi, data, dts, what)
+
+Preisindex-Niveau je Zeile; vor dem ersten bekannten Wert NA (R:
+`.cpi_level`). `dts`: Datumswerte der Zeilen (Date-Vektor oder Float64-Tage).
+"""
+function _cpi_level(cpi, data, dts, what)
+    dd = _days(dts)
+    if cpi isa AbstractString || (cpi isa AbstractVector{<:AbstractString} && length(cpi) == 1)
+        c = cpi isa AbstractString ? String(cpi) : String(cpi[1])
+        c in _names(data) || chk_stop("a.m_cpi_level", what, c)
+        v0 = _as_numeric(_col(data, c))
+        ok = findlast(x -> !isnan(x), v0)
+        _cpi_end_warn(ok === nothing ? nothing : Float64(dd[ok]), dd, what)
+        return SimLev.SLib.kal_spalte(Vector{Float64}(v0), 2; rolle = 1)   # seit 1.7.0 Rolle stufe (sl_kal_spalte), LOCF mit führenden NA
+    end
+    cf = _as_frame(cpi)
+    fd = nothing; last_ = nothing
+    if cf isa RFrame
+        nm = _names(cf)
+        dcol = "date" in nm ? "date" : nm[1]
+        fd = _days(_to_date(_col(cf, dcol), "$(what): Datum"))
+    elseif _is_named_numeric(cpi)
+        nms, _ = _named_parts(cpi)
+        nd = _names_as_dates_optional(nms)
+        any(isnan, nd) || (fd = nd)
+    end
+    v = SimLev.Backcast._resolve_series(cpi, RFrame("date" => _as_dates(dd)), what)
+    if fd !== nothing
+        # seit 1.7.0 im Kern (research_vec op 59 Art 7): vor dem ersten Datum des Preisindex NA (Tage ohne NA, min und
+        # max wie min(fd, na.rm = TRUE) bzw. max()), letztes Datum für die Warnung
+        n = length(v)
+        z = _da_rv(7, vcat(Vector{Float64}(v), Vector{Float64}(dd), Vector{Float64}(fd)), [n, length(fd)], n + 2)
+        v = z[1:n]; last_ = z[n + 2]
+    end
+    _cpi_end_warn(last_, dd, what)
+    return v
+end
+
+"""Preisindex endet mehr als 92 Tage vor dem letzten Datum der Reihe: Warnung (seit 1.6.5;
+R `.cpi_end_warn`); danach gilt sein letzter Stand."""
+function _cpi_end_warn(last_, dd, what)
+    (last_ === nothing || isempty(dd) || all(isnan, dd)) && return nothing
+    d1 = maximum(x for x in dd if !isnan(x))
+    gap = d1 - Float64(last_)
+    (isfinite(gap) && gap > 92) &&
+        @warn chk_msg("e.preisindex_ende", what, SimLev.fmt_date(Int(last_)), _sprintf("%.0f", gap), SimLev.fmt_date(Int(d1)))
+    return nothing
+end
+
+"""
+    series_deflate(data, columns, cpi; base_date = nothing, suffix = "_real")
+
+Reale Werte über einen Preisindex: real_t = nominal_t * cpi_b / cpi_t.
+
+Rechnet nominale Kurs- oder Wertspalten in reale Werte (Kaufkraft des Bezugsdatums) um: real_t = nominal_t ·
+cpi_b / cpi_t mit der Bezugszeile b. Erwartet wird ein Tabelle (RFrame) mit Spalte `date` und einem Preisindex
+als Niveau (z. B. Verbraucherpreisindex), keine Inflationsrate. Die realen Spalten kommen als neue Spalten
+hinzu und können wie Kursspalten in `simulation()` oder `result_analysis()` verwendet werden; für die reale
+Auswertung fertiger Ergebnisse hat `result_analysis()` ein eigenes Argument `inflation`.
+
+Seit 1.6.5 muss der Preisindex endliche Werte > 0 haben und `suffix` darf nicht leer sein (sonst Fehler).
+
+# Argumente
+- `data`: Tabelle (RFrame) mit Spalte `date` und den Spalten aus `columns`.
+- `columns`: Zeichenvektor der Spalten, die deflationiert werden.
+- `cpi`: Preisindex-Niveau: Spaltenname in `data` (NA per LOCF gefüllt; z. B. mit `series_align_macro()` und
+  Veröffentlichungsverzug vorbereitet), `data.frame(date, value)` (Stufenfunktion: Wert gilt ab seinem Datum),
+  benannter Vektor mit Datumsnamen oder Vektor der Länge `nrow(data)`. Vor dem ersten bekannten Wert wird
+  nicht zurückgefüllt: Die realen Werte dieser Zeilen sind NA (mit Hinweis).
+- `base_date`: Bezugsdatum, an dem real = nominal (Date oder `"JJJJ-MM-TT"`; verwendet wird die Zeile mit dem
+  nächstgelegenen Datum; dort muss der Preisindex bekannt sein). Standard `nothing` = erste Zeile mit
+  bekanntem Preisindex.
+- `suffix`: Endung für die neuen Spalten (Standard `"_real"`).
+
+# Rückgabe
+`data` mit zusätzlichen realen Spalten `paste0(columns, suffix)`.
+
+# Beispiel
+```julia
+using SimLev, Dates
+cpi = RFrame("date" => [Date(2020, 1, 1) + Month(k) for k in 0:35], "value" => 100 .* 1.003 .^ (0:35))
+d = RFrame("date" => Date(2021, 1, 1) .+ Day.(0:399), "depot" => 10000 .* 1.0002 .^ (0:399))
+d = series_align_macro(d, cpi; name = "cpi", lag = 1, lag_unit = "month")
+println(series_deflate(d, "depot", "cpi")["depot_real"][end])
+```
+"""
+function series_deflate(data, columns, cpi; base_date = nothing, suffix = "_real")
+    fn = "series_deflate"
+    # seit 1.6.4: Tabelle mit date, Spalten vorhanden und numerisch, cpi kein Faktor, base_date
+    # Datum, suffix Text
+    chk_df(data, fn, "data")
+    chk_cols(data, ["date"], fn)
+    chk_col_nofactor(data, "date", fn)
+    columns = _e5_names(columns, fn, "columns")
+    chk_cols(data, columns, fn)
+    _e5_numcols(data, columns, fn)
+    chk_nofactor(cpi, fn, "cpi")
+    cpi isa AbstractString && cpi in names(data) && _e5_numcols(data, [String(cpi)], fn)
+    base_date = chk_date1(base_date, fn, "base_date"; null_ok = true)
+    suffix = chk_text1(suffix, fn, "suffix")
+    suffix == "" && chk_stop("name", fn, "suffix")   # seit 1.6.5 (bis 1.6.4 überschrieb "" die Spalten)
+    data = SimLev.as_rframe(data)
+    cpi = SimLev.as_rframe(cpi)
+    data = _as_frame(data)
+    dts = _days(_to_date(_col(data, "date"), "series_deflate: data\$date"))
+    c0 = _cpi_level(cpi, data, dts, "cpi")
+    # seit 1.6.5: Preisindex endlich und > 0
+    ib = findfirst(v -> !isnan(v) && (isinf(v) || v <= 0), c0)
+    ib === nothing || chk_stop("a.werte_positiv", fn, "cpi", ib)
+    # erste Zeile mit Preisindex und Bezugszeile (which.min des Abstands zu base_date) seit 1.7.0 im Kern (research_vec
+    # op 59 Art 6; 0 = keine)
+    bd = base_date === nothing ? Float64[] : _days(_to_date(base_date, "base_date"))[1:1]
+    z = _da_rv(6, vcat(Vector{Float64}(c0), Vector{Float64}(dts), bd), [length(c0), length(bd)], 2)
+    k1, b = Int(z[1]), Int(z[2])
+    k1 == 0 && chk_stop("a.m_series_deflate")
+    k1 > 1 && message("Hinweis: series_deflate: Preisindex erst ab $(_date_str(dts[k1])) bekannt; $(k1 - 1) Zeilen davor bleiben NA.")
+    isnan(c0[b]) && chk_stop("a.m_series_deflate_2", _date_str(dts[b]), _date_str(dts[k1]))
+    data = copy(data)
+    for k in columns
+        data[k * suffix] = SimLev.SLib.kal_umrechnen(Vector{Float64}(_as_numeric(_col(data, k))), Vector{Float64}(c0), 2, c0[b])   # seit 1.7.0 im Kern
+    end
+    return data
+end
+
+# ═══════════════════════════════════════════════════════════════════════════
+# series_splice
+# ═══════════════════════════════════════════════════════════════════════════
+
+"""
+    series_splice(; dates = nothing, series...)
+    series_splice("name" => reihe, ...; dates = nothing)
+
+Reihen verketten (Proxy -> Index -> Fonds).
+
+Verbindet mehrere Reihen renditebasiert zu einer langen Historie. Die erste Reihe hat Vorrang: Wo sie
+vorliegt, wird sie unverändert übernommen. Davor (und in ihren Lücken) werden die Tagesrenditen der nächsten
+verfügbaren Reihe verkettet, usw. Typisch: Fonds, dann zurückgerechneter Fonds aus `backcast()`, dann ein
+Proxy-Index.
+
+# Argumente
+- `dates`: Datumsvektor, wenn Vektoren übergeben werden (sonst ignoriert).
+  Seit 1.6.4 müssen alle Vektoren so lang wie dates sein.
+- `series`: Benannte Reihen als Schlüsselwörter oder Paare `"name" => reihe`.
+
+# Rückgabe
+Tabelle (RFrame) mit `date`, `value` (verkettete Reihe) und `source`: Name der Reihe, deren Wert (erste Reihe)
+bzw. Rendite vom Vortag auf diesen Tag verwendet wurde (NA, wo keine Rendite vorliegt, z. B. in der ersten
+Zeile).
+
+# Details
+Alle Reihen müssen Niveaus (Kurse, Indexstände) sein, keine Renditen; das Niveau der Kette richtet sich nach
+der ersten Reihe. Vor dem Start der ersten Reihe wird rückwärts verkettet, solange Renditen vorliegen. Das
+Ergebnis lässt sich als Kursspalte in `simulation()` oder als `data.frame(date, value)` in `result_analysis()`
+verwenden.
+
+# Beispiel
+```julia
+using SimLev, Dates, Random
+dts = Date(2010, 1, 1) .+ Day.(0:1499)
+v = 100 .* cumprod(1 .+ 3e-4 .+ 0.01 .* randn(MersenneTwister(1), 1500))
+k = dts .>= Date(2012, 1, 1)
+lang = series_splice(fonds = RFrame("date" => dts[k], "value" => 0.5 .* v[k]), proxy = RFrame("date" => dts, "value" => v))
+println(count(isequal("proxy"), lang["source"]))
+```
+"""
+function series_splice(args...; dates = nothing, series...)
+    src = _named_sources(args, series)
+    (src === nothing || length(src) < 2 || any(p -> p[1] == "", src)) && error(chk_msg("m.series_splice"))
+    nms = [s[1] for s in src]
+    fn = "series_splice"
+    # seit 1.6.4: Vektoren numerisch und gleich lang wie dates
+    if !all(s -> _as_frame(s[2]) isa RFrame, src)
+        dates === nothing && chk_stop("a.m_series_splice")
+        chk_nofactor(dates, fn, "dates")
+        nd = dates isa Union{AbstractVector,Tuple} ? length(dates) : 1
+        for (i, (k, v)) in enumerate(src)
+            chk_nofactor(v, fn, k); v = _e5_numvec(v, fn, k); src[i] = (k, v)
+            (v isa AbstractMatrix || v isa RFrame) && chk_stop("zahlen", fn, k)
+            (v isa Union{AbstractVector,Tuple} ? length(v) : 1) == nd || chk_stop("laenge", fn, k, chk_fmt(nd))
+        end
+    end
+    Fl = nothing
+    # seit 1.6.5: je Reihe mindestens eine Zeile
+    if all(s -> _as_frame(s[2]) isa RFrame, src)
+        for (k, v) in src
+            nrow(_as_frame(v)) == 0 && chk_stop("zeilen_keine", fn, "'$(k)'")
+        end
+    elseif (dates isa Union{AbstractVector,Tuple} ? length(dates) : 1) == 0
+        chk_stop("zeilen_keine", fn, "dates")
+    end
+    if all(s -> _as_frame(s[2]) isa RFrame, src)
+        al = series_align((k => _as_frame(v) for (k, v) in src)...; range = "all")
+        # Quelle mit mehreren Wertspalten (seit 1.6.4 Meldung wie R und Python; bis 1.6.3 KeyError)
+        for k in nms
+            k in names(al) || chk_stop("ut3.splice_spalte", "series_splice", k)
+        end
+        dates = al["date"]
+        V = [Float64.(al[k]) for k in nms]
+        F = attrs(al)["filled"]
+        Fl = [Bool.(F[k]) for k in nms]
+    else
+        dates === nothing && chk_stop("a.m_series_splice")
+        V = [_as_numeric(v) for (_, v) in src]
+    end
+    nc = length(V)
+    # seit 1.6.5: Werte endlich und > 0 oder NA (bis 1.6.4 ungeprüft verkettet)
+    for j in 1:nc
+        ib = findfirst(v -> !isnan(v) && (isinf(v) || v <= 0), V[j])
+        if ib !== nothing
+            dd = _days(_to_date(dates, "series_splice: dates"))
+            chk_stop("a.werte_positiv_datum", fn, "'$(nms[j])'", SimLev.fmt_date(Int(dd[ib])))
+        end
+    end
+    # seit 1.7.0 im Kern (sl_kal_splice, core/slc_kon_kal.cpp): Lücken der ersten Reihe (mehr als 4 gefüllte Kalendertage,
+    # an denen eine andere Reihe echte Werte hat) mit der Rendite der ersten Reihe mit endlicher Rendite verketten, vor
+    # dem Start der ersten Reihe rückwärts, solange Renditen vorliegen
+    # seit 1.7.0 dieselbe Lückenregel für alle Quellen; Hinweis, wenn die Vorgeschichte trotz anderer Quellen NA bleibt
+    lv, src_i, a = SimLev.SLib.kal_splice(Vector{Float64}[Vector{Float64}(c) for c in V], Fl)
+    a == 0 && chk_stop("a.m_series_splice_2")
+    if a > 1 && nc > 1
+        nv = count(t -> isnan(lv[t]) && any(j -> !isnan(V[j][t]), 2:nc), 1:a-1)
+        nv > 0 && message(SimLev.chk_msg("kal.splice_vor", nv, nms[1]))
+    end
+    srcname = Union{Missing,String}[c == 0 ? missing : nms[c] for c in src_i]
+    any(ismissing, srcname) || (srcname = String[s for s in srcname])
+    return RFrame("date" => _to_date(dates, "series_splice: dates"), "value" => lv, "source" => srcname)
+end
+
+function __init__()
+    register_print!("SimLevDataCheck", _print_datacheck)
+end

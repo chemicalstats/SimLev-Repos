@@ -1,5 +1,5 @@
-# tests/werkzeuge/gleichlauf/wf_fuzz.R – Fuzz von overfit_walk_forward (seit 1.6.7 im Kern: wf_windows und wf_series in
-# core/research_core_impl.h; bis 1.6.6 rechneten die Sprachen die Fenster und Reihen je für sich).
+# tests/werkzeuge/gleichlauf/wf_fuzz.R – Fuzz von overfit_walk_forward (seit 1.7.0 im Kern: wf_windows und wf_series in
+# core/slk_por_research.h; bis 1.6.6 rechneten die Sprachen die Fenster und Reihen je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/wf_fuzz.R <n> <seed>
 #
@@ -45,7 +45,7 @@ mkx <- function(dims, me, l) {
   pr <- if (l == "r") chrv(names(dims), "r") else chrv(names(dims), l)
   sp <- space_code(dims, l)
   if (l == "r") sprintf("x <- structure(list(results = PT, returns = R, dates = d, space = %s, params = %s, method = '%s', objective = 'sharpe', maximize = TRUE, sim_args = list(), burn_in = 0L), class = 'SimLevParamSearch')\n", sp, pr, me)
-  else if (l == "py") sprintf("import simlev.overfitting as OF\nimport simlev.param_search as PS\nx = PS.SimLevParamSearch(results=PT, returns=R, dates=d, space=%s, params=%s, method='%s', objective='sharpe', maximize=True, sim_args={}, burn_in=0)\n", sp, pr, me)
+  else if (l == "py") sprintf("import simlev._ueb_overfitting as OF\nimport simlev._ueb_param_search as PS\nx = PS.SimLevParamSearch(results=PT, returns=R, dates=d, space=%s, params=%s, method='%s', objective='sharpe', maximize=True, sim_args={}, burn_in=0)\n", sp, pr, me)
   else sprintf("OF = SL.Overfitting\nPS = SL.ParamSearch\nx = SL.RList(\"results\" => PT, \"returns\" => R, \"dates\" => d, \"space\" => %s, \"params\" => %s, \"method\" => \"%s\", \"objective\" => \"sharpe\", \"maximize\" => true, \"sim_args\" => SL.RList(), \"burn_in\" => 0; class = \"SimLevParamSearch\")\n", sp, pr, me)
 }
 # Jahre: ganze Monate, gebrochene Jahre (Rundung von 12 * Jahre), selten unter einem halben Monat (Fehler)

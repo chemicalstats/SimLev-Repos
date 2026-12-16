@@ -2,7 +2,7 @@
  *
  * Kennzahlen der Indikatorbibliothek (Familie = Funktionsnummer, Methode = Kennzahl in der Funktion),
  * Parameterplätze (IND_<FUNKTION>_P_<ARGUMENT>, 0-basiert), n_par und n_out je Methode, Standards, Bereiche
- * und Geltung je Argument und Methode. Gelesen nur von core/indicator_core_impl.h (Prüfung des Aufrufs und
+ * und Geltung je Argument und Methode. Gelesen nur von core/slk_ind_core.h (Prüfung des Aufrufs und
  * Standards für nicht gesetzte Plätze, Schritt 1). Werte im Parameterfeld: Zahl; Wahrheitswert
  * 0/1; Auswahl 1-basiert in der Reihenfolge der Tabelle; NaN = nicht gesetzt. */
 #ifndef SIMLEV_INDICATOR_IDS_H
@@ -575,25 +575,40 @@ static const ind_arg ind_args_trix_trix[2] = {
 #define IND_ROC_P_N 0
 #define IND_ROC_P_SKIP 1
 #define IND_ROC_P_UNIT 2
-#define IND_ROC_NPAR 3
-static const ind_arg ind_args_roc_return[3] = {
+#define IND_ROC_P_ACCEL 3
+#define IND_ROC_P_SMOOTH 4
+#define IND_ROC_P_MA 5
+#define IND_ROC_NPAR 6
+static const ind_arg ind_args_roc_return[6] = {
     {1, 0, 1, 1.0, 1.0, IND_INF, 0, 1, 0},
     {1, 0, 1, IND_NAN, 0.0, IND_INF, 0, 1, 0},
     {1, 0, 4, 1.0, IND_NAN, IND_NAN, 0, 0, 3},
+    {1, 0, 1, IND_NAN, 1.0, IND_INF, 0, 1, 0},
+    {1, 0, 1, IND_NAN, 1.0, IND_INF, 0, 1, 0},
+    {1, 0, 4, 1.0, IND_NAN, IND_NAN, 0, 0, 3},
 };
-static const ind_arg ind_args_roc_log[3] = {
+static const ind_arg ind_args_roc_log[6] = {
     {1, 0, 1, 1.0, 1.0, IND_INF, 0, 1, 0},
     {1, 0, 1, IND_NAN, 0.0, IND_INF, 0, 1, 0},
     {1, 0, 4, 1.0, IND_NAN, IND_NAN, 0, 0, 3},
+    {1, 0, 1, IND_NAN, 1.0, IND_INF, 0, 1, 0},
+    {1, 0, 1, IND_NAN, 1.0, IND_INF, 0, 1, 0},
+    {1, 0, 4, 1.0, IND_NAN, IND_NAN, 0, 0, 3},
 };
-static const ind_arg ind_args_roc_diff[3] = {
+static const ind_arg ind_args_roc_diff[6] = {
     {1, 0, 1, 1.0, 1.0, IND_INF, 0, 1, 0},
     {1, 0, 1, IND_NAN, 0.0, IND_INF, 0, 1, 0},
     {1, 0, 4, 1.0, IND_NAN, IND_NAN, 0, 0, 3},
+    {1, 0, 1, IND_NAN, 1.0, IND_INF, 0, 1, 0},
+    {1, 0, 1, IND_NAN, 1.0, IND_INF, 0, 1, 0},
+    {1, 0, 4, 1.0, IND_NAN, IND_NAN, 0, 0, 3},
 };
-static const ind_arg ind_args_roc_sign[3] = {
+static const ind_arg ind_args_roc_sign[6] = {
     {1, 0, 1, 1.0, 1.0, IND_INF, 0, 1, 0},
     {1, 0, 1, IND_NAN, 0.0, IND_INF, 0, 1, 0},
+    {1, 0, 4, 1.0, IND_NAN, IND_NAN, 0, 0, 3},
+    {1, 0, 1, IND_NAN, 1.0, IND_INF, 0, 1, 0},
+    {1, 0, 1, IND_NAN, 1.0, IND_INF, 0, 1, 0},
     {1, 0, 4, 1.0, IND_NAN, IND_NAN, 0, 0, 3},
 };
 
@@ -1033,10 +1048,10 @@ static const ind_meth ind_methods[] = {
     {11, 1, 1, 0, 4, 3, 1, -1, "indicator_macd", "price", ind_args_macd_price},
     {11, 2, 1, 0, 4, 3, 1, -1, "indicator_macd", "percent", ind_args_macd_percent},
     {12, 1, 1, 0, 2, 2, 1, -1, "indicator_trix", "trix", ind_args_trix_trix},
-    {13, 1, 1, 0, 3, 1, 1, -1, "indicator_roc", "return", ind_args_roc_return},
-    {13, 2, 1, 0, 3, 1, 1, -1, "indicator_roc", "log", ind_args_roc_log},
-    {13, 3, 1, 0, 3, 1, 1, -1, "indicator_roc", "diff", ind_args_roc_diff},
-    {13, 4, 1, 0, 3, 1, 1, -1, "indicator_roc", "sign", ind_args_roc_sign},
+    {13, 1, 1, 0, 6, 1, 1, -1, "indicator_roc", "return", ind_args_roc_return},
+    {13, 2, 1, 0, 6, 1, 1, -1, "indicator_roc", "log", ind_args_roc_log},
+    {13, 3, 1, 0, 6, 1, 1, -1, "indicator_roc", "diff", ind_args_roc_diff},
+    {13, 4, 1, 0, 6, 1, 1, -1, "indicator_roc", "sign", ind_args_roc_sign},
     {14, 1, 1, 0, 2, 1, 1, -1, "indicator_rsi", "wilder", ind_args_rsi_wilder},
     {14, 2, 1, 0, 2, 1, 1, -1, "indicator_rsi", "cutler", ind_args_rsi_cutler},
     {14, 3, 1, 0, 2, 1, 1, -1, "indicator_rsi", "chande", ind_args_rsi_chande},

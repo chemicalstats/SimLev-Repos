@@ -1,4 +1,4 @@
-# Erwartete Abweichungen von Python und Julia gegen R im Gleichlauf (seit 1.6.7), je Familie mit Begründung.
+# Erwartete Abweichungen von Python und Julia gegen R im Gleichlauf (seit 1.7.0), je Familie mit Begründung.
 # Gelesen von tests/werkzeuge/gleichlauf/vergleich.py und vergleich.jl mit --erwartet (tests/werkzeuge/gleichlauf/run.py).
 # Gilt nur für den Gleichlauf, nicht für die Tests des Katalogs (dort tests/lib/toleranz.tsv).
 #

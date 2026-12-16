@@ -1,30 +1,9 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Hüllen der Grundfunktionen mit R-Regeln, Teil 2 (seit 1.6.0), aus der C-Bibliothek slc (core/slc_rbase2.h:
-# slc_rbase_clust.cpp, …). Python (simlev._ext, python/src/_ext_slc_rbase2.cpp) und Julia rechnen damit dieselbe
+# Hüllen der Grundfunktionen mit R-Regeln, Teil 2 (seit 1.6.0), aus der C-Bibliothek slc (core/slc_gnu_rbase2.h:
+# slc_gnu_rbase_clust.cpp, …). Python (simlev._ext, python/src/_ext_gfm.cpp, python/src/_ext_gmo.cpp, python/src/_ext_gnu.cpp) und Julia rechnen damit dieselbe
 # Implementierung; bis 1.5.2 bildete jede Sprache die Funktionen selbst nach. Die R-Logik um die Kerne (Argumente,
-# Namen, Meldungen) steht in den Modulen unter r/ (stats_cluster.jl, …).
+# Namen, Meldungen) steht in den Modulen unter r/ (pz_irn_rstats.jl, …).
 # ─────────────────────────────────────────────────────────────────────────────
-
-"dist: Zeilenabstände der nr × nc-Matrix X; method 1–6 wie `_DIST_METHODS` → (Werte, Warnung)."
-function _rb_dist(X::Matrix{Float64}, method::Int, p::Float64)
-    nr, nc = size(X)
-    out = Vector{Float64}(undef, nr * (nr - 1) ÷ 2)
-    warn = Ref{Cint}(0)
-    ccall((:sl_r_dist, LIBSLC), Cvoid, (Int64, Int64, Ptr{Float64}, Cint, Float64, Ptr{Float64}, Ref{Cint}),
-          nr, nc, X, method, p, out, warn)
-    out, warn[] != 0
-end
-
-"hclust: n Objekte, Verfahren iopt 1–8, Gewichte und Abstände → (merge (n-1) × 2, height, order)."
-function _rb_hclust(n::Int, iopt::Int, membr::Vector{Float64}, diss::Vector{Float64})
-    merge = Matrix{Int64}(undef, n - 1, 2)
-    height = Vector{Float64}(undef, n - 1)
-    order = Vector{Int64}(undef, n)
-    st = ccall((:sl_r_hclust, LIBSLC), Cint, (Int64, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Int64}, Ptr{Float64}, Ptr{Int64}),
-               n, iopt, membr, diss, merge, height, order)
-    st == 0 || throw(OutOfMemoryError())
-    merge, height, order
-end
 
 "`.bincode`: Intervallnummern (1-basiert) der x in den aufsteigenden Grenzen b, 0 für NA."
 function _rb_bincode(x::Vector{Float64}, b::Vector{Float64}, right::Bool, include_lowest::Bool)
@@ -34,31 +13,7 @@ function _rb_bincode(x::Vector{Float64}, b::Vector{Float64}, right::Bool, includ
     Int[isnan(t) ? 0 : Int(t) for t in out]
 end
 
-"`seq.int(from, to, length.out = n)` wie R."
-function _rb_seq_len(from::Float64, to::Float64, n::Int)
-    out = Vector{Float64}(undef, max(n, 0))
-    ccall((:sl_r_seq_len, LIBSLC), Cvoid, (Float64, Float64, Int64, Ptr{Float64}), from, to, n, out)
-    out
-end
-
-"`from:to` wie R (seit 1.6.7): (Code, Werte); Code ≠ 0 wie `SL_SEQ_*` (Werte leer)."
-function _rb_seq_colon(from::Float64, to::Float64)
-    n = Ref{Int64}(0)
-    st = ccall((:sl_r_seq_colon, LIBSLC), Cint, (Float64, Float64, Ref{Int64}, Ptr{Float64}), from, to, n, C_NULL)
-    st != 0 && return Int(st), Float64[]
-    out = Vector{Float64}(undef, n[])
-    ccall((:sl_r_seq_colon, LIBSLC), Cint, (Float64, Float64, Ref{Int64}, Ptr{Float64}), from, to, n, out)
-    0, out
-end
-
-"`seq.default(from, to, length.out = n)` wie R (seit 1.6.7; from, to endlich)."
-function _rb_seq_out(from::Float64, to::Float64, n::Int)
-    out = Vector{Float64}(undef, max(n, 0))
-    ccall((:sl_r_seq_out, LIBSLC), Cvoid, (Float64, Float64, Int64, Ptr{Float64}), from, to, n, out)
-    out
-end
-
-"`seq.default(from, to, by)` für Float64 wie R (seit 1.6.7): (Code, Werte)."
+"`seq.default(from, to, by)` für Float64 wie R (seit 1.7.0): (Code, Werte)."
 function _rb_seq_by(from::Float64, to::Float64, by::Float64)
     n = Ref{Int64}(0)
     st = ccall((:sl_r_seq_by, LIBSLC), Cint, (Float64, Float64, Float64, Ref{Int64}, Ptr{Float64}), from, to, by, n, C_NULL)
@@ -68,7 +23,7 @@ function _rb_seq_by(from::Float64, to::Float64, by::Float64)
     0, out
 end
 
-"`cut(x, nb - 1)` (Grenzen; seit 1.6.7): (Code wie `SL_CUT_*`, leer, Grenzen)."
+"`cut(x, nb - 1)` (Grenzen; seit 1.7.0): (Code wie `SL_CUT_*`, leer, Grenzen)."
 function _rb_cut_n(x::Vector{Float64}, nb::Int, right::Bool, include_lowest::Bool)
     nb >= 3 || error("interner Fehler: cut_n: weniger als drei Grenzen")
     br = Vector{Float64}(undef, nb)
@@ -79,7 +34,7 @@ function _rb_cut_n(x::Vector{Float64}, nb::Int, right::Bool, include_lowest::Boo
     Int(st), leer[] != 0, br
 end
 
-"`utils::combn(n, k)` als Matrix k × C (Int32, eine Kombination je Spalte; seit 1.6.7): `nothing` jenseits von
+"`utils::combn(n, k)` als Matrix k × C (Int32, eine Kombination je Spalte; seit 1.7.0): `nothing` jenseits von
 `.Machine\$integer.max` (R: Warnung und Fehler)."
 function _rb_combn(n::Integer, k::Integer)
     c = ccall((:sl_r_combn, LIBSLC), Int64, (Cint, Cint, Ptr{Int32}), n, k, C_NULL)
@@ -120,63 +75,7 @@ function _rb_cov2cor(V::Matrix{Float64})
     out, warn[] != 0
 end
 
-"scale an Ort und Stelle: center/scale 0 nein, 1 berechnen (nach cen/sc), 2 vorgegeben."
-function _rb_scale!(X::Matrix{Float64}, center::Int, cen::Vector{Float64}, scale::Int, sc::Vector{Float64})
-    st = ccall((:sl_r_scale, LIBSLC), Cint, (Int64, Int64, Ptr{Float64}, Cint, Ptr{Float64}, Cint, Ptr{Float64}),
-               size(X, 1), size(X, 2), X, center, cen, scale, sc)
-    st == 0 || throw(OutOfMemoryError())
-    X
-end
-
-"regularize.values: mode 0 sortieren und zusammenfassen, 1 nur zusammenfassen, 2 nichts; mean: Gruppenmittel im Kern
-→ (xo, yo, grp, m, nout, collapsed, kept_na)."
-function _rb_regularize(x::Vector{Float64}, y::Vector{Float64}, narm::Bool, mode::Int, mean::Bool)
-    n = length(x)
-    xo = Vector{Float64}(undef, n); yo = Vector{Float64}(undef, n); grp = Vector{Int64}(undef, n)
-    m = Ref{Int64}(0); nout = Ref{Int64}(0); col = Ref{Cint}(0); kna = Ref{Cint}(0)
-    st = ccall((:sl_r_regularize, LIBSLC), Cint,
-               (Int64, Ptr{Float64}, Ptr{Float64}, Cint, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Int64}, Ref{Int64},
-                Ref{Int64}, Ref{Cint}, Ref{Cint}), n, x, y, narm, mode, mean, xo, yo, grp, m, nout, col, kna)
-    st == 0 || throw(OutOfMemoryError())
-    xo, yo, grp, Int(m[]), Int(nout[]), col[] != 0, kna[] != 0
-end
-
-"filter einer Reihe: Faltung (sides, circular) oder rekursiv mit Startwerten init."
-function _rb_filter(x::Vector{Float64}, f::Vector{Float64}, recursive::Bool, sides::Int, circular::Bool,
-                    init::Vector{Float64})
-    out = Vector{Float64}(undef, length(x))
-    if recursive
-        st = ccall((:sl_r_filter_rec, LIBSLC), Cint, (Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}),
-                   length(x), x, length(f), f, init, out)
-        st == 0 || throw(OutOfMemoryError())
-    else
-        ccall((:sl_r_filter_conv, LIBSLC), Cvoid, (Int64, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Cint, Ptr{Float64}),
-              length(x), x, length(f), f, sides, circular, out)
-    end
-    out
-end
-
-"p.adjust für lp Werte ohne NA, n >= lp > 1, Verfahren 0 holm … 6 none (core/slc_rbase2.h SL_PADJ_*)."
-function _rb_p_adjust(p::Vector{Float64}, n::Float64, method::Int)
-    out = Vector{Float64}(undef, length(p))
-    st = ccall((:sl_r_p_adjust, LIBSLC), Cint, (Int64, Ptr{Float64}, Float64, Cint, Ptr{Float64}),
-               length(p), p, n, method, out)
-    st == 1 && error("interner Fehler: n ungültig")   # seit 1.6.4 (SL_EARG)
-    st == 0 || throw(OutOfMemoryError())
-    out
-end
-
-"ecdf: (Sprungstellen, Höhen, Zahl der Werte ohne NA); Fehler ohne Wert."
-function _rb_ecdf(x::Vector{Float64})
-    vals = Vector{Float64}(undef, length(x)); y = Vector{Float64}(undef, length(x)); nv = Ref{Int64}(0)
-    st = ccall((:sl_r_ecdf, LIBSLC), Cint, (Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{Int64}),
-               length(x), x, vals, y, nv)
-    st == 1 && error("'x' must have 1 or more non-missing values")
-    st == 0 || throw(OutOfMemoryError())
-    resize!(vals, nv[]), resize!(y, nv[]), count(!isnan, x)
-end
-
-# ── Zahlformat und sprintf (core/slc_rbase_fmt.cpp, seit 1.6.0) ──────────────
+# ── Zahlformat und sprintf (core/slc_gfm_rbase_fmt.cpp, seit 1.6.0) ──────────────
 
 _rb_fround(x::Float64, d::Float64) = ccall((:sl_r_fround, LIBSLC), Float64, (Float64, Float64), x, d)
 _rb_fprec(x::Float64, d::Float64) = ccall((:sl_r_fprec, LIBSLC), Float64, (Float64, Float64), x, d)

@@ -1,0 +1,4 @@
+verfahren	max_fehler_1J_real_PP	mittl_abs_fehler_1J_PP	kuenstl_vola_pa	kleinste_tagesrendite
+Stufe	0.63212	0.02603	1.09455	-0.65047
+Referenz_Verzug3	1.15345	0.22585	0.02613	-0.01987
+Interpolation_expost	0.00524	0.0012	0.00293	-0.01835

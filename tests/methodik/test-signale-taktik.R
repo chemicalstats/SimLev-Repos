@@ -1,6 +1,6 @@
 # test-signale-taktik.R
 # Sharpe-Tests in entarteten Fällen, max_sharpe ohne Überrendite, Verzögerung der Signale, Zielvolatilität für das Depot,
-# Canary-Anlagen ohne Score und Rebalancing-Auslöser (seit 1.6.7). Sollwerte aus Handrechnung, geschlossener Lösung und
+# Canary-Anlagen ohne Score und Rebalancing-Auslöser (seit 1.7.0). Sollwerte aus Handrechnung, geschlossener Lösung und
 # Tabellenwerten (Herleitung je Test), ohne Blick in den Code.
 testthat::local_edition(3)
 
@@ -33,6 +33,24 @@ test_that("sharpe_test: proportionale Reihen geben p = 1 mit Hinweis, negatives 
   expect_true(d$r["p_value"] < 1 && d$r["se"] > 0); expect_length(d$m, 0L)
 })
 
+test_that("sharpe_test: Ergebnis unabhaengig von der Masseinheit der Renditen, auch mit kernel = qs und prewhiten", {
+  # Sharpe Ratios, ihre Differenz, Standardfehler, z, p und Intervall haengen nicht von der Einheit ab (Anteil, Prozent, ...).
+  # Seit 1.7.1 gilt das auch fuer die automatische QS-Bandbreite und das Prewhitening (Bootstrap-Standard). Zweierpotenzen
+  # skalieren ohne Rundung; Soll relativ 1e-9. Streuung 1 je Periode, damit auch 2^-30 ueber der Schwelle 1e-10 liegt.
+  set.seed(77); e <- matrix(rnorm(500), 250)
+  a <- 0.1 + e[, 1]; b <- 0.1 + 0.5 * e[, 1] + sqrt(0.75) * e[, 2]
+  ver <- list(list(), list(prewhiten = TRUE), list(kernel = "qs"), list(kernel = "qs", prewhiten = TRUE),
+              list(method = "bootstrap", B = 99L, seed = 1))
+  f <- c("sharpe_x", "sharpe_y", "difference", "se", "z", "p_value", "ci_low", "ci_high")
+  for (v in ver) {
+    st <- function(x, y) unname(do.call(sharpe_test, c(list(x, y, ppy = 52), v))[f])
+    r1 <- st(a, b)
+    for (cc in 2^c(-30, -6, 6, 20)) expect_equal(st(cc * a, cc * b), r1, tolerance = 1e-9)
+    expect_equal(st(2^-6 * a, b), r1, tolerance = 1e-9)
+    expect_equal(st(a, 0.01 * b), r1, tolerance = 1e-9)
+  }
+})
+
 test_that("sharpe_deflated mit einer Spalte: Ersatzvarianz 1/(T - 1) mit Warnung, var_sr ohne Warnung", {
   # Bailey & López de Prado (2014): SR_0 = sqrt(V[SR]) E[max von N Standardnormalen]. Tabellenwerte des Erwartungswerts
   # des Maximums (Harter 1961): N = 100 -> 2,50759, N = 10 -> 1,53875. Ohne Datum ist ppy = 252 (frequency "day").
@@ -54,6 +72,29 @@ test_that("sharpe_deflated mit einer Spalte: Ersatzvarianz 1/(T - 1) mit Warnung
   d <- meldungen(sharpe_deflated(R, frequency = "day"))
   expect_equal(d$r$sr0, 0); expect_equal(d$r$dsr, d$r$psr); expect_length(d$w, 0L)
   expect_error(sharpe_deflated(R, frequency = "day", var_sr = -1), "var_sr")
+})
+
+test_that("sharpe_deflated: Standard zählt die Spalten, N_eff nur auf Wunsch mit Hinweis experimentell", {
+  # 6 Spalten mit gemeinsamer Komponente (mittlere Korrelation etwa 0,5): Standard n_trials = Spaltenzahl N; mit
+  # effective = TRUE n_trials = n_eff = rho + (1 - rho) N < N und der Hinweis einmal je Sitzung; mit n_trials kein Hinweis.
+  set.seed(77); f <- rnorm(300, 0, 0.01); R <- sapply(1:6, function(k) f + rnorm(300, 1e-4 * k, 0.01))
+  SimLev:::.sl_experimentell_neu()
+  alt <- Sys.getenv("SIMLEV_EXPERIMENTAL", unset = NA)
+  on.exit({ if (is.na(alt)) Sys.unsetenv("SIMLEV_EXPERIMENTAL") else Sys.setenv(SIMLEV_EXPERIMENTAL = alt)
+            SimLev:::.sl_experimentell_neu() }, add = TRUE)
+  Sys.unsetenv("SIMLEV_EXPERIMENTAL")
+  a <- meldungen(sharpe_deflated(R, frequency = "day"))
+  expect_identical(a$r$n_trials, 6L); expect_length(a$m, 0L)
+  expect_identical(a$r, sharpe_deflated(R, frequency = "day", effective = FALSE))
+  b <- meldungen(sharpe_deflated(R, frequency = "day", effective = TRUE))
+  expect_equal(b$r$n_trials, b$r$rho + (1 - b$r$rho) * 6, tolerance = 1e-14)
+  expect_lt(b$r$n_trials, 6); expect_lt(b$r$sr0, a$r$sr0)
+  expect_length(grep("sharpe_deflated\\(effective\\) ist experimentell", b$m), 1L)
+  expect_length(meldungen(sharpe_deflated(R, frequency = "day", effective = TRUE))$m, 0L)
+  SimLev:::.sl_experimentell_neu()
+  expect_length(meldungen(sharpe_deflated(R, frequency = "day", effective = TRUE, n_trials = 4))$m, 0L)
+  Sys.setenv(SIMLEV_EXPERIMENTAL = "0")
+  expect_length(meldungen(sharpe_deflated(R, frequency = "day", effective = TRUE))$m, 0L)
 })
 
 test_that("max_sharpe ohne Überrendite: Minimum-Varianz-Portfolio mit Warnung; sonst das Optimum wie bisher", {

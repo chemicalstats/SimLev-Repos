@@ -1,5 +1,5 @@
-# tests/werkzeuge/gleichlauf/wdp_fuzz.R – Fuzz der Entnahme-Kohorten und Entnahmepfade, deren Rechnungen seit 1.6.7 im
-# Kern liegen (core/slc_wd.cpp: Monatsraster, Kohorten, Periodenwerte der Pfade; Pfadtage über core/slc_kal.cpp; bis
+# tests/werkzeuge/gleichlauf/wdp_fuzz.R – Fuzz der Entnahme-Kohorten und Entnahmepfade, deren Rechnungen seit 1.7.0 im
+# Kern liegen (core/slc_ent_wd.cpp: Monatsraster, Kohorten, Periodenwerte der Pfade; Pfadtage über core/slc_gka_kal.cpp; bis
 # 1.6.6 rechneten die Sprachen sie je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/wdp_fuzz.R <n> <seed>
@@ -25,7 +25,7 @@ N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] els
 ref_bereich("wdp_fuzz", alle = TRUE); ref_init("wdp_fuzz")
 
 num <- function(v) { s <- sprintf("%.17g", v); s[s == "-0"] <- "-0.0"; s }
-PY <- "import warnings\nimport numpy as np\nimport pandas as pd\nimport simlev\nfrom simlev import withdrawal as W\n"
+PY <- "import warnings\nimport numpy as np\nimport pandas as pd\nimport simlev\nfrom simlev import _ent_withdrawal as W\n"
 JL <- "W = SL.Withdrawal\nB = SL.Bootstrap\n"
 # Argumente als Tripel (R, Python, Julia)
 A <- list(r = character(0), py = character(0), jl = character(0))

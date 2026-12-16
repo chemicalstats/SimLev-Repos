@@ -1,5 +1,5 @@
 # test-hilfe-entnahme.R
-# Hilfe-Punkte mit Wirkung auf Meldungen und Druck (seit 1.6.7): ratchet_threshold = 0 abgelehnt, Hinweise der PWR
+# Hilfe-Punkte mit Wirkung auf Meldungen und Druck (seit 1.7.0): ratchet_threshold = 0 abgelehnt, Hinweise der PWR
 # bei negativem Wert und bei Ueberlauf, Zusatz der SWR-Zeile bei timing = "end" bzw. unterjaehrigen Perioden.
 # Sollwerte aus Handrechnung (Formel der Hilfe von withdrawal_perfect_rate), ohne Blick in den Code.
 testthat::local_edition(3)
